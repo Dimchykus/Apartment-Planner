@@ -1,5 +1,5 @@
 // Everything the UI does with the user's flats: save, rename, duplicate, delete, export, import.
-import { FLATS, BUILTIN_IDS } from '../flats'
+import { FLATS, BUILTIN_IDS, DEFAULT_FLAT_ID } from '../flats'
 import { useStore, forgetFlatSave, getFlatSave, putFlatSave, type FlatSave } from '../store'
 import { useUI } from '../ui/uiStore'
 import type { FlatDef, Opening, Pt, Wall } from '../plan'
@@ -128,7 +128,7 @@ export function renameUserFlat(id: string, name: string) {
 }
 
 export function deleteUserFlat(id: string) {
-  if (!isUserFlat(id)) return
+  if (!isUserFlat(id) || id === DEFAULT_FLAT_ID) return
   writeUserFlats(readUserFlats().filter((f) => f.id !== id))
   const j = FLATS.findIndex((f) => f.id === id)
   if (j >= 0) FLATS.splice(j, 1)

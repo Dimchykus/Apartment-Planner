@@ -17,8 +17,8 @@ try {
   await b.waitFor('!!window.__planner?.store')
   await b.sleep(1500)
 
-  // Reset to a clean flat-1b state
-  await b.eval("window.__planner.store.getState().switchFlat('flat-1b')")
+  // Start from the default flat
+  await b.eval("window.__planner.store.getState().switchFlat('user-mx9jgg907a7')")
   await b.sleep(300)
 
   // 1. Add furniture -> real Ctrl+Z -> real Ctrl+Y

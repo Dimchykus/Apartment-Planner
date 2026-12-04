@@ -1,6 +1,6 @@
 // Compare Ollama models on the same flat: node --import ./scripts/register-stub.mjs (via tsx) scripts/ai-bench.ts qwen2.5:7b qwen2.5:14b
 import { activateFlat } from '../src/plan'
-import { FLATS } from '../src/flats'
+import { EXAMPLE_FLATS as FLATS } from './fixtures/exampleFlats'
 import { aiFurnish } from '../src/ai/run'
 import { DEFAULT_AI } from '../src/ai/ollama'
 import { DEFAULT_CRITERIA, CRITERIA_PRESETS } from '../src/criteria'

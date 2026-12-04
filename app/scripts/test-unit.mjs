@@ -39,11 +39,26 @@ try {
   const autoMod = await server.ssrLoadModule('/src/autofurnish.ts')
   const dimsMod = await server.ssrLoadModule('/src/Dims.tsx')
 
+  const { FLATS, BUILTIN_IDS } = await server.ssrLoadModule('/src/flats.ts')
+  const { EXAMPLE_FLATS } = await server.ssrLoadModule('/scripts/fixtures/exampleFlats.ts')
+
   const { useStore } = storeMod
-  const { rooms, walls, openingsOf, insetRoom, doorSwing } = planMod
+  const { openingsOf, insetRoom, doorSwing } = planMod
   const { CATALOG, isWallMounted } = catMod
   const { misplacedReason, overflowZones, fitFurn } = autoMod
   const { roomSize, itemWallDistances } = dimsMod
+
+  test('First start: the bundled flat 48 is the only flat, comes furnished and cannot be lost', () => {
+    assert.deepEqual(FLATS.map((f) => f.name), ['48'])
+    const s = useStore.getState()
+    assert.equal(s.flatId, FLATS[0].id)
+    assert.equal(s.stage, 'design')
+    assert.ok(s.furniture.some((f) => f.type === 'closetRail') && s.furniture.some((f) => f.type === 'wardrobe'), 'bundled layout should be loaded')
+    assert.equal(s.doorState['w28:0']?.slide, true)
+    assert.deepEqual(s.furniture.filter((f) => misplacedReason(f, s.nodes, s.customWalls, s.furniture)).map((f) => f.type + ' ' + f.id), [])
+  })
+
+  for (const f of EXAMPLE_FLATS) { FLATS.push(f); BUILTIN_IDS.add(f.id) }
 
   const reset = () => {
     useStore.getState().switchFlat('flat-1b')
@@ -105,7 +120,7 @@ try {
   test('Undo / Redo: removing and editing a window restores it immediately', () => {
     reset()
     const st = useStore
-    const w = walls.find((q) => openingsOf(q, st.getState().nodes).some((o) => o.kind === 'window'))
+    const w = planMod.walls.find((q) => openingsOf(q, st.getState().nodes).some((o) => o.kind === 'window'))
     assert.ok(w, 'flat should have a wall with a window')
     const opsBefore = openingsOf(w, st.getState().nodes)
     const winIdx = opsBefore.findIndex((o) => o.kind === 'window')
@@ -153,7 +168,7 @@ try {
   test('Room sizes and item-to-wall distances return valid measurements', () => {
     reset()
     const st = useStore
-    for (const r of rooms.filter((q) => !q.skip)) {
+    for (const r of planMod.rooms.filter((q) => !q.skip)) {
       const sz = roomSize(insetRoom(r, st.getState().nodes))
       assert.ok(sz.w > 0.5 && sz.d > 0.5, `room ${r.id} size should be positive`)
     }
@@ -189,7 +204,7 @@ try {
   test('Door opening side: flipping swing moves clearance zone to the other side', () => {
     reset()
     const st = useStore
-    const w = walls.find((q) => q.thick < 20 && openingsOf(q, st.getState().nodes).some((o) => o.kind === 'door'))
+    const w = planMod.walls.find((q) => q.thick < 20 && openingsOf(q, st.getState().nodes).some((o) => o.kind === 'door'))
     assert.ok(w, 'flat should have an interior door')
     const o = openingsOf(w, st.getState().nodes).find((q) => q.kind === 'door')
     const key = w.id + ':' + (o.i ?? 0)

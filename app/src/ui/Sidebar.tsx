@@ -4,7 +4,7 @@ import { Icon } from './Icon'
 import { useStore, shareLink, type FType } from '../store'
 import { FurniturePicker } from './FurniturePicker'
 import { isWallMounted } from '../catalog'
-import { FLATS, BUILTIN_IDS } from '../flats'
+import { FLATS, BUILTIN_IDS, DEFAULT_FLAT_ID } from '../flats'
 import { ENVS } from '../Outside'
 import { roomAreas, totalArea, STATED_TOTAL, insetRoom, rooms as planRooms } from '../plan'
 import { roomSize } from '../Dims'
@@ -242,7 +242,7 @@ function Library() {
               {mine && <button className="ibtn" title="Rename" onClick={() => { const n = prompt('Flat name', f.name); if (n) renameUserFlat(f.id, n) }}><Icon n="menu" size={15} /></button>}
               <button className="ibtn" title="Make an editable copy in My flats" onClick={() => { const id = duplicateFlat(f.id); if (id) u.showToast('Copy created. Use the pencil to edit its walls and rooms.') }}><Icon n="copy" size={15} /></button>
               {mine && <button className="ibtn" title="Export to a file" onClick={() => exportFlat(f.id)}><Icon n="download" size={15} /></button>}
-              {mine && <button className="ibtn danger" title="Delete" onClick={() => { if (confirm('Delete "' + f.name + '"? This cannot be undone.')) deleteUserFlat(f.id) }}><Icon n="trash" size={15} /></button>}
+              {mine && f.id !== DEFAULT_FLAT_ID && <button className="ibtn danger" title="Delete" onClick={() => { if (confirm('Delete "' + f.name + '"? This cannot be undone.')) deleteUserFlat(f.id) }}><Icon n="trash" size={15} /></button>}
             </div>
           </div>
         )
@@ -332,7 +332,7 @@ export function Sidebar() {
       {tab === 'general' && (
         <div className="flat-pick">
           <select value={flatId} onChange={(e) => switchFlat(e.target.value)} aria-label="Flat">
-            <optgroup label="Examples">{FLATS.filter((f) => BUILTIN_IDS.has(f.id)).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</optgroup>
+            {FLATS.some((f) => BUILTIN_IDS.has(f.id)) && <optgroup label="Examples">{FLATS.filter((f) => BUILTIN_IDS.has(f.id)).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</optgroup>}
             {FLATS.some((f) => !BUILTIN_IDS.has(f.id)) && <optgroup label="My flats">{FLATS.filter((f) => !BUILTIN_IDS.has(f.id)).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</optgroup>}
           </select>
         </div>

@@ -32,7 +32,7 @@ try {
   await b.shot(OUT + '/p_hidden.png')
   await b.eval("document.querySelector('.fab-menu').click()")
   // tracer on a phone
-  await b.goto(URL + '?help=0&theme=light&dup=flat-29')
+  await b.goto(URL + '?help=0&theme=light&dup=user-mx9jgg907a7')
   await b.waitFor("document.querySelector('.tr') !== null")
   await b.sleep(2500)
   await b.shot(OUT + '/p_tracer.png')

@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { rooms, walls as baseWalls, constrainNode, snapPoint, PX_PER_M, activateFlat, m, initialNodes, openingsOf, setOpeningOv, setDoorStateOv, type Pt, type Wall, type Opening } from './plan'
-import { FLATS, BUILTIN_IDS } from './flats'
+import { FLATS, BUILTIN_IDS, DEFAULT_FLAT_ID, DEFAULT_SAVE } from './flats'
 import { autoFurnish, inRoom, fitFurn, misplaced, misplacedReason, allowedKinds, type RoomKind } from './autofurnish'
 import { DEFAULT_CRITERIA, type Criteria } from './criteria'
 import { CATALOG, isWallMounted, type FType, type Furn } from './catalog'
@@ -137,7 +137,7 @@ save.flats ??= {}
 function flatState(id: string) {
   const def = FLATS.find((q) => q.id === id) ?? FLATS[0]
   activateFlat(def)
-  const sv = save.flats?.[def.id] ?? {}
+  const sv: FlatSave = save.flats?.[def.id] ?? (def.id === DEFAULT_FLAT_ID ? structuredClone(DEFAULT_SAVE as FlatSave) : {})
   const nodes: Record<string, Pt> = structuredClone(def.nodes)
   const customWalls: Wall[] = sv.customWalls ?? []
   for (const k of Object.keys(def.editable)) if (sv.nodes?.[k]) nodes[k] = sv.nodes[k]
