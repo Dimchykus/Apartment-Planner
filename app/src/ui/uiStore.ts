@@ -69,6 +69,8 @@ type UI = {
   setOrtho: (v: boolean) => void
   wallView: { a: [number, number]; b: [number, number]; n: [number, number]; label: string } | null // elevation view of one wall (metres)
   setWallView: (w: UI['wallView']) => void
+  viewReset: number               // bumped to put the camera of the current mode back where it starts
+  resetView: () => void
   rulesOnCriteria: boolean
   setRulesOnCriteria: (v: boolean) => void
   setCeiling2d: (v: boolean) => void
@@ -130,6 +132,8 @@ export const useUI = create<UI>((set, get) => ({
   setOrtho: (ortho) => set({ ortho }),
   wallView: null,
   setWallView: (wallView) => set({ wallView }),
+  viewReset: 0,
+  resetView: () => set((s) => ({ viewReset: s.viewReset + 1 })),
   rulesOnCriteria: saved.rulesOnCriteria ?? false,
   setRulesOnCriteria: (rulesOnCriteria) => set({ rulesOnCriteria }),
   setCeiling2d: (ceiling2d) => set({ ceiling2d }),

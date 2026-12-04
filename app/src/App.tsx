@@ -23,10 +23,42 @@ import { duplicateFlat } from './lib/libraryActions'
 import { useAI } from './ai/aiStore'
 import './App.css'
 
+type Wall3 = NonNullable<ReturnType<typeof useUI.getState>['wallView']>
+type Size = { width: number; height: number }
+const zoom2d = (s: Size, w: number, h: number) => Math.min(s.width / (w * 1.25), s.height / (h * 1.25))
+const zoomOrbit = (s: Size, w: number, h: number) => Math.min(s.width / (w * 1.5), s.height / (h * 1.5))
+const wallFrame = (s: Size, w: Wall3) => {
+  const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), mx = (w.a[0] + w.b[0]) / 2, mz = (w.a[1] + w.b[1]) / 2
+  return { mx, mz, zoom: Math.min(s.width / (L * 1.25 + 0.5), s.height / 3.6) }
+}
+
+/** "Reset view": puts the camera of the current mode back where it starts. Walking restarts through the Walker's key. */
+function ResetView({ cx, cz, w, h, view2d, ortho, fly, walk, wall }: { cx: number; cz: number; w: number; h: number; view2d: boolean; ortho: boolean; fly: boolean; walk: boolean; wall: Wall3 | null }) {
+  const reset = useUI((s) => s.viewReset)
+  const get = useThree((s) => s.get)
+  useEffect(() => { // runs after the orbit controls were re-created for this reset, so their momentum is gone
+    if (!reset || walk) return
+    const { camera, size, controls, invalidate } = get()
+    const wf = wall ? wallFrame(size, wall) : null
+    const target = new THREE.Vector3(wf ? wf.mx : cx, wf ? 1.35 : 0, wf ? wf.mz : cz)
+    camera.up.set(0, 1, 0)
+    if (wall && wf) camera.position.set(wf.mx + wall.n[0] * 30, 1.35, wf.mz + wall.n[1] * 30)
+    else if (view2d) camera.position.set(cx, 40, cz + 0.001)
+    else camera.position.set(cx + 6, 9, cz + 9)
+    camera.zoom = wf ? wf.zoom : !(camera as THREE.OrthographicCamera).isOrthographicCamera ? 1 : view2d ? zoom2d(size, w, h) : ortho && !fly ? zoomOrbit(size, w, h) : 1
+    camera.lookAt(target)
+    camera.updateProjectionMatrix()
+    const c = controls as unknown as { target?: THREE.Vector3; update?: () => void } | null
+    if (!fly && c?.target) { c.target.copy(target); c.update?.() }
+    invalidate()
+  }, [reset]) // eslint-disable-line react-hooks/exhaustive-deps
+  return null
+}
+
 /** Flat 2D plan view: orthographic camera straight above, fitted to the window. */
 function View2D({ cx, cz, w, h }: { cx: number; cz: number; w: number; h: number }) {
   const size = useThree((s) => s.size)
-  const zoom = Math.min(size.width / (w * 1.25), size.height / (h * 1.25))
+  const zoom = zoom2d(size, w, h)
   return <OrthographicCamera makeDefault position={[cx, 40, cz + 0.001]} zoom={zoom} near={0.1} far={200} />
 }
 
@@ -69,15 +101,14 @@ function DebugHook() {
 /** Orbit view with an orthographic camera: same angle as the perspective view, but parallel lines stay parallel. */
 function OrbitOrtho({ cx, cz, w, h }: { cx: number; cz: number; w: number; h: number }) {
   const size = useThree((s) => s.size)
-  const zoom = Math.min(size.width / (w * 1.5), size.height / (h * 1.5))
+  const zoom = zoomOrbit(size, w, h)
   return <OrthographicCamera makeDefault position={[cx + 6, 9, cz + 9]} zoom={zoom} near={0.1} far={400} onUpdate={(c) => c.lookAt(cx, 0, cz)} />
 }
 
 /** Elevation view: orthographic camera facing one wall straight on (for aligning things on that wall). */
-function WallView({ w }: { w: NonNullable<ReturnType<typeof useUI.getState>['wallView']> }) {
+function WallView({ w }: { w: Wall3 }) {
   const size = useThree((s) => s.size)
-  const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), mx = (w.a[0] + w.b[0]) / 2, mz = (w.a[1] + w.b[1]) / 2
-  const zoom = Math.min(size.width / (L * 1.25 + 0.5), size.height / 3.6)
+  const { mx, mz, zoom } = wallFrame(size, w)
   return <OrthographicCamera makeDefault position={[mx + w.n[0] * 30, 1.35, mz + w.n[1] * 30]} zoom={zoom} near={0.1} far={80} onUpdate={(c) => c.lookAt(mx, 1.35, mz)} />
 }
 
@@ -184,6 +215,7 @@ export default function App() {
   const fps = useUI((s) => s.fps)
   const res = useUI((s) => s.res)
   const showFps = useUI((s) => s.showFps)
+  const viewReset = useUI((s) => s.viewReset)
   const tracerOpen = !!tracer
   const post = q !== 'low' && !isTouch // ambient occlusion, bloom and anti-aliasing passes: desktop only
   const fly = mode === 'fly'
@@ -251,10 +283,10 @@ export default function App() {
           <Guides />
         </Suspense>
         {walk
-          ? <Walker />
+          ? <Walker key={viewReset} />
           : fly
           ? <Flyer />
-          : <OrbitControls key={flatId + view2d + (wallView?.label ?? '') + ortho} makeDefault enabled={!dragging && !tracerOpen} target={wallView ? [(wallView.a[0] + wallView.b[0]) / 2, 1.35, (wallView.a[1] + wallView.b[1]) / 2] : [cx, 0, cz]} maxPolarAngle={Math.PI / 2.02}
+          : <OrbitControls key={[flatId, view2d, wallView?.label ?? '', ortho, viewReset].join()} makeDefault enabled={!dragging && !tracerOpen} target={wallView ? [(wallView.a[0] + wallView.b[0]) / 2, 1.35, (wallView.a[1] + wallView.b[1]) / 2] : [cx, 0, cz]} maxPolarAngle={Math.PI / 2.02}
               enableRotate={!view2d && !wallView} screenSpacePanning
               mouseButtons={view2d ? { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN } : undefined}
               touches={view2d ? { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN } : undefined} />}
@@ -262,6 +294,7 @@ export default function App() {
         {wallView && <WallView key={wallView.label} w={wallView} />}
         {ortho && !view2d && !wallView && !walk && !fly && <OrbitOrtho key={flatId} cx={cx} cz={cz} w={fw} h={fh} />}
         <CameraRig cx={cx} cz={cz} k={flatId} off={view2d} still={walk || fly} />
+        <ResetView cx={cx} cz={cz} w={fw} h={fh} view2d={view2d} ortho={ortho} fly={fly} walk={walk} wall={wallView} />
         <ViewShift />
         {post && (
           <EffectComposer multisampling={0}>

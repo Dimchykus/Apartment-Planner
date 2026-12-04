@@ -89,6 +89,7 @@ export function TopBar() {
       if (useUI.getState().tracer) return
       if (e.code === 'KeyH' && !e.ctrlKey && !e.metaKey) setMenuOpen(!useUI.getState().menuOpen)
       if (e.key === '?') setHelp(true)
+      if (e.key === '0' && !e.ctrlKey && !e.metaKey && !e.altKey) useUI.getState().resetView()
     }
     addEventListener('keydown', key)
     return () => { document.removeEventListener('planner-screenshot', shot); removeEventListener('keydown', key) }
@@ -104,6 +105,7 @@ export function TopBar() {
         <button className="ibtn glass" disabled={!canUndo} onClick={undo} title="Undo (Ctrl+Z)"><Icon n="undo" /></button>
         <button className="ibtn glass" disabled={!canRedo} onClick={redo} title="Redo (Ctrl+Y)"><Icon n="redo" /></button>
         <span className="sep" />
+        <button className="ibtn glass" onClick={() => useUI.getState().resetView()} title="Reset view (0)" aria-label="Reset view"><Icon n="home" /></button>
         <button className="ibtn glass" onClick={takeScreenshot} title="Save a picture"><Icon n="camera" /></button>
         {!isTouch && <button className="ibtn glass" onClick={fs} title="Full screen"><Icon n="full" /></button>}
         <button className="ibtn glass" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Light / dark"><Icon n={theme === 'dark' ? 'sun' : 'moon'} /></button>
@@ -138,6 +140,7 @@ export function Help() {
             <h4>Keyboard</h4>
             <dl>
               <dt><kbd>H</kbd></dt><dd>show / hide the menu</dd>
+              <dt><kbd>0</kbd></dt><dd>reset the camera view</dd>
               <dt><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></dt><dd>undo / redo</dd>
               <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>walk / fly · <kbd>Shift</kbd> faster · <kbd>Space</kbd> / <kbd>C</kbd> up / down (fly)</dd>
               <dt><kbd>R</kbd> <kbd>Q</kbd> <kbd>E</kbd> <kbd>Del</kbd></dt><dd>rotate / remove the selected furniture</dd>
