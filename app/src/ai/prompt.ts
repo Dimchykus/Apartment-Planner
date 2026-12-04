@@ -8,7 +8,7 @@ export const FURNISHABLE: RoomKind[] = ['open', 'living', 'kitchen', 'bedroom', 
 const KIND_TEXT: Record<RoomKind, string> = {
   open: 'open-plan kitchen + living + dining room (the kitchen run is fixed and already placed: you furnish the living and dining part)',
   living: 'living room', kitchen: 'kitchen (the kitchen run is already placed: add a dining table)', bedroom: 'bedroom',
-  bath: 'bathroom', office: 'home office / study', storage: 'storage room / loggia', none: 'room without a function',
+  bath: 'bathroom', office: 'home office / study', storage: 'storage room / loggia', dressing: 'walk-in closet', none: 'room without a function',
 }
 const GUIDE: Partial<Record<RoomKind, string>> = {
   open: 'Sofa and TV face each other across the living part (TV on a span on the opposite side from the sofa, or a wall TV). Put the dining table on an open spot near the kitchen run. Do not block the paths between the doors.',
@@ -73,7 +73,7 @@ export function buildRoomPrompt(p: { room: RoomGeom; fixed: Furn[]; criteria: Cr
   const r = p.room, c = p.criteria
   const L: string[] = []
   L.push(`ROOM ${r.id} "${r.name}", ${r.area} m². Function: ${KIND_TEXT[r.kind]}.`)
-  const req = { open: 'sofa, TV unit (or wall tv), dining table', living: 'sofa, TV unit (or wall tv)', kitchen: 'dining table', bedroom: 'bed, wardrobe', office: 'desk', storage: 'bookcase', bath: '', none: '' }[r.kind]
+  const req = { open: 'sofa, TV unit (or wall tv), dining table', living: 'sofa, TV unit (or wall tv)', kitchen: 'dining table', bedroom: 'bed, wardrobe', office: 'desk', storage: 'bookcase', dressing: 'closetRail, closetShelves', bath: '', none: '' }[r.kind]
   if (req) L.push(`MUST contain: ${req}.`)
   const opt: string[] = []
   if (['open', 'living'].includes(r.kind)) { if (c.comfort >= 0.3 || c.utilization >= 0.3) opt.push('armchair'); if (!(c.space >= 0.6 && c.comfort < 0.4)) opt.push('coffeeTable (with the sofa)'); if (c.utilization >= 0.3) opt.push('shoeCabinet near the entrance'); if (c.storage >= 0.3 || c.utilization >= 0.3) opt.push('bookcase'); if (c.office >= 0.4) opt.push('desk') }

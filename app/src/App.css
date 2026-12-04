@@ -110,6 +110,22 @@ label.check { display: flex; align-items: center; gap: 6px; }
 .steps3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .steps3 > div { background: var(--card-2); border-radius: 14px; padding: 12px; } .steps3 > div > b { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 13px; } .steps3 h4 { margin: 6px 0 2px; } .steps3 p { margin: 0; font-size: 12.5px; color: var(--muted); }
 .keys h4 { margin: 14px 0 4px; } .keys dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 13px; } .keys dt { white-space: nowrap; } .keys dd { margin: 0; color: var(--muted); }
 .modal-f { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; }
+/* furniture picker */
+.modal-card.fp { max-width: 1040px; height: min(760px, 92vh); display: flex; flex-direction: column; overflow: hidden; padding: 18px 20px 20px; }
+.fp-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; } .fp-head h2 { margin: 0; white-space: nowrap; }
+.fp-search { flex: 1; min-width: 0; height: 36px; border: 1px solid var(--line); border-radius: 10px; background: var(--card-2); color: var(--text); padding: 0 12px; font: inherit; } .fp-search:focus { outline: none; border-color: var(--accent); }
+.fp-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 290px; gap: 16px; }
+.fp-list { overflow-y: auto; padding-right: 6px; } .fp-list h4 { margin: 4px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); } .fp-list section + section { margin-top: 14px; }
+.fp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+.fp-item, .fp-style { display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); text-align: left; font: inherit; font-size: 12.5px; line-height: 1.25; cursor: pointer; transition: border-color .12s, box-shadow .12s; }
+.fp-item:hover, .fp-style:hover { border-color: var(--accent); } .fp-item.on, .fp-style.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.fp-item span, .fp-style span { padding: 0 2px 2px; }
+.fp-img { aspect-ratio: 4 / 3; border-radius: 8px; background: linear-gradient(180deg, var(--card-2), var(--bg)); display: grid; place-items: center; overflow: hidden; } .fp-img img { width: 100%; height: 100%; object-fit: contain; }
+.fp-img.big { border-radius: 14px; }
+.fp-spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: fp-spin .8s linear infinite; } @keyframes fp-spin { to { transform: rotate(360deg); } }
+.fp-detail { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; } .fp-detail h3 { margin: 4px 0 0; font-size: 16px; }
+.fp-styles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 4px 0; } .fp-style { font-size: 12px; }
+@media (max-width: 720px) { .fp-body { grid-template-columns: 1fr; grid-template-rows: 1fr auto; } .fp-detail { max-height: 40vh; } .fp-detail .fp-img.big { display: none; } }
 
 /* touch controls */
 .joy { position: absolute; left: 22px; bottom: 120px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255, 255, 255, .25); border: 2px solid rgba(255, 255, 255, .6); z-index: 12; touch-action: none; backdrop-filter: blur(4px); }

@@ -1,7 +1,8 @@
-import { memo, useMemo, useRef, type ReactNode } from 'react'
+import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useUI, isTouch } from './uiStore'
 import { Icon } from './Icon'
-import { useStore, shareLink, CATALOG, type FType } from '../store'
+import { useStore, shareLink, type FType } from '../store'
+import { FurniturePicker } from './FurniturePicker'
 import { isWallMounted } from '../catalog'
 import { FLATS, BUILTIN_IDS } from '../flats'
 import { ENVS } from '../Outside'
@@ -115,16 +116,23 @@ function ModePanel() {
   // furniture
   const bad = s.furniture.filter((f) => misplaced(f, s.nodes, s.customWalls, s.furniture)).length
   return (<>
-    <select className="wide" value="" onChange={(e) => { if (e.target.value) { s.addFurn(e.target.value as FType); e.target.blur() } }}>
-      <option value="">+ Add furniture…</option>
-      {(Object.keys(CATALOG) as FType[]).map((t) => <option key={t} value={t}>{CATALOG[t].label}</option>)}
-    </select>
+    <AddFurniture />
     {sel ? <FurnPanel sel={sel} /> : tip('Click an item to edit it. Use Move to drag.')}
     {bad > 0 && <div className="warn">⚠ {bad} item(s) don't fit <button className="btn sm" onClick={() => s.fixAll()}>Fix all</button></div>}
     <div className="row2"><button className="btn primary" onClick={() => useAI.getState().run()} disabled={!!useAI.getState().busy}><Icon n="sparkles" size={15} /> AI furnish</button><button className="btn" onClick={s.autoFurnish} title="Instant, always the same result">Offline rules</button></div>
     <button className="btn wide" onClick={s.clearFurniture}>Clear all</button>
     <CriteriaPanel />
     <SpaceSummary />
+  </>)
+}
+
+function AddFurniture() {
+  const [open, setOpen] = useState(false)
+  const close = useCallback(() => setOpen(false), [])
+  const pick = useCallback((t: FType, style?: string) => { setOpen(false); useStore.getState().addFurn(t, style) }, [])
+  return (<>
+    <button className="btn primary wide" onClick={() => setOpen(true)}><Icon n="plus" size={15} /> Add furniture…</button>
+    <FurniturePicker open={open} onClose={close} onPick={pick} />
   </>)
 }
 

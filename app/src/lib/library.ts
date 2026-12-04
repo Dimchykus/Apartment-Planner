@@ -2,7 +2,7 @@
 import type { FlatDef, Pt, Room, Wall, Opening, Editable } from '../plan'
 import type { FType } from '../catalog'
 
-export type RoomTypeId = 'open' | 'living' | 'kitchen' | 'bedroom' | 'bath' | 'hall' | 'loggia' | 'office' | 'storage' | 'shaft'
+export type RoomTypeId = 'open' | 'living' | 'kitchen' | 'bedroom' | 'bath' | 'hall' | 'loggia' | 'office' | 'storage' | 'dressing' | 'shaft'
 export const ROOM_TYPES: { id: RoomTypeId; label: string; name: string; color: string }[] = [
   { id: 'open', label: 'Kitchen-living (open plan)', name: 'Kitchen-living', color: '#f2b134' },
   { id: 'living', label: 'Living room', name: 'Living room', color: '#e6c84a' },
@@ -13,6 +13,7 @@ export const ROOM_TYPES: { id: RoomTypeId; label: string; name: string; color: s
   { id: 'loggia', label: 'Loggia / balcony', name: 'Loggia', color: '#8fb8a8' },
   { id: 'office', label: 'Office / study', name: 'Office', color: '#8e5be0' },
   { id: 'storage', label: 'Storage / pantry', name: 'Storage', color: '#b08a5a' },
+  { id: 'dressing', label: 'Dressing room (walk-in closet)', name: 'Dressing room', color: '#d0679d' },
   { id: 'shaft', label: 'Utility shaft (not counted)', name: 'Utility shaft', color: '#9aa0a6' },
 ]
 export const roomType = (id: RoomTypeId) => ROOM_TYPES.find((t) => t.id === id) ?? ROOM_TYPES[0]
@@ -347,7 +348,7 @@ export function traceFromDef(def: FlatDef, edits: FlatEdits = {}): TraceState {
       t.openings.push({ id: uid('o'), at: [A[0] + (B[0] - A[0]) * m, A[1] + (B[1] - A[1]) * m], kind: o.kind, width: (to - from) / pxm, sill: o.sill, top: o.top, ...(o.glass ? { glass: true } : {}) })
     }
   }
-  const KIND: Record<string, RoomTypeId> = { open: 'open', living: 'living', kitchen: 'kitchen', bedroom: 'bedroom', bath: 'bath', office: 'office', storage: 'storage' }
+  const KIND: Record<string, RoomTypeId> = { open: 'open', living: 'living', kitchen: 'kitchen', bedroom: 'bedroom', bath: 'bath', office: 'office', storage: 'storage', dressing: 'dressing' }
   for (const r of def.rooms) {
     const poly = r.nodes.map((k) => nodes[k]).filter(Boolean)
     const n = r.name.toLowerCase()

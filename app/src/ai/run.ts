@@ -1,4 +1,4 @@
-import { autoFurnish, describeRooms, materializeAI, scoreLayout, analyze, misplaced, balanced, FIXED, type AIItem, type AISpec, type RoomKind } from '../autofurnish'
+import { autoFurnish, describeRooms, inRoom, materializeAI, scoreLayout, analyze, misplaced, balanced, FIXED, type AIItem, type AISpec, type RoomKind } from '../autofurnish'
 import { CRITERIA_KEYS, type Criteria } from '../criteria'
 import type { Furn, FType } from '../catalog'
 import { flat, type Pt, type Wall } from '../plan'
@@ -39,7 +39,9 @@ export type RunOpts = {
  */
 export async function aiFurnish(o: RunOpts): Promise<{ variants: Variant[]; errors: string[] }> {
   const baseline = autoFurnish(o.nodes, o.customWalls, { kinds: o.roomKinds, hints: o.pins, criteria: o.criteria })
-  const fixed = baseline.filter((f) => FIXED.includes(f.type))
+  // kitchen, bathroom fixtures and wall-to-wall dressing rooms come straight from the rules
+  const closets = describeRooms(o.nodes, o.customWalls, o.roomKinds).filter((g) => g.kind === 'dressing')
+  const fixed = baseline.filter((f) => FIXED.includes(f.type) || closets.some((g) => inRoom(f, g.id, o.nodes)))
   const geoms = describeRooms(o.nodes, o.customWalls, o.roomKinds, fixed)
   const todo = geoms.filter((g) => FURNISHABLE.includes(g.kind))
   const variants: Variant[] = [], errors: string[] = []

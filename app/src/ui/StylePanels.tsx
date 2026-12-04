@@ -112,6 +112,7 @@ export function SelectedOpeningCard() {
           <button className="btn sm" onClick={() => s.setDoor(key, { swing: (doorSwing(w, o, s.nodes, s.doorState) === 1 ? -1 : 1) })}>⤾ Change opening side</button>
         </div>
       )}
+      {o.kind === 'door' && <label className="check"><input type="checkbox" checked={!!door?.slide} onChange={(e) => s.setDoor(key, { slide: e.target.checked })} /> sliding door (runs along the wall)</label>}
       <label className="slider">Width {cm((o.to - o.from) / PX_PER_M)} cm
         <input type="range" min={30} max={Math.round((L / PX_PER_M) * 100 - 30)} step={5} value={cm((o.to - o.from) / PX_PER_M)} onChange={(e) => s.editOpening(w.id, sel.i, { width: +e.target.value / 100 })} />
       </label>

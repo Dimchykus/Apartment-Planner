@@ -7,6 +7,7 @@ export const ROOM_KINDS: { id: RoomKind; label: string; color: string }[] = [
   { id: 'kitchen', label: 'Kitchen', color: '#e0662c' },
   { id: 'bedroom', label: 'Bedroom', color: '#6a7fe0' },
   { id: 'bath', label: 'Bathroom', color: '#35b6c9' },
+  { id: 'dressing', label: 'Dressing room (walk-in closet)', color: '#d0679d' },
   { id: 'office', label: 'Office / study', color: '#8e5be0' },
   { id: 'storage', label: 'Storage / loggia', color: '#b08a5a' },
   { id: 'none', label: 'Empty', color: '#9aa0a6' },

@@ -1,6 +1,6 @@
 // Rule-based furnishing. Everything works in metres on the *clear* room outline (wall thickness already removed),
 // so nothing can end up inside a wall. Items shrink step by step (sizes lists) until they fit.
-import { rooms, walls as baseWalls, insetRoom, openingsOf, areaM2, flat, PX_PER_M, doorSwing, type Pt, type Wall, type Room, type Opening } from './plan'
+import { rooms, walls as baseWalls, insetRoom, openingsOf, areaM2, flat, PX_PER_M, doorSwing, isSliding, type Pt, type Wall, type Room, type Opening } from './plan'
 import { CATALOG, PRESETS, sizeOf, partBoxes, type FType, type Furn } from './catalog'
 import { DEFAULT_CRITERIA, type Criteria } from './criteria'
 
@@ -124,8 +124,8 @@ export function zones(all: Wall[], nodes: Record<string, Pt>) {
         // Account for actual door opening side: full leaf swing on the swing side, minimal threshold clearance on the other side
         const sg = doorSwing(w, o, nodes)
         const ht = w.thick / PX_PER_M / 2
-        const swingDepth = Math.max(0.55, Math.min(0.95, b - a))
         const backClear = 0.05
+        const swingDepth = isSliding(w, o) ? backClear : Math.max(0.55, Math.min(0.95, b - a))
         const mid = (a + b) / 2
         const off = sg * (swingDepth - backClear) / 2
         const hz = ht + (swingDepth + backClear) / 2
@@ -208,8 +208,11 @@ function wallCands(ctx: Ctx, w: number, d: number): Cand[] {
 }
 
 /** Best candidate against a wall for the first size (largest first) that fits anywhere. score() = null rejects. */
-const DAYLIGHT: FType[] = ['desk', 'diningTable', 'armchair', 'chair']
+/** dining tables (rectangular or round): chairs tuck under them */
+const isTable = (t: FType) => t === 'diningTable' || t === 'roundTable'
+const DAYLIGHT: FType[] = ['desk', 'diningTable', 'roundTable', 'armchair', 'chair']
 const STORAGE_T: FType[] = ['wardrobe', 'bookcase', 'dresser', 'shoeCabinet']
+const AISLE = 0.55 // free passage kept between closet units that face each other (m)
 const PRIVATE_T: FType[] = ['bed', 'nightstand', 'dresser', 'wardrobe']
 
 /** Free distance (m, up to 1.5) in front of a wall-hugging candidate. */
@@ -483,6 +486,145 @@ function bedroom(ctx: Ctx) {
   for (const [, run] of steps) run()
 }
 
+/** Stretches of an edge where a floor unit of depth d and height h fits, leaving a passage to units standing opposite. */
+function closetRuns(ctx: Ctx, edge: number, d: number, h: number): [number, number][] {
+  const e = ctx.edges[edge], rot = rotOf(e), slice = 0.02, runs: [number, number][] = []
+  let from = -1, to = -1
+  const close = () => { if (from >= 0 && to - from + slice >= 0.4) runs.push([from - slice / 2, to + slice / 2]); from = -1 }
+  for (let s = GAP + slice / 2; s <= e.L - GAP - slice / 2 + 1e-6; s += 0.01) {
+    const [x, z] = edgePoint(e, s, d)
+    const aisle = mk(x + e.n[0] * (d / 2 + AISLE / 2), z + e.n[1] * (d / 2 + AISLE / 2), rot, slice, AISLE)
+    const ok = valid(ctx, mk(x, z, rot, slice, d), h)
+      && corners(aisle).every((c) => inPoly(c, ctx.poly))
+      && !ctx.placed.some((p) => dot(p.o.az, e.n) < -0.7 && overlaps(aisle, p.o))
+    if (!ok) { close(); continue }
+    if (from < 0) from = s
+    to = s
+  }
+  close()
+  return runs
+}
+
+/** Neighbouring edges that continue one straight wall (split by a corner of another room) become one. */
+function straightEdges(edges: Edge[]): Edge[] {
+  const same = (a: Edge, b: Edge) => dot(a.t, b.t) > 0.995
+  const first = Math.max(0, edges.findIndex((e, i) => !same(edges[(i + edges.length - 1) % edges.length], e)))
+  const out: Edge[] = []
+  for (let k = 0; k < edges.length; k++) {
+    const e = edges[(first + k) % edges.length], p = out[out.length - 1]
+    if (p && same(p, e)) out[out.length - 1] = { ...p, L: p.L + e.L, hasWindow: p.hasWindow || e.hasWindow, hasDoor: p.hasDoor || e.hasDoor }
+    else out.push(e)
+  }
+  return out
+}
+
+const CLOSET_BACK = 0.004 // built-in: the back panel sits right on the wall
+const closetPoint = (e: Edge, s: number, d: number): V => [e.P[0] + e.t[0] * s + e.n[0] * (d / 2 + CLOSET_BACK), e.P[1] + e.t[1] * s + e.n[1] * (d / 2 + CLOSET_BACK)]
+/** Push the ends of a run out until they meet the corner or the neighbouring section, leaving no slit. */
+function closeUp(ctx: Ctx, edge: number, d: number, [a, b]: [number, number]): [number, number] {
+  const e = ctx.edges[edge], step = 0.002
+  const free = (from: number, to: number) => { // the whole widened section is tested: a sliver is thinner than the overlap tolerance
+    const o = mk(...closetPoint(e, (from + to) / 2, d), rotOf(e), to - from, d)
+    return corners(o).every((c) => inPoly(c, ctx.poly)) && !ctx.doors.some((q) => overlaps(o, q, 0.001)) && !ctx.walls.some((q) => overlaps(o, q))
+      && !ctx.placed.some((p) => overlaps(o, p.o))
+  }
+  for (let i = 0; i < 30 && a - step >= 0 && free(a - step, b); i++) a -= step
+  for (let i = 0; i < 30 && b + step <= e.L && free(a, b + step); i++) b += step
+  return [a, b]
+}
+
+/** Carry the upper row on over doorways, so the closet runs all the way around. */
+function closetCrown(ctx: Ctx) {
+  const d = 0.35, y = CATALOG.closetTop.mountAt!
+  for (const [ei, e] of ctx.edges.entries()) {
+    if (!e.hasDoor) continue
+    let from = -1, to = -1
+    const close = () => {
+      if (from >= 0 && to - from >= 0.25) {
+        const n = Math.ceil((to - from) / 1.2 - 1e-6), w = (to - from) / n
+        for (let k = 0; k < n; k++) {
+          const [x, z] = closetPoint(ctx.edges[ei], from + w * (k + 0.5), d)
+          ctx.shelves.push(mk(x, z, rotOf(e), w, d))
+          ctx.out.push({ id: 'a' + ++counter, type: 'closetTop', x, z, rot: rotOf(e), w, d, y })
+        }
+      }
+      from = -1
+    }
+    for (let s = 0.005; s <= e.L - 0.005; s += 0.005) {
+      const o = mk(...closetPoint(e, s, d), rotOf(e), 0.004, d)
+      const ok = corners(o).every((c) => inPoly(c, ctx.poly)) && !ctx.windows.some((q) => overlaps(o, q)) && !ctx.walls.some((q) => overlaps(o, q))
+        && ![...ctx.placed.map((p) => p.o), ...ctx.shelves].some((q) => overlaps(o, q))
+      if (!ok) { close(); continue }
+      if (from < 0) from = s - 0.0025
+      to = s + 0.0025
+    }
+    close()
+  }
+}
+
+/** One way of lining a closet: coats on wall `coats` first, then open shelving on every other wall. */
+function lineCloset(ctx: Ctx, coats: number) {
+  const order = ctx.edges.map((_, i) => i).sort((a, b) => ctx.edges[b].L - ctx.edges[a].L)
+  const walls = new Set<number>()
+  const line = (edge: number, type: FType, depths: number[], style: (i: number) => string) => {
+    // the deepest depth that still covers (nearly) as much of the wall as any: a deep unit must not leave a slit in a corner
+    const fits = depths.map((d) => ({ d, runs: closetRuns(ctx, edge, d, CATALOG[type].h).map((r) => closeUp(ctx, edge, d, r)) }))
+    const len = (r: [number, number][]) => r.reduce((t, [a, b]) => t + b - a, 0)
+    const most = Math.max(...fits.map((f) => len(f.runs)))
+    const pick = fits.find((f) => f.runs.length && len(f.runs) >= most - 0.03)
+    if (pick) {
+      const { d, runs } = pick
+      let i = 0
+      for (const [a, b] of runs) {
+        const n = Math.ceil((b - a) / 1.2 - 1e-6), w = (b - a) / n
+        for (let k = 0; k < n; k++) {
+          const [x, z] = closetPoint(ctx.edges[edge], a + w * (k + 0.5), d)
+          add(ctx, type, x, z, rotOf(ctx.edges[edge]), w, d)
+          ctx.out[ctx.out.length - 1].style = style(i++)
+        }
+      }
+      walls.add(edge)
+      return true
+    }
+    return false
+  }
+  if (!line(coats, 'closetRail', [0.55, 0.5], (i) => (i % 2 ? 'double' : 'long'))) return null
+  for (const edge of order) {
+    if (edge === coats) continue
+    // next wall: shelves; third: jackets on two levels; the rest (and walls too tight for a rail): shelves and shoes
+    const jackets = walls.size === 2 && ctx.edges[edge].L >= 1.2 && line(edge, 'closetRail', [0.55, 0.5], (i) => (i % 2 ? 'long' : 'double'))
+    if (!jackets) line(edge, 'closetShelves', [0.42, 0.38, 0.35, 0.3], (i) => (['drawers', 'shelves', 'shoes'][(walls.size + i) % 3]))
+  }
+  return walls
+}
+
+/** Walk-in closet: open shelving and coat rails all around, no closed furniture, doors and the passage kept free. */
+function dressing(ctx: Ctx) {
+  // keep the way in clear in front of every door
+  for (const d of ctx.doors) ctx.reserved.push({ ...d, hx: Math.min(d.hx - 0.05, 0.27), hz: d.hz + 0.45 })
+  const edges = straightEdges(ctx.edges)
+  // which wall gets the coats decides how much fits on the others (in a narrow closet: an end wall), so try each and keep the fullest
+  let best: Ctx | null = null, bs = -Infinity
+  for (const coats of edges.map((_, i) => i).sort((a, b) => edges[b].L - edges[a].L)) {
+    const trial: Ctx = { ...ctx, edges, placed: [...ctx.placed], reserved: [...ctx.reserved], shelves: [...ctx.shelves], out: [...ctx.out] }
+    const walls = lineCloset(trial, coats)
+    if (!walls) continue
+    const e = edges[coats], mid: V = [e.P[0] + (e.t[0] * e.L) / 2, e.P[1] + (e.t[1] * e.L) / 2]
+    const facing = Math.min(1.5, ...ctx.doors.map((d) => dist(mid, d.c))) // coats belong on the wall you see on entering, not beside the door
+    const score = trial.out.reduce((s, f) => s + (f.w ?? 0), 0) + walls.size * 0.6 + facing * 0.8
+    if (score > bs + 0.05) { bs = score; best = trial }
+  }
+  if (!best) { // no wall is deep enough for a rail: shelves only
+    for (const [edge] of edges.entries()) {
+      const run = closetRuns({ ...ctx, edges }, edge, 0.3, CATALOG.closetShelves.h)
+      for (const [a, b] of run) { const [x, z] = edgePoint(edges[edge], (a + b) / 2, 0.3); add(ctx, 'closetShelves', x, z, rotOf(edges[edge]), Math.min(1.2, b - a), 0.3) }
+    }
+    return
+  }
+  closetCrown(best)
+  ctx.placed = best.placed; ctx.reserved = best.reserved; ctx.shelves = best.shelves; ctx.out = best.out
+}
+
 /** Whatever the user pinned in THIS room is placed here even if the room's function wouldn't normally hold it (a bed pinned in the living room, a sofa in the bedroom ...). */
 function forcePinned(ctx: Ctx) {
   const has = (...t: FType[]) => ctx.out.some((q) => t.includes(q.type))
@@ -662,7 +804,7 @@ export function analyze(furn: Furn[], nodes: Record<string, Pt>, customWalls: Wa
   for (const f of furn) {
     const { w, d, h } = sizeOf(f)
     if ((f.y ?? 0) < 0.3 && f.type !== 'tv') used += w * d
-    if (['wardrobe', 'bookcase', 'dresser', 'shoeCabinet'].includes(f.type)) storage += w * d * h * 0.8
+    if (['wardrobe', 'bookcase', 'dresser', 'shoeCabinet', 'closetShelves', 'closetRail'].includes(f.type)) storage += w * d * h * 0.8
     if (f.type === 'kitchen') storage += w * d * (f.low ? 0.9 : 2.1) * 0.7
     if (f.type === 'sofa') seats += Math.max(1, Math.floor(w / 0.7))
     if (f.type === 'armchair' || f.type === 'chair') seats += 1
@@ -683,11 +825,12 @@ export function analyze(furn: Furn[], nodes: Record<string, Pt>, customWalls: Wa
   return { usedPct: net ? (used / net) * 100 : 0, storageM3: storage, seats, sleeps, desks, blocked }
 }
 
-export type RoomKind = 'open' | 'living' | 'kitchen' | 'bedroom' | 'bath' | 'office' | 'storage' | 'none'
+export type RoomKind = 'open' | 'living' | 'kitchen' | 'bedroom' | 'bath' | 'office' | 'storage' | 'dressing' | 'none'
 export const defaultKind = (r: Room): RoomKind => {
   const n = r.name.toLowerCase()
   if (r.skip) return 'none'
   if (n.includes('bedroom')) return 'bedroom'
+  if (n.includes('dressing') || n.includes('wardrobe') || n.includes('closet')) return 'dressing'
   if (n.includes('bath') || n.includes('wc') || n.includes('toilet')) return 'bath'
   if (n.includes('kitchen') && n.includes('living')) return 'open'
   if (n.includes('living')) return 'living'
@@ -769,6 +912,7 @@ export function autoFurnish(nodes: Record<string, Pt>, customWalls: Wall[], opts
     }
     else if (kind === 'bedroom') bedroom(ctx)
     else if (kind === 'office') office(ctx)
+    else if (kind === 'dressing') dressing(ctx)
     else if (kind === 'bath') { const prev = C; C = { ...C, light: 0 }; bath(ctx); C = prev } // bathroom fixtures stay put even if they sit by a window
     if (kind !== 'bath') forcePinned(ctx)
     fill(ctx, kind)
@@ -829,11 +973,11 @@ export function misplacedReason(f: Furn, nodes: Record<string, Pt>, customWalls:
   const z = zones([...baseWalls, ...customWalls], nodes)
   if (z.custom.some((q) => os.some((o) => overlaps(o, q)))) return 'goes through a wall you added'
   if (y0 < 2.0 && f.type !== 'rug' && z.doors.some((q) => os.some((o) => overlaps(o, q)))) return 'blocks a door'
-  if (y0 + h > 1.2 && f.type !== 'shower' && f.type !== 'rug' && !(f.type === 'kitchen' && f.low) && z.windows.some((q) => os.some((o) => overlaps(o, q)))) return 'stands in front of a window'
+  if (y0 + h > 1.2 && f.type !== 'shower' && f.type !== 'rug' && f.type !== 'curtains' && !(f.type === 'kitchen' && f.low) && z.windows.some((q) => os.some((o) => overlaps(o, q)))) return 'stands in front of a window'
   for (const g of others) {
     if (g.id === f.id) continue
     if (f.type === 'rug' || g.type === 'rug') continue
-    if ((f.type === 'chair' && g.type === 'diningTable') || (g.type === 'chair' && f.type === 'diningTable')) continue
+    if ((f.type === 'chair' && isTable(g.type)) || (g.type === 'chair' && isTable(f.type))) continue
     const gs = sizeOf(g), gy = g.y ?? 0
     if (y0 >= gy + gs.h - 0.02 || gy >= y0 + h - 0.02) continue // stacked / mounted at different heights
     const gos = obbsOf(g)
@@ -841,7 +985,7 @@ export function misplacedReason(f: Furn, nodes: Record<string, Pt>, customWalls:
   }
   // dependants only make sense next to what they belong to
   if (f.type === 'chair') {
-    const near = nearest(f, others.filter((g) => g.type === 'diningTable' || g.type === 'desk' || g.type === 'cornerDesk'))
+    const near = nearest(f, others.filter((g) => isTable(g.type) || g.type === 'desk' || g.type === 'cornerDesk'))
     if (!near || near.d > 0.5) return 'a chair with no table or desk'
     if (near.face < 0.3) return 'a chair that does not face its table'
   }
@@ -880,7 +1024,7 @@ export function blockingDoor(f: Furn, nodes: Record<string, Pt>, customWalls: Wa
       const a = (o.end === 'b' ? L * PX_PER_M - o.to : o.from) / PX_PER_M
       const b = (o.end === 'b' ? L * PX_PER_M - o.from : o.to) / PX_PER_M
       const sg = doorSwing(wall, o, nodes)
-      const swingDepth = Math.max(0.55, Math.min(0.95, b - a)), backClear = 0.05
+      const backClear = 0.05, swingDepth = isSliding(wall, o) ? backClear : Math.max(0.55, Math.min(0.95, b - a))
       const mid = (a + b) / 2, off = sg * (swingDepth - backClear) / 2, hz = ht + (swingDepth + backClear) / 2
       const box: OBB = { c: [A[0] + u[0] * mid + v[0] * off, A[1] + u[1] * mid + v[1] * off], ax: u, az: v, hx: (b - a) / 2 + 0.05, hz }
       if (os.some((fo) => overlaps(fo, box))) return { wall, opening: o, key: wall.id + ':' + (o.i ?? 0) }
@@ -1010,7 +1154,7 @@ export function overflowZones(f: Furn, nodes: Record<string, Pt>, customWalls: W
     for (const g of others) {
       if (g.id === f.id) continue
       if (f.type === 'rug' || g.type === 'rug') continue
-      if ((f.type === 'chair' && g.type === 'diningTable') || (g.type === 'chair' && f.type === 'diningTable')) continue
+      if ((f.type === 'chair' && isTable(g.type)) || (g.type === 'chair' && isTable(f.type))) continue
       const gs = sizeOf(g), gy = g.y ?? 0
       if (y0 >= gy + gs.h - 0.02 || gy >= y1 - 0.02) continue
       for (const go of obbsOf(g)) {
@@ -1174,7 +1318,7 @@ export function probePin(type: FType, pin: Pt, furn: Furn[], nodes: Record<strin
   for (const pr of [...(PRESETS[type] ?? [])].sort((a, b) => b.w * b.d - a.w * a.d)) if (pr.w * pr.d < cat.w * cat.d - 1e-6) sizes.push([pr.w, pr.d])
   const [lw, ld] = sizes[sizes.length - 1]
   for (const f of [0.85, 0.7, 0.55]) sizes.push([lw * f, Math.max(0.25, ld * (0.5 + 0.5 * f))])
-  const free = type === 'diningTable'
+  const free = isTable(type)
   for (let si = 0; si < sizes.length; si++) {
     const [w, d] = sizes[si]
     let spot: { x: number; z: number; rot: number } | null = null
@@ -1194,7 +1338,7 @@ export function probePin(type: FType, pin: Pt, furn: Furn[], nodes: Record<strin
     if (si > 0) notes.push('shrinks to ' + Math.round(w * 100) + ' cm')
     if (ctx.doors.some((q) => overlaps(o, q))) notes.push('in a door swing area')
     if (h > 1.2 && ctx.windows.some((q) => overlaps(o, q))) notes.push('in front of a window')
-    const hit = others.filter((g) => { const gs = sizeOf(g); return (g.y ?? 0) < 0.3 && overlaps(o, mk(g.x, g.z, g.rot, gs.w, gs.d), 0.02) && !(type === 'diningTable' && g.type === 'chair') })
+    const hit = others.filter((g) => { const gs = sizeOf(g); return (g.y ?? 0) < 0.3 && overlaps(o, mk(g.x, g.z, g.rot, gs.w, gs.d), 0.02) && !(isTable(type) && g.type === 'chair') })
     if (hit.length) notes.push('moves ' + [...new Set(hit.map((g) => CATALOG[g.type].label.toLowerCase()))].join(', '))
     const strict = si === 0 && valid(ctx, mk(spot.x, spot.z, spot.rot, w, d), h)
     return { status: strict ? 'ok' : 'adapt', reason: strict ? 'fits here' : notes.join(' · ') || 'fits after small adjustments', spot: { ...spot, w, d } }
@@ -1302,6 +1446,7 @@ export const AI_ALLOWED: Record<RoomKind, FType[]> = {
   bedroom: ['bed', 'wardrobe', 'desk', 'bookcase', 'dresser', 'armchair', 'tvUnit', 'tv', 'shelf'],
   office: ['desk', 'bookcase', 'shelf', 'armchair', 'dresser', 'wardrobe', 'sofa'],
   storage: ['bookcase', 'shelf', 'wardrobe', 'dresser', 'shoeCabinet', 'desk'],
+  dressing: ['closetShelves', 'closetRail', 'closetTop'],
   bath: [], none: [],
 }
 const AI_LIMIT: Partial<Record<FType, number>> = { bed: 1, sofa: 1, tvUnit: 1, tv: 1, diningTable: 1, desk: 1, wardrobe: 2, bookcase: 3, dresser: 1, shoeCabinet: 1, armchair: 2, coffeeTable: 1 }

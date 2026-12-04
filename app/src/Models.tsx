@@ -1,13 +1,15 @@
 import { createContext, useContext } from 'react'
 import { RoundedBox } from '@react-three/drei'
+import * as THREE from 'three'
 import type { FType } from './store'
+import { MoreModel } from './ModelsMore'
 
 export const FurnOpacity = createContext(1)
 export const FurnFinish = createContext<string | undefined>(undefined)
 
 type P = { color: string }
 type BProps = { p: [number, number, number]; s: [number, number, number]; c: string; r?: number; rough?: number; metal?: number }
-const B = ({ p, s, c, r = 0.02, rough = 0.7, metal = 0 }: BProps) => {
+export const B = ({ p, s, c, r = 0.02, rough = 0.7, metal = 0 }: BProps) => {
   const op = useContext(FurnOpacity)
   const fin = useContext(FurnFinish)
   const roughness = fin === 'matte' ? Math.max(rough, 0.88) : fin === 'gloss' ? Math.min(rough, 0.18) : fin === 'satin' ? 0.5 : rough
@@ -71,6 +73,47 @@ function DiningTable({ color, style }: P & { style?: string }) {
   return (<>
     <B p={[0, 0.74, 0]} s={[1.4, 0.04, 0.8]} c={color} r={0.015} rough={0.45} />
     {[[-0.62, -0.32], [0.62, -0.32], [-0.62, 0.32], [0.62, 0.32]].map(([x, z], i) => <B key={i} p={[x, 0.36, z]} s={[0.06, 0.72, 0.06]} c={color} />)}
+  </>)
+}
+
+// a tulip foot: wide flared base, slim stem, small flare under the top (lathe profile: [radius, height])
+const TULIP = new THREE.LatheGeometry([[0, 0], [0.27, 0], [0.27, 0.012], [0.2, 0.03], [0.12, 0.07], [0.07, 0.15], [0.048, 0.28], [0.042, 0.45], [0.046, 0.6], [0.075, 0.67], [0.12, 0.7], [0, 0.7]].map(([x, y]) => new THREE.Vector2(x, y)), 64)
+
+function RoundTable({ color, style }: P & { style?: string }) {
+  // drawn at the default Ø100 footprint; the size stretch keeps it round while width = depth
+  const op = useContext(FurnOpacity)
+  const mat = (rough = 0.5, c = color) => <meshStandardMaterial color={c} roughness={rough} transparent={op < 1} opacity={op} />
+  const top = (<>
+    <mesh position={[0, 0.735, 0]} castShadow receiveShadow><cylinderGeometry args={[0.5, 0.5, 0.03, 72]} />{mat(0.45)}</mesh>
+    <mesh position={[0, 0.712, 0]} castShadow><cylinderGeometry args={[0.49, 0.47, 0.016, 72]} />{mat(0.55)}</mesh>
+  </>)
+  if (style === 'legs') return (<>
+    {top}
+    <mesh position={[0, 0.66, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow><torusGeometry args={[0.34, 0.025, 10, 64]} />{mat()}</mesh>
+    {[0, 1, 2, 3].map((i) => {
+      const a = Math.PI / 4 + (i * Math.PI) / 2, r = 0.36, splay = 0.07
+      return <mesh key={i} position={[Math.cos(a) * r, 0.35, Math.sin(a) * r]} rotation={[-Math.sin(a) * splay, 0, Math.cos(a) * splay]} castShadow><cylinderGeometry args={[0.024, 0.015, 0.7, 16]} />{mat()}</mesh>
+    })}
+  </>)
+  if (style === 'tripod') return (<>
+    {top}
+    <mesh position={[0, 0.69, 0]} castShadow><cylinderGeometry args={[0.1, 0.1, 0.03, 32]} />{mat()}</mesh>
+    {[0, 1, 2].map((i) => {
+      const a = (i * 2 * Math.PI) / 3, splay = 0.32
+      return <group key={i} rotation={[0, -a, 0]}><mesh position={[0.12, 0.34, 0]} rotation={[0, 0, splay]} castShadow><cylinderGeometry args={[0.022, 0.016, 0.73, 14]} />{mat()}</mesh></group>
+    })}
+  </>)
+  if (style === 'cross') return (<>
+    {top}
+    {[Math.PI / 4, -Math.PI / 4].map((a, i) => (
+      <group key={i} rotation={[0, a, 0]}>
+        <B p={[0, 0.35, 0]} s={[0.62, 0.68, 0.04]} c={color} r={0.012} rough={0.5} />
+      </group>
+    ))}
+  </>)
+  return (<>
+    {top}
+    <mesh castShadow receiveShadow geometry={TULIP}>{mat(0.4)}</mesh>
   </>)
 }
 
@@ -348,9 +391,9 @@ function GamingDesk({ color }: P) {
     <B p={[-0.08, 0.78, 0.14]} s={[0.44, 0.02, 0.14]} c={BLACK} r={0.006} rough={0.5} />
     <Glow p={[-0.08, 0.791, 0.14]} s={[0.4, 0.002, 0.1]} c="#ff3d81" i={0.8} />
     <B p={[0.28, 0.78, 0.14]} s={[0.065, 0.03, 0.11]} c={BLACK} r={0.02} rough={0.4} />
-    <group position={[0.5, 0.25, 0.02]}>
+    <group position={[-0.5, 0.25, 0.02]}>
       <B p={[0, 0, 0]} s={[0.22, 0.5, 0.46]} c={BLACK} r={0.012} metal={0.3} rough={0.4} />
-      <B p={[-0.112, 0, 0]} s={[0.006, 0.44, 0.4]} c="#1b2430" r={0.003} rough={0.1} />
+      <B p={[0.112, 0, 0]} s={[0.006, 0.44, 0.4]} c="#1b2430" r={0.003} rough={0.1} />
       {[0.12, -0.04, -0.2].map((y) => <mesh key={y} position={[0, y, 0.232]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.05, 0.007, 8, 24]} /><meshStandardMaterial color="#8a3cff" emissive="#8a3cff" emissiveIntensity={1.8} toneMapped={false} /></mesh>)}
     </group>
   </>)
@@ -561,7 +604,7 @@ function Flowers({ color }: P) {
   </>)
 }
 
-export function Model({ type, color, w, low, style }: { type: FType; color: string; w?: number; low?: boolean; style?: string }) {
+export function Model({ type, color, w, h, low, style }: { type: FType; color: string; w?: number; h?: number; low?: boolean; style?: string }) {
   switch (type) {
     case 'sofa': return <Sofa color={color} style={style} />
     case 'lSofa': return <LSofa color={color} style={style} />
@@ -569,6 +612,7 @@ export function Model({ type, color, w, low, style }: { type: FType; color: stri
     case 'ottoman': return <Ottoman color={color} style={style} />
     case 'coffeeTable': return <CoffeeTable color={color} style={style} />
     case 'diningTable': return <DiningTable color={color} style={style} />
+    case 'roundTable': return <RoundTable color={color} style={style} />
     case 'chair': return <Chair color={color} style={style} />
     case 'officeChair': return <OfficeChair color={color} />
     case 'gamingChair': return <GamingChair color={color} />
@@ -601,5 +645,6 @@ export function Model({ type, color, w, low, style }: { type: FType; color: stri
     case 'floorLamp': return <FloorLamp color={color} style={style} />
     case 'plant': return <Plant color={color} />
     case 'rug': return <Rug color={color} style={style} />
+    default: return <MoreModel type={type} color={color} style={style} w={w} h={h} />
   }
 }

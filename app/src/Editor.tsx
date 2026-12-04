@@ -475,7 +475,7 @@ const FurnItem = memo(function FurnItem({ q, on, hov, bad, editable, movable, on
       } : undefined}>
       <group scale={stretch as [number, number, number]}>
         <FurnFinish.Provider value={q.finish}>
-          <Model type={q.type} color={q.color ?? c.color} w={q.w} low={q.low} style={q.style} />
+          <Model type={q.type} color={q.color ?? c.color} w={q.w} h={q.h} low={q.low} style={q.style} />
         </FurnFinish.Provider>
       </group>
       {bad && !on && outline(0.02, '#e5222b')}

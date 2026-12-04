@@ -14,7 +14,7 @@ export { CATALOG }
 export type { FType, Furn }
 
 export type Mode = 'view' | 'walk' | 'fly' | 'walls' | 'furniture' | 'move' | 'dims' | 'rooms' | 'style' | 'openings'
-export type DoorSt = { state: 0 | 1 | 2; hinge?: 'a' | 'b'; swing?: 1 | -1 } // 0 closed, 1 half open, 2 open
+export type DoorSt = { state: 0 | 1 | 2; hinge?: 'a' | 'b'; swing?: 1 | -1; slide?: boolean } // 0 closed, 1 half open, 2 open
 export type RoomStyle = { wall?: string; floor?: FloorId }
 export type Tool = 'move' | 'add'
 
@@ -105,7 +105,7 @@ type State = {
   moveNode: (id: string, x: number, z: number) => void
   moveFurn: (id: string, x: number, z: number) => void
   patchFurn: (id: string, p: Partial<Furn>) => void
-  addFurn: (t: FType) => void
+  addFurn: (t: FType, style?: string) => void
   removeFurn: (id: string) => void
   resetWalls: () => void
   autoFurnish: () => void
@@ -386,17 +386,19 @@ export const useStore = create<State>((set) => ({
       }),
     }
   }),
-  addFurn: (type) => {
+  addFurn: (type, style) => {
     const id = 'f' + Math.random().toString(36).slice(2, 7)
     set((s) => {
       const ps = Object.values(s.nodes)
       const cx = ps.reduce((a, p) => a + p[0], 0) / ps.length, cy = ps.reduce((a, p) => a + p[1], 0) / ps.length
       const item = f(id, type, m(cx), m(cy))
+      if (style) item.style = style
       if (type === 'shelf') item.y = 1.5
       if (type === 'tv' || type === 'mirror') item.y = 0.9
       if (type === 'towelWarmer') item.y = 1.0
       if (type === 'painting') item.y = 1.3
       if (type === 'ac') item.y = 2.25
+      if (item.y === undefined && CATALOG[type].mountAt !== undefined) item.y = CATALOG[type].mountAt
       const carryDrag = { kind: 'furn' as const, id, dx: 0, dz: 0, carry: true, isNew: true, sx: item.x, sz: item.z, sy: item.y ?? 0, cy: 0 }
       if (type === 'gamingDesk') { // the player's chair comes with the setup, in front of the desk, and moves with it
         const chair: Furn = { ...f(id + 'c', 'gamingChair', item.x, item.z + CATALOG.gamingDesk.d / 2 + 0.38, Math.PI), group: id }

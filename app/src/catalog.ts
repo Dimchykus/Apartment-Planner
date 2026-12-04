@@ -1,21 +1,26 @@
 export type FType =
-  | 'sofa' | 'lSofa' | 'armchair' | 'ottoman' | 'coffeeTable' | 'diningTable' | 'chair' | 'officeChair' | 'gamingChair'
+  | 'sofa' | 'lSofa' | 'armchair' | 'ottoman' | 'coffeeTable' | 'diningTable' | 'roundTable' | 'chair' | 'officeChair' | 'gamingChair'
   | 'bed' | 'nightstand' | 'shower' | 'shelf' | 'tv' | 'mirror' | 'ac' | 'towelWarmer' | 'painting' | 'flowers'
   | 'bookcase' | 'dresser' | 'shoeCabinet' | 'wardrobe' | 'tvUnit' | 'kitchen' | 'kitchenIsland' | 'fridge'
   | 'bathtub' | 'wc' | 'vanity' | 'washer' | 'desk' | 'cornerDesk' | 'gamingDesk' | 'treadmill' | 'floorLamp' | 'plant' | 'rug'
+  | 'sideTable' | 'consoleTable' | 'sideboard' | 'bench' | 'beanBag' | 'loungeChair' | 'piano' | 'fireplace' | 'speaker' | 'barCart'
+  | 'trashBin' | 'dryer' | 'bunkBed' | 'crib' | 'dressingTable' | 'clothesRack' | 'cubeShelf' | 'coatRack' | 'laundryBasket' | 'drawerUnit'
+  | 'bathCabinet' | 'exerciseBike' | 'yogaMat' | 'toyBox' | 'petBed' | 'catTree' | 'tableLamp' | 'pendantLight' | 'wallLamp' | 'wallClock'
+  | 'curtains' | 'radiator' | 'floorMirror' | 'floorVase' | 'decor' | 'fan' | 'gallery' | 'bistroSet' | 'floatingConsole' | 'closetShelves' | 'closetRail' | 'closetTop'
 
 /** w / d override the catalog size (metres); the model is stretched to fit. */
 export type Finish = 'matte' | 'satin' | 'gloss'
 
 export type Furn = { id: string; type: FType; x: number; z: number; rot: number; color?: string; w?: number; d?: number; y?: number /* height of the underside above the floor (wall-mounted items) */; h?: number; style?: string; finish?: Finish; group?: string /* id of the item this one belongs to (chairs -> table / desk, nightstand -> bed, coffee table -> sofa): they move, rotate and get removed together */; low?: boolean /* kitchen without upper cabinets (stands under a window) */ }
 
-export const CATALOG: Record<FType, { label: string; w: number; d: number; h: number; color: string; wallMounted?: boolean }> = {
+export const CATALOG: Record<FType, { label: string; w: number; d: number; h: number; color: string; wallMounted?: boolean /* height adjustable: hangs on a wall / ceiling or stands on a table */; mountAt?: number /* default height of the underside (m) */ }> = {
   sofa: { label: 'Sofa', w: 2.2, d: 0.95, h: 0.85, color: '#8d8f93' },
   lSofa: { label: 'L-shape sofa', w: 2.5, d: 1.7, h: 0.85, color: '#7e838b' },
   armchair: { label: 'Armchair', w: 0.85, d: 0.85, h: 0.85, color: '#b08a5a' },
   ottoman: { label: 'Ottoman / pouf', w: 0.7, d: 0.7, h: 0.42, color: '#9c8c7c' },
   coffeeTable: { label: 'Coffee table', w: 1.0, d: 0.6, h: 0.4, color: '#6b4a2f' },
   diningTable: { label: 'Dining table', w: 1.4, d: 0.8, h: 0.75, color: '#8a6a45' },
+  roundTable: { label: 'Round dining table', w: 1.0, d: 1.0, h: 0.75, color: '#8a6a45' },
   chair: { label: 'Chair', w: 0.45, d: 0.5, h: 0.9, color: '#d8d2c6' },
   officeChair: { label: 'Office chair', w: 0.62, d: 0.62, h: 1.12, color: '#2f3540' },
   gamingChair: { label: 'Gaming chair', w: 0.66, d: 0.68, h: 1.3, color: '#c1272d' }, // colour = accent (stripes, headrest)
@@ -48,6 +53,48 @@ export const CATALOG: Record<FType, { label: string; w: number; d: number; h: nu
   rug: { label: 'Rug / carpet', w: 2.0, d: 1.4, h: 0.02, color: '#cfc7ba' },
   painting: { label: 'Painting (wall)', w: 0.7, d: 0.04, h: 0.5, color: '#2b2b2d', wallMounted: true }, // colour = frame
   flowers: { label: 'Flowers in a vase', w: 0.22, d: 0.22, h: 0.55, color: '#e7eef0', wallMounted: true }, // colour = vase; stands on a table / shelf (lift_y) or the floor
+  sideTable: { label: 'Side table', w: 0.5, d: 0.5, h: 0.55, color: '#8a6a45' },
+  consoleTable: { label: 'Console table', w: 1.1, d: 0.35, h: 0.8, color: '#6b4a2f' },
+  sideboard: { label: 'Sideboard / buffet', w: 1.6, d: 0.45, h: 0.8, color: '#c9b79c' },
+  bench: { label: 'Bench', w: 1.2, d: 0.4, h: 0.45, color: '#8a6a45' },
+  beanBag: { label: 'Bean bag', w: 0.8, d: 0.8, h: 0.75, color: '#5f7d8c' },
+  loungeChair: { label: 'Lounge chair', w: 0.8, d: 0.85, h: 0.85, color: '#c7b9a3' },
+  piano: { label: 'Piano', w: 1.5, d: 0.6, h: 1.25, color: '#141416' },
+  fireplace: { label: 'Fireplace', w: 1.2, d: 0.4, h: 1.1, color: '#ece8e1' },
+  speaker: { label: 'Floor speaker', w: 0.25, d: 0.3, h: 1.0, color: '#1c1d20' },
+  barCart: { label: 'Bar cart', w: 0.75, d: 0.45, h: 0.85, color: '#c9a24a' }, // colour = frame
+  trashBin: { label: 'Waste bin', w: 0.35, d: 0.35, h: 0.65, color: '#c8ccd0' },
+  dryer: { label: 'Tumble dryer', w: 0.6, d: 0.6, h: 0.85, color: '#eceff1' },
+  bunkBed: { label: 'Bunk bed 90×200', w: 0.97, d: 2.07, h: 1.6, color: '#e6e2da' },
+  crib: { label: 'Baby cot', w: 0.66, d: 1.26, h: 0.9, color: '#f2efe9' },
+  dressingTable: { label: 'Dressing table + mirror', w: 1.0, d: 0.45, h: 1.4, color: '#e6e2da' },
+  clothesRack: { label: 'Clothes rail', w: 1.2, d: 0.45, h: 1.6, color: '#2b2b2e' },
+  cubeShelf: { label: 'Cube shelf', w: 0.77, d: 0.39, h: 1.47, color: '#f1efea' },
+  closetShelves: { label: 'Closet shelving', w: 1.0, d: 0.45, h: 2.68, color: '#d9c7a8' },
+  closetRail: { label: 'Closet section with coat rail', w: 1.0, d: 0.55, h: 2.68, color: '#d9c7a8' },
+  closetTop: { label: 'Closet top row (over a door)', w: 1.0, d: 0.4, h: 0.56, color: '#d9c7a8', wallMounted: true, mountAt: 2.12 },
+  coatRack: { label: 'Coat stand', w: 0.45, d: 0.45, h: 1.8, color: '#6b4a2f' },
+  laundryBasket: { label: 'Laundry basket', w: 0.4, d: 0.35, h: 0.55, color: '#d9cbb0' },
+  drawerUnit: { label: 'Drawer unit', w: 0.42, d: 0.55, h: 0.6, color: '#e6e6e4' },
+  bathCabinet: { label: 'Mirror cabinet', w: 0.6, d: 0.15, h: 0.7, color: '#f2f2f0', wallMounted: true, mountAt: 1.2 },
+  exerciseBike: { label: 'Exercise bike', w: 0.55, d: 1.1, h: 1.3, color: '#2b2d32' },
+  yogaMat: { label: 'Yoga mat', w: 0.61, d: 1.83, h: 0.15, color: '#6e9e8a' },
+  toyBox: { label: 'Toy storage', w: 0.9, d: 0.4, h: 0.6, color: '#f2efe9' },
+  petBed: { label: 'Pet bed', w: 0.7, d: 0.55, h: 0.2, color: '#a8896c' },
+  catTree: { label: 'Cat tree', w: 0.5, d: 0.5, h: 1.4, color: '#d6c7ad' },
+  tableLamp: { label: 'Table lamp', w: 0.3, d: 0.3, h: 0.5, color: '#f0e2c8', wallMounted: true }, // stands on a table: lift it to the table top
+  pendantLight: { label: 'Ceiling lamp', w: 0.45, d: 0.45, h: 0.6, color: '#2b2b2d', wallMounted: true, mountAt: 2.0 },
+  wallLamp: { label: 'Wall lamp', w: 0.15, d: 0.2, h: 0.3, color: '#2b2b2d', wallMounted: true, mountAt: 1.6 },
+  wallClock: { label: 'Wall clock', w: 0.35, d: 0.05, h: 0.35, color: '#2b2b2d', wallMounted: true, mountAt: 1.8 },
+  curtains: { label: 'Curtains', w: 1.6, d: 0.12, h: 2.5, color: '#d9d2c3', wallMounted: true, mountAt: 0.02 },
+  radiator: { label: 'Radiator', w: 0.8, d: 0.1, h: 0.6, color: '#f2f3f5', wallMounted: true, mountAt: 0.15 },
+  floorMirror: { label: 'Floor mirror', w: 0.6, d: 0.4, h: 1.7, color: '#c9a24a' }, // colour = frame
+  floorVase: { label: 'Floor vase', w: 0.3, d: 0.3, h: 0.9, color: '#c9b79c' },
+  decor: { label: 'Decor (books, candles, bowl)', w: 0.4, d: 0.2, h: 0.25, color: '#c9b79c', wallMounted: true }, // stands on a shelf / table
+  fan: { label: 'Fan / air purifier', w: 0.4, d: 0.4, h: 1.2, color: '#f2f3f5' },
+  gallery: { label: 'Gallery wall (frames)', w: 1.2, d: 0.03, h: 0.8, color: '#2b2b2d', wallMounted: true, mountAt: 1.1 }, // colour = frames
+  bistroSet: { label: 'Bistro set (table + 2 chairs)', w: 1.4, d: 0.6, h: 0.85, color: '#3b4a42' },
+  floatingConsole: { label: 'Floating TV console (wall drawers)', w: 1.6, d: 0.35, h: 0.3, color: '#e6e2da', wallMounted: true, mountAt: 0.35 }, // hangs under a wall TV
 }
 
 export const isWallMounted = (t: FType) => !!CATALOG[t].wallMounted
@@ -87,6 +134,7 @@ export const PRESETS: Partial<Record<FType, Preset[]>> = {
   ottoman: [P('Small', 0.5, 0.5), P('Standard', 0.7, 0.7), P('Bench', 1.1, 0.45)],
   coffeeTable: [P('Small', 0.8, 0.5), P('Standard', 1.0, 0.6), P('Large', 1.2, 0.7)],
   diningTable: [P('2 persons', 0.8, 0.8), P('4 persons', 1.2, 0.75), P('6 persons', 1.6, 0.9), P('8 persons', 2.0, 0.95)],
+  roundTable: [P('2 persons Ø80', 0.8, 0.8), P('4 persons Ø100', 1.0, 1.0), P('5 persons Ø120', 1.2, 1.2), P('6 persons Ø140', 1.4, 1.4)],
   gamingChair: [P('Compact', 0.6, 0.62, 1.22), P('Standard', 0.66, 0.68, 1.3), P('XL', 0.74, 0.72, 1.38)],
   bed: [P('Single 90×200', 0.9, 2.0), P('Double 140×200', 1.4, 2.0), P('Queen 160×200', 1.6, 2.0), P('King 180×200', 1.8, 2.0)],
   nightstand: [P('Slim', 0.35, 0.35), P('Standard', 0.45, 0.4), P('Wide', 0.6, 0.45)],
@@ -114,6 +162,37 @@ export const PRESETS: Partial<Record<FType, Preset[]>> = {
   shoeCabinet: [P('70 cm', 0.7, 0.3), P('90 cm', 0.9, 0.3), P('120 cm', 1.2, 0.35)],
   shelf: [P('60 cm', 0.6, 0.25), P('90 cm', 0.9, 0.25), P('120 cm', 1.2, 0.25), P('160 cm', 1.6, 0.25)],
   plant: [P('Small', 0.3, 0.3, 0.65), P('Medium', 0.45, 0.45, 1.35), P('Tall', 0.55, 0.55, 1.85)],
+  sideTable: [P('Small Ø40', 0.4, 0.4, 0.5), P('Standard', 0.5, 0.5, 0.55), P('Large', 0.6, 0.6, 0.6)],
+  consoleTable: [P('90 cm', 0.9, 0.3), P('110 cm', 1.1, 0.35), P('140 cm', 1.4, 0.38)],
+  sideboard: [P('120 cm', 1.2, 0.45), P('160 cm', 1.6, 0.45), P('200 cm', 2.0, 0.48)],
+  bench: [P('80 cm', 0.8, 0.38), P('120 cm', 1.2, 0.4), P('160 cm', 1.6, 0.42)],
+  beanBag: [P('Kids', 0.6, 0.6, 0.55), P('Standard', 0.8, 0.8, 0.75), P('XL', 1.1, 1.0, 0.85)],
+  piano: [P('Upright', 1.5, 0.6, 1.25), P('Compact', 1.4, 0.5, 1.1)],
+  fireplace: [P('100 cm', 1.0, 0.35), P('120 cm', 1.2, 0.4), P('150 cm', 1.5, 0.42)],
+  speaker: [P('Compact', 0.2, 0.25, 0.85), P('Standard', 0.25, 0.3, 1.0), P('Large', 0.3, 0.38, 1.15)],
+  trashBin: [P('20 L', 0.28, 0.28, 0.5), P('30 L', 0.35, 0.35, 0.65), P('50 L', 0.4, 0.4, 0.75)],
+  dryer: [P('Slim', 0.6, 0.5), P('Standard', 0.6, 0.6)],
+  bunkBed: [P('80×190', 0.87, 1.97), P('90×200', 0.97, 2.07)],
+  crib: [P('60×120', 0.66, 1.26), P('70×140', 0.76, 1.46)],
+  dressingTable: [P('80 cm', 0.8, 0.4), P('100 cm', 1.0, 0.45), P('120 cm', 1.2, 0.45)],
+  closetShelves: [P('40 cm', 0.4, 0.45), P('60 cm', 0.6, 0.45), P('100 cm', 1.0, 0.45), P('120 cm', 1.2, 0.45), P('Shallow 100', 1.0, 0.35)],
+  closetTop: [P('60 cm', 0.6, 0.4), P('100 cm', 1.0, 0.4), P('120 cm', 1.2, 0.4)],
+  closetRail: [P('60 cm', 0.6, 0.55), P('100 cm', 1.0, 0.55), P('120 cm', 1.2, 0.55)],
+  clothesRack: [P('80 cm', 0.8, 0.45), P('120 cm', 1.2, 0.45), P('160 cm', 1.6, 0.45)],
+  cubeShelf: [P('1×4', 0.42, 0.39, 1.47), P('2×2', 0.77, 0.39, 0.77), P('2×4', 0.77, 0.39, 1.47), P('4×2', 1.47, 0.39, 0.77), P('4×4', 1.47, 0.39, 1.47), P('5×5', 1.82, 0.39, 1.82)],
+  drawerUnit: [P('Narrow', 0.35, 0.5), P('Standard', 0.42, 0.55)],
+  bathCabinet: [P('50 cm', 0.5, 0.14, 0.65), P('60 cm', 0.6, 0.15, 0.7), P('80 cm', 0.8, 0.15, 0.7), P('100 cm', 1.0, 0.15, 0.7)],
+  toyBox: [P('60 cm', 0.6, 0.4), P('90 cm', 0.9, 0.4), P('120 cm', 1.2, 0.42)],
+  petBed: [P('Cat / small dog', 0.5, 0.4, 0.16), P('Medium dog', 0.7, 0.55, 0.2), P('Large dog', 1.0, 0.75, 0.25)],
+  catTree: [P('Small', 0.4, 0.4, 0.9), P('Standard', 0.5, 0.5, 1.4), P('Tall', 0.6, 0.55, 1.8)],
+  pendantLight: [P('Small', 0.3, 0.3, 0.5), P('Standard', 0.45, 0.45, 0.6), P('Large', 0.6, 0.6, 0.7)],
+  wallClock: [P('Ø25', 0.25, 0.04, 0.25), P('Ø35', 0.35, 0.05, 0.35), P('Ø50', 0.5, 0.05, 0.5)],
+  curtains: [P('120 cm window', 1.2, 0.12, 2.5), P('160 cm window', 1.6, 0.12, 2.5), P('220 cm window', 2.2, 0.12, 2.5), P('300 cm (balcony)', 3.0, 0.12, 2.6)],
+  radiator: [P('60 cm', 0.6, 0.1, 0.6), P('80 cm', 0.8, 0.1, 0.6), P('120 cm', 1.2, 0.1, 0.6), P('Tall 50×180', 0.5, 0.1, 1.8)],
+  floorMirror: [P('Slim 40×160', 0.4, 0.35, 1.6), P('Standard 60×170', 0.6, 0.4, 1.7), P('Wide 80×180', 0.8, 0.45, 1.8)],
+  floorVase: [P('Small', 0.22, 0.22, 0.6), P('Standard', 0.3, 0.3, 0.9), P('Tall', 0.35, 0.35, 1.3)],
+  floatingConsole: [P('120 cm', 1.2, 0.35, 0.3), P('160 cm', 1.6, 0.35, 0.3), P('200 cm', 2.0, 0.38, 0.3), P('240 cm', 2.4, 0.4, 0.32), P('Tall 160×40', 1.6, 0.35, 0.4)],
+  gallery: [P('Small 80×60', 0.8, 0.03, 0.6), P('Medium 120×80', 1.2, 0.03, 0.8), P('Large 160×100', 1.6, 0.03, 1.0)],
   rug: [P('Small 140×100', 1.4, 1.0), P('Medium 200×140', 2.0, 1.4), P('Large 260×180', 2.6, 1.8), P('Runner 220×80', 2.2, 0.8)],
 }
 
@@ -124,6 +203,7 @@ export const STYLES: Partial<Record<FType, { id: string; label: string }[]>> = {
   ottoman: [{ id: 'square', label: 'Square' }, { id: 'round', label: 'Round' }],
   coffeeTable: [{ id: 'rect', label: 'Rectangular' }, { id: 'round', label: 'Round' }],
   diningTable: [{ id: 'rect', label: 'Rectangular' }, { id: 'round', label: 'Round / oval' }],
+  roundTable: [{ id: 'tulip', label: 'Tulip base' }, { id: 'legs', label: 'Four legs' }, { id: 'tripod', label: 'Tripod' }, { id: 'cross', label: 'Cross base' }],
   chair: [{ id: 'standard', label: 'Chair' }, { id: 'stool', label: 'Bar stool' }],
   bed: [{ id: 'soft', label: 'Upholstered headboard' }, { id: 'wood', label: 'Wooden headboard' }, { id: 'platform', label: 'Low platform' }],
   bookcase: [{ id: 'closed', label: 'Closed back (against a wall)' }, { id: 'open', label: 'Open on all sides (freestanding rack)' }],
@@ -135,6 +215,44 @@ export const STYLES: Partial<Record<FType, { id: string; label: string }[]>> = {
   mirror: [{ id: 'rect', label: 'Rectangular' }, { id: 'round', label: 'Round' }],
   towelWarmer: [{ id: 'ladder', label: 'Ladder (8 bars)' }, { id: 'minimal', label: 'Minimal (4 bars)' }],
   rug: [{ id: 'rect', label: 'Rectangular' }, { id: 'round', label: 'Round' }],
+  sideTable: [{ id: 'round', label: 'Round' }, { id: 'square', label: 'Square with shelf' }, { id: 'c', label: 'C-shape (slides under sofa)' }],
+  consoleTable: [{ id: 'wood', label: 'Wood with shelf' }, { id: 'metal', label: 'Metal frame + glass shelf' }],
+  sideboard: [{ id: 'doors', label: 'Doors' }, { id: 'drawers', label: 'Drawers' }, { id: 'mid', label: 'Mid-century (legs, slats)' }],
+  bench: [{ id: 'wood', label: 'Wooden' }, { id: 'soft', label: 'Upholstered' }, { id: 'storage', label: 'Shoe storage + cushion' }],
+  beanBag: [{ id: 'classic', label: 'Classic' }, { id: 'lounger', label: 'Lounger (with back)' }],
+  loungeChair: [{ id: 'scandi', label: 'Scandinavian (wood frame)' }, { id: 'recliner', label: 'Recliner' }],
+  piano: [{ id: 'upright', label: 'Upright piano' }, { id: 'digital', label: 'Digital piano' }],
+  fireplace: [{ id: 'mantel', label: 'With mantel' }, { id: 'stove', label: 'Wood stove' }],
+  speaker: [{ id: 'tower', label: 'Tower' }, { id: 'stand', label: 'Bookshelf speaker on stand' }],
+  trashBin: [{ id: 'pedal', label: 'Pedal bin' }, { id: 'sort', label: 'Recycling (2 sections)' }],
+  bunkBed: [{ id: 'wood', label: 'Wood' }, { id: 'metal', label: 'Metal' }],
+  crib: [{ id: 'classic', label: 'Classic' }, { id: 'oval', label: 'Oval' }],
+  dressingTable: [{ id: 'mirror', label: 'Mirror' }, { id: 'hollywood', label: 'Hollywood (bulbs)' }],
+  clothesRack: [{ id: 'rail', label: 'Rail with clothes' }, { id: 'shelf', label: 'Rail + top shelf' }],
+  cubeShelf: [{ id: 'open', label: 'Open' }, { id: 'boxes', label: 'With fabric boxes' }],
+  closetShelves: [{ id: 'shelves', label: 'Shelves' }, { id: 'drawers', label: 'Shelves + drawers' }, { id: 'shoes', label: 'Shoe shelves below' }],
+  closetRail: [{ id: 'long', label: 'Long: coats' }, { id: 'double', label: 'Two rails: jackets' }],
+  coatRack: [{ id: 'tree', label: 'Coat tree' }, { id: 'hall', label: 'Hall stand (hooks + shoes)' }],
+  laundryBasket: [{ id: 'wicker', label: 'Wicker basket' }, { id: 'hamper', label: 'Hamper with lid' }],
+  drawerUnit: [{ id: 'mobile', label: 'Mobile (castors)' }, { id: 'open', label: 'Drawer + open shelf' }],
+  bathCabinet: [{ id: 'doors', label: 'Two mirror doors' }, { id: 'shelf', label: 'Mirror + open shelves' }],
+  exerciseBike: [{ id: 'upright', label: 'Upright bike' }, { id: 'spin', label: 'Spin bike' }],
+  yogaMat: [{ id: 'flat', label: 'Mat + blocks' }, { id: 'rolled', label: 'Rolled up' }],
+  toyBox: [{ id: 'bins', label: 'Shelf with bins' }, { id: 'chest', label: 'Toy chest' }],
+  petBed: [{ id: 'round', label: 'Round' }, { id: 'rect', label: 'Rectangular bolster' }],
+  tableLamp: [{ id: 'drum', label: 'Drum shade' }, { id: 'dome', label: 'Mushroom' }, { id: 'globe', label: 'Opal globe' }],
+  pendantLight: [{ id: 'dome', label: 'Dome' }, { id: 'globe', label: 'Globe' }, { id: 'cluster', label: 'Cluster (3 globes)' }],
+  wallLamp: [{ id: 'sconce', label: 'Sconce' }, { id: 'swing', label: 'Swing arm' }],
+  wallClock: [{ id: 'round', label: 'Round' }, { id: 'square', label: 'Square' }],
+  curtains: [{ id: 'open', label: 'Open + sheer' }, { id: 'closed', label: 'Closed' }, { id: 'blind', label: 'Roman blind' }],
+  radiator: [{ id: 'panel', label: 'Panel' }, { id: 'column', label: 'Column' }],
+  floorMirror: [{ id: 'arch', label: 'Arched' }, { id: 'rect', label: 'Rectangular' }],
+  floorVase: [{ id: 'branches', label: 'With branches' }, { id: 'pampas', label: 'Pampas grass' }, { id: 'plain', label: 'Empty' }],
+  decor: [{ id: 'books', label: 'Books' }, { id: 'candles', label: 'Candles on a tray' }, { id: 'bowl', label: 'Fruit bowl' }],
+  fan: [{ id: 'pedestal', label: 'Pedestal fan' }, { id: 'tower', label: 'Tower fan' }, { id: 'purifier', label: 'Air purifier' }],
+  gallery: [{ id: 'grid', label: 'Grid (6 frames)' }, { id: 'mixed', label: 'Mixed sizes' }],
+  floatingConsole: [{ id: 'drawers', label: '3 drawers' }, { id: 'flap', label: 'Flap doors + open shelf' }, { id: 'slats', label: 'Wood slats + LED glow' }],
+  bistroSet: [{ id: 'metal', label: 'Metal (balcony)' }, { id: 'wood', label: 'Wood folding' }],
 }
 
 export const FINISHES: { id: Finish; label: string }[] = [{ id: 'matte', label: 'Matte' }, { id: 'satin', label: 'Satin' }, { id: 'gloss', label: 'Gloss' }]
