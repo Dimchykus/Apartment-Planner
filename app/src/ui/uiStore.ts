@@ -15,7 +15,7 @@ const prefersDark = typeof matchMedia !== 'undefined' && matchMedia('(prefers-co
 
 /** Phones and tablets get lighter graphics: no "Quality" mode, and "Balanced" without post-processing (see App.tsx).
  *  The desktop effects run a mobile GPU out of memory: the screen goes black, and stays black because the mode is saved. */
-const GFX = 1                            // saved settings older than this may hold a mode that blacked the phone out
+const GFX = 2                            // phones with older saved settings start again from the current default (Balanced)
 const PROBE = 'planner-gfx-probe'        // present while a heavier mode has not yet proved it survives
 const store = typeof localStorage !== 'undefined' ? localStorage : null
 const crashed = isTouch && !!store?.getItem(PROBE)
@@ -24,7 +24,8 @@ function startQuality(): Quality {
   const asked = qs.get('quality') as Quality | null
   if (asked) return mobileQuality(asked)
   if (!isTouch) return saved.quality || 'high'
-  return crashed || saved.gfx !== GFX ? 'low' : mobileQuality(saved.quality || 'low')
+  if (crashed) return 'low'
+  return saved.gfx === GFX ? mobileQuality(saved.quality || 'med') : 'med'
 }
 let probeTimer: ReturnType<typeof setTimeout> | undefined
 const endProbe = () => { clearTimeout(probeTimer); store?.removeItem(PROBE) }
