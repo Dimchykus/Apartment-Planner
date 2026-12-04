@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { Line } from '@react-three/drei'
 import { rooms, insetRoom, m, PX_PER_M, CEILING } from './plan'
 import { useStore, useAllWalls } from './store'
-import { useUI } from './ui/uiStore'
+import { useUI, isTouch } from './ui/uiStore'
 import { lightKey, type Light } from './wiring'
 
 const WARM = '#ffd9a0'
@@ -47,7 +47,7 @@ export const Electrics = memo(function Electrics({ view2d, ceiling2d }: { view2d
     for (const l of lights) if (l.group === 'main' && (!first.has(l.room) || (l.kind === 'pendant' && first.get(l.room)!.kind !== 'pendant'))) first.set(l.room, l)
     return [...first.values()]
   }, [lights])
-  const maxSources = q === 'low' ? 0 : q === 'med' ? 6 : 12
+  const maxSources = q === 'low' ? 0 : isTouch ? 3 : q === 'med' ? 6 : 12 // every real light makes every pixel dearer
 
   const swPos = (s: (typeof switches)[number]) => {
     const w = wallOf.get(s.wall)

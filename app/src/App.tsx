@@ -134,7 +134,24 @@ function McpHost() {
   return null
 }
 
-const DPR: Record<string, [number, number]> = { low: [1, 1], med: [1, 1.25], high: [1, 1.5] }
+const DPR: Record<string, [number, number]> = isTouch ? { low: [1, 1], med: [1, 1.5], high: [1, 1.5] } : { low: [1, 1], med: [1, 1.25], high: [1, 1.5] }
+const MAX_DPR = isTouch ? 1.5 : 2 // a phone screen has 3 device pixels per point: drawing them all exhausts its GPU
+
+/** The browser dropped the 3D context (out of GPU memory): go back to the light mode and start over instead of staying black. */
+function ContextGuard() {
+  const gl = useThree((s) => s.gl)
+  useEffect(() => {
+    const lost = () => {
+      if (useUI.getState().quality === 'low') return
+      useUI.getState().setQuality('low')
+      setTimeout(() => { history.replaceState(null, '', location.pathname + location.hash); location.reload() }, 300) // without ?quality=, which would bring the heavy mode back
+    }
+    const el = gl.domElement
+    el.addEventListener('webglcontextlost', lost)
+    return () => el.removeEventListener('webglcontextlost', lost)
+  }, [gl])
+  return null
+}
 
 /** While the camera is being dragged nothing in the scene changes, so the shadow map is not redrawn (one big saving per frame). It is redrawn once when the drag ends. */
 function FreezeShadows() {
@@ -168,6 +185,7 @@ export default function App() {
   const res = useUI((s) => s.res)
   const showFps = useUI((s) => s.showFps)
   const tracerOpen = !!tracer
+  const post = q !== 'low' && !isTouch // ambient occlusion, bloom and anti-aliasing passes: desktop only
   const fly = mode === 'fly'
   const walk = mode === 'walk'
   const wallView = !walk && !fly ? wallViewRaw : null
@@ -197,19 +215,20 @@ export default function App() {
 
   return (
     <div className="app">
-      <Canvas frameloop={fps ? 'never' : walk || fly ? 'always' : 'demand'} shadows={q !== 'low' ? 'percentage' : false} dpr={res ? Math.max(0.4, Math.min(2, (window.devicePixelRatio || 1) * res)) : DPR[q]} camera={{ position: [cx + 6, 9, cz + 9], fov: 50, near: 0.05, far: 5000 }}
-        gl={{ toneMapping: THREE.NoToneMapping, antialias: false, preserveDrawingBuffer: true }}
+      <Canvas frameloop={fps ? 'never' : walk || fly ? 'always' : 'demand'} shadows={q !== 'low' ? 'percentage' : false} dpr={res ? Math.max(0.4, Math.min(MAX_DPR, (window.devicePixelRatio || 1) * res)) : DPR[q]} camera={{ position: [cx + 6, 9, cz + 9], fov: 50, near: 0.05, far: 5000 }}
+        gl={{ toneMapping: THREE.NoToneMapping, antialias: isTouch, preserveDrawingBuffer: true }}
         onPointerMissed={() => useStore.getState().select(null)}>
         {(view2d || env === 'off' || q === 'low') && <color attach="background" args={[theme === 'dark' ? '#1a1f27' : '#dfe6ee']} />}
-        <Tone low={q === 'low'} />
+        <Tone low={!post} />
+        <ContextGuard />
         <FreezeShadows />
         {fps > 0 && <FpsLimiter fps={fps} always={walk || fly} />}
         {showFps && <FpsMeter />}
         <DebugHook />
         <Suspense fallback={null}>
-          {q === 'high' && <SoftShadows size={14} samples={8} />}
+          {q === 'high' && post && <SoftShadows size={14} samples={8} />}
           {/* studio-style reflections made from light panels: no HDRI download, works offline */}
-          {q !== 'low' && <Environment resolution={256} environmentIntensity={view2d ? 0.7 : ENV_SETTINGS[env].envI}>
+          {q !== 'low' && <Environment resolution={isTouch ? 128 : 256} environmentIntensity={view2d ? 0.7 : ENV_SETTINGS[env].envI}>
             <Lightformer form="rect" intensity={2.4} position={[0, 7, 0]} rotation-x={Math.PI / 2} scale={[24, 24, 1]} color="#ffffff" />
             <Lightformer form="rect" intensity={1.6} position={[-9, 3, 0]} rotation-y={Math.PI / 2} scale={[18, 7, 1]} color="#fff3e0" />
             <Lightformer form="rect" intensity={1.2} position={[9, 3, 2]} rotation-y={-Math.PI / 2} scale={[18, 7, 1]} color="#e8f0ff" />
@@ -244,7 +263,7 @@ export default function App() {
         {ortho && !view2d && !wallView && !walk && !fly && <OrbitOrtho key={flatId} cx={cx} cz={cz} w={fw} h={fh} />}
         <CameraRig cx={cx} cz={cz} k={flatId} off={view2d} still={walk || fly} />
         <ViewShift />
-        {q !== 'low' && (
+        {post && (
           <EffectComposer multisampling={0}>
             <N8AO halfRes aoRadius={0.6} intensity={2.2} distanceFalloff={1} quality={q === 'high' ? 'medium' : 'performance'} />
             <Bloom intensity={0.15} luminanceThreshold={0.9} />

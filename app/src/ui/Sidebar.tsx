@@ -188,13 +188,13 @@ function Scene() {
     <ProjectionSwitch />
     <div className="lbl-row"><span>Graphics mode</span></div>
     <div className="seg">
-      {([['low', 'Performance'], ['med', 'Balanced'], ['high', 'Quality']] as const).map(([id, label]) => (
+      {([['low', 'Performance'], ['med', 'Balanced'], ['high', 'Quality']] as const).filter(([id]) => !isTouch || id !== 'high').map(([id, label]) => (
         <button key={id} className={'btn' + (u.quality === id ? ' on' : '')} onClick={() => u.setQuality(id)} title={id === 'low' ? 'Simple shadows, no ambient occlusion: for phones and old PCs' : id === 'med' ? 'Shadows and ambient occlusion at moderate cost' : 'Soft shadows, ambient occlusion, bloom: heaviest'}>{label}</button>
       ))}
     </div>
     <label className="row">Resolution
       <select value={u.res} onChange={(e) => u.setRes(+e.target.value)}>
-        <option value={0}>Automatic</option><option value={1}>Full (100%)</option><option value={0.75}>75%</option><option value={0.5}>50%</option><option value={0.35}>35% (lowest GPU load)</option>
+        <option value={0}>Automatic</option>{!isTouch && <option value={1}>Full (100%)</option>}<option value={0.75}>75%</option><option value={0.5}>50%</option><option value={0.35}>35% (lowest GPU load)</option>
       </select>
     </label>
     <label className="row">Frame rate

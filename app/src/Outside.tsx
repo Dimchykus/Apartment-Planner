@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Sky, Stars } from '@react-three/drei'
-import { useUI } from './ui/uiStore'
+import { useUI, isTouch } from './ui/uiStore'
 
 export type EnvId = 'day' | 'sunset' | 'night' | 'off'
 export const ENVS: { id: EnvId; label: string }[] = [
@@ -50,7 +50,7 @@ export const SunLight = memo(function SunLight({ env, cx, cz, quality = 'med' }:
   const target = useMemo(() => new THREE.Object3D(), [])
   useEffect(() => { target.position.set(cx, 0, cz); target.updateMatrixWorld(); if (ref.current) ref.current.target = target }, [cx, cz, target])
   const d = new THREE.Vector3(...e.sun).normalize().multiplyScalar(28)
-  const sm = quality === 'high' ? 3072 : quality === 'med' ? 2048 : 1024
+  const sm = isTouch ? 1024 : quality === 'high' ? 3072 : quality === 'med' ? 2048 : 1024
   return (
     <>
       <primitive object={target} />

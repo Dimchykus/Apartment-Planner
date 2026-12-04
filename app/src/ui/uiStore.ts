@@ -6,12 +6,37 @@ export type Theme = 'light' | 'dark'
 export const isTouch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 
 const KEY = 'planner-ui-v1'
-type Saved = { rulesOnCriteria?: boolean; theme?: Theme; quality?: Quality; res?: number; fps?: number; mcp?: boolean; showFps?: boolean; cards?: Record<string, boolean>; helpSeen?: boolean; env?: EnvId; menuOpen?: boolean; floor?: number; totalFloors?: number; parking?: boolean }
+type Saved = { rulesOnCriteria?: boolean; theme?: Theme; quality?: Quality; res?: number; fps?: number; mcp?: boolean; showFps?: boolean; cards?: Record<string, boolean>; helpSeen?: boolean; env?: EnvId; menuOpen?: boolean; floor?: number; totalFloors?: number; parking?: boolean; gfx?: number }
 function load(): Saved { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') } catch { return {} } }
 const saved = load()
 // handy for links and testing: ?theme=light|dark  ?quality=low|med|high  ?menu=0|1  ?help=0
 const qs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
 const prefersDark = typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches
+
+/** Phones and tablets get lighter graphics: no "Quality" mode, and "Balanced" without post-processing (see App.tsx).
+ *  The desktop effects run a mobile GPU out of memory: the screen goes black, and stays black because the mode is saved. */
+const GFX = 1                            // saved settings older than this may hold a mode that blacked the phone out
+const PROBE = 'planner-gfx-probe'        // present while a heavier mode has not yet proved it survives
+const store = typeof localStorage !== 'undefined' ? localStorage : null
+const crashed = isTouch && !!store?.getItem(PROBE)
+export const mobileQuality = (q: Quality): Quality => (isTouch && q === 'high' ? 'med' : q)
+function startQuality(): Quality {
+  const asked = qs.get('quality') as Quality | null
+  if (asked) return mobileQuality(asked)
+  if (!isTouch) return saved.quality || 'high'
+  return crashed || saved.gfx !== GFX ? 'low' : mobileQuality(saved.quality || 'low')
+}
+let probeTimer: ReturnType<typeof setTimeout> | undefined
+const endProbe = () => { clearTimeout(probeTimer); store?.removeItem(PROBE) }
+/** A tab the system kills never reaches `pagehide` or the timer, so the mark is still there on the next start. */
+function probe(q: Quality) {
+  if (!isTouch || !store) return
+  endProbe()
+  if (q === 'low') return
+  store.setItem(PROBE, '1')
+  probeTimer = setTimeout(endProbe, 12000)
+}
+if (isTouch && typeof addEventListener === 'function') addEventListener('pagehide', endProbe)
 
 type UI = {
   menuOpen: boolean
@@ -88,8 +113,8 @@ export const useUI = create<UI>((set, get) => ({
   setMcpOn: (mcpOn) => set({ mcpOn }),
   fps: qs.has('fps') ? Number(qs.get('fps')) : saved.fps ?? 60,
   showFps: saved.showFps ?? false,
-  res: Number(qs.get('res')) || saved.res || 0,
-  quality: (qs.get('quality') as Quality) || saved.quality || (isTouch ? 'low' : 'high'),
+  res: Number(qs.get('res')) || (isTouch && saved.gfx !== GFX ? 0 : saved.res) || 0,
+  quality: startQuality(),
   env: saved.env ?? 'day',
   floor: saved.floor ?? 5,
   totalFloors: saved.totalFloors ?? 9,
@@ -115,11 +140,11 @@ export const useUI = create<UI>((set, get) => ({
   aiModal: false,
   setAiModal: (aiModal) => set({ aiModal }),
   flatsVersion: 0,
-  toast: null,
+  toast: crashed ? 'Graphics were set back to Performance: the last mode was too heavy for this device.' : null,
   setMenuOpen: (menuOpen) => set({ menuOpen }),
   setSheetFull: (sheetFull) => set({ sheetFull }),
   setTheme: (theme) => set({ theme }),
-  setQuality: (quality) => set({ quality }),
+  setQuality: (q) => { const quality = mobileQuality(q); probe(quality); set({ quality }) },
   setRes: (res) => set({ res }),
   setFps: (fps) => set({ fps }),
   setShowFps: (showFps) => set({ showFps }),
@@ -136,5 +161,8 @@ export const useUI = create<UI>((set, get) => ({
 }))
 
 useUI.subscribe((s) => {
-  try { localStorage.setItem(KEY, JSON.stringify({ rulesOnCriteria: s.rulesOnCriteria, theme: s.theme, quality: s.quality, res: s.res, mcp: s.mcp, fps: s.fps, showFps: s.showFps, cards: s.cards, helpSeen: s.helpSeen, env: s.env, menuOpen: s.menuOpen, floor: s.floor, totalFloors: s.totalFloors, parking: s.parking } satisfies Saved)) } catch { /* ignore */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ rulesOnCriteria: s.rulesOnCriteria, theme: s.theme, quality: s.quality, res: s.res, mcp: s.mcp, fps: s.fps, showFps: s.showFps, cards: s.cards, helpSeen: s.helpSeen, env: s.env, menuOpen: s.menuOpen, floor: s.floor, totalFloors: s.totalFloors, parking: s.parking, gfx: GFX } satisfies Saved)) } catch { /* ignore */ }
 })
+probe(useUI.getState().quality)
+if (crashed) setTimeout(() => useUI.setState({ toast: null }), 6000)
+useUI.setState({}) // writes the settings once, so a rescued mode is saved even if nothing else changes
