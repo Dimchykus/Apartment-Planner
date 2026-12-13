@@ -251,3 +251,22 @@ a.btn { text-decoration: none; margin-top: 7px; }
 .tr-table tr.subrow td{text-align:left;opacity:.7;font-size:10.5px;border-bottom:1px solid var(--line,#ffffff22);padding-top:0}
 .tr-open{display:flex;flex-direction:column;gap:4px;margin-top:6px}
 .tr-divw{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;margin-top:6px}.tr-divw input{width:60px}
+
+/* Render in Blender window */
+.modal-card.render { max-width: 720px; }
+.render fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.render h4 { margin: 0 0 6px; }
+.render-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.render-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.render-grid label.check { flex-direction: row; align-items: center; gap: 8px; align-self: end; min-height: 34px; }
+.render-grid label.wide { grid-column: 1 / -1; }
+.render-note { background: var(--card-2); border-radius: 12px; padding: 10px 12px; font-size: 13px; margin: 12px 0 0; overflow-wrap: anywhere; }
+.render-note.error { color: var(--danger); white-space: pre-wrap; }
+.render-job { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.render-job progress { width: 100%; accent-color: var(--accent); }
+.render-job small { white-space: pre-wrap; overflow-wrap: anywhere; }
+.render-shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.render-shots a { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; color: var(--muted); text-decoration: none; }
+.render-shots img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.render-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 560px) { .render-grid { grid-template-columns: minmax(0, 1fr); } .render .modal-f { flex-wrap: wrap; } }

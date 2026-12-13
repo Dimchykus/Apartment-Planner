@@ -79,6 +79,8 @@ type UI = {
   helpOpen: boolean
   helpSeen: boolean
   tracer: { id: string | null } | null // plan tracer (null = closed; id = flat being edited, null = new flat)
+  renderOpen: boolean             // the "Render in Blender" window
+  setRenderOpen: (v: boolean) => void
   aiModal: boolean                // the local AI connection / models window (usable from any screen)
   setAiModal: (v: boolean) => void
   flatsVersion: number            // bumped whenever the flat list changes
@@ -142,6 +144,8 @@ export const useUI = create<UI>((set, get) => ({
   helpOpen: qs.get('help') === '0' ? false : !saved.helpSeen,
   helpSeen: !!saved.helpSeen,
   tracer: qs.has('tracer') ? { id: null } : null,
+  renderOpen: false,
+  setRenderOpen: (renderOpen) => set({ renderOpen }),
   aiModal: false,
   setAiModal: (aiModal) => set({ aiModal }),
   flatsVersion: 0,

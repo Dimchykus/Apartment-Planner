@@ -269,6 +269,7 @@ function Share() {
     </div>
     <input ref={f} type="file" accept=".json,application/json" hidden onChange={(e) => { const x = e.target.files?.[0]; if (x) importProject(x); e.target.value = '' }} />
     <small className="muted">"Copy link" works when the app is on a web address. Export / import works everywhere and includes your own flats.</small>
+    <button className="btn wide" onClick={() => u.setRenderOpen(true)}><Icon n="camera" size={15} /> Render in Blender</button>
   </>)
 }
 

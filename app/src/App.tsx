@@ -1,5 +1,5 @@
 import { startMcpBridge } from './lib/mcpBridge'
-import { Suspense, useEffect, useMemo, useRef } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef } from 'react'
 import { Canvas, useThree, useFrame } from '@react-three/fiber'
 import { OrbitControls, OrthographicCamera, Environment, Lightformer, SoftShadows } from '@react-three/drei'
 import { EffectComposer, N8AO, Bloom, ToneMapping, SMAA } from '@react-three/postprocessing'
@@ -18,6 +18,7 @@ import { Sidebar, ToolPanel, ToolsTab, EDIT_MODES } from './ui/Sidebar'
 import { ModeBar, TopBar, Toast, Help } from './ui/Bars'
 import { Tracer } from './ui/Tracer'
 import { AiConnect } from './ui/AiConnect'
+import { sceneRef } from './lib/sceneRef'
 import { Joystick } from './ui/Joystick'
 import { duplicateFlat } from './lib/libraryActions'
 import { useAI } from './ai/aiStore'
@@ -91,9 +92,13 @@ function ViewShift() {
   return null
 }
 
+// the render window carries the whole Blender script, so it is loaded only when opened
+const RenderDialog = lazy(() => import('./ui/RenderDialog').then((x) => ({ default: x.RenderDialog })))
+
 /** ?debug exposes the scene for automated tests. */
 function DebugHook() {
   const three = useThree()
+  useEffect(() => { sceneRef.current = three.scene }, [three])
   useEffect(() => { const w = window as unknown as { __planner?: Record<string, unknown> }; if (new URLSearchParams(location.search).has('debug') || import.meta.env.DEV) w.__planner = { ...(w.__planner ?? {}), three } }, [three])
   return null
 }
@@ -217,6 +222,7 @@ export default function App() {
   const showFps = useUI((s) => s.showFps)
   const viewReset = useUI((s) => s.viewReset)
   const tracerOpen = !!tracer
+  const renderOpen = useUI((x) => x.renderOpen)
   const post = q !== 'low' && !isTouch // ambient occlusion, bloom and anti-aliasing passes: desktop only
   const fly = mode === 'fly'
   const walk = mode === 'walk'
@@ -319,6 +325,7 @@ export default function App() {
       <Toast />
       <Help />
       <AiConnect />
+      {renderOpen && <Suspense fallback={null}><RenderDialog /></Suspense>}
       {tracerOpen && <Tracer key={tracer!.id ?? 'new'} />}
     </div>
   )
