@@ -752,7 +752,7 @@ def classify(item, part, size, lamps_on):
         return M('coated_metal', c, round(r, 2))
     if t in APPLIANCES:
         return M('lacquer', c, round(fr or max(r, 0.22), 2)) if v > 0.3 else M('plain', c, round(r, 2))
-    if t in CERAMIC and v > 0.85:
+    if t in CERAMIC and v > 0.85 and base_r < 0.88:  # rougher: towels
         return M('ceramic', c, 0.08)
     if t in SOFT_TYPES and (base_r >= 0.75 or (same and not is_wood(c))):
         if base_r < 0.75 and is_wood(c):

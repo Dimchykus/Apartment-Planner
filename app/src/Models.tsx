@@ -721,25 +721,69 @@ function Wc({ color }: P) {
     <Cy p={[0, 0.796, -0.262]} r={0.03} h={0.01} {...CHROME} /><Bx p={[0, 0.802, -0.262]} s={[0.002, 0.001, 0.056]} c="#888" />
   </>)
 }
-function Vanity({ color }: P) {
+/** Basin with its tap on a top at height y. */
+const Basin = ({ y }: { y: number }) => (<>
+    <Loft p={[0, y, 0.02]} rings={[{ y: 0, x: 0.17, z: 0.12, e: 3 }, { y: 0.02, x: 0.2, z: 0.145, e: 3 }, { y: 0.11, x: 0.235, z: 0.175, e: 3.2 }, { y: 0.117, x: 0.23, z: 0.17, e: 3.2 }, { y: 0.11, x: 0.222, z: 0.162, e: 3.2 }, { y: 0.04, x: 0.185, z: 0.13, e: 3 }, { y: 0.02, x: 0.1, z: 0.07, e: 2.6 }]} {...CERAMIC} />
+    <Cy p={[0, y + 0.024, 0.02]} r={0.02} h={0.006} {...CHROME} />
+    <Tap p={[0, y, -0.19]} h={0.26} reach={0.13} />
+</>)
+const SoapPump = ({ x }: { x: number }) => (<><Cy p={[x, 0.87, 0.0]} r={0.03} h={0.12} c="#c98a6a" rough={0.4} tex="plain" /><Cy p={[x, 0.945, 0]} r={0.008} h={0.035} {...MATT} /><Bx p={[x, 0.964, 0.015]} s={[0.012, 0.008, 0.05]} {...MATT} /></>)
+const Toothbrushes = ({ x }: { x: number }) => (<><Cy p={[x, 0.86, -0.02]} r={0.032} r2={0.028} h={0.1} c="#dfe6e6" rough={0.2} />{[-1, 1].map((s) => <Cy key={s} p={[x + s * 0.012, 0.925, -0.02]} rot={[0.1, 0, -s * 0.16]} r={0.005} h={0.15} seg={8} c={s > 0 ? '#5a9ac0' : '#e28a8a'} rough={0.4} />)}</>)
+const TOWELS = ['#f1ece2', '#b9a893', '#8f9d94']
+/** Wooden washbasin table with two rows of open shelves under it. Drawn at its real width `w`, so the basin and the things on the shelves are never stretched. */
+function ShelfVanity({ color, w = 0.8 }: P & { w?: number }) {
+  const n = w > 1.1 ? 3 : 1, t = 0.028, bay = (w - t) / n, at = (i: number) => -w / 2 + t / 2 + bay * (i + 0.5)
+  const LOW = 0.114, MID = 0.454, mid = (n - 1) / 2 // tops of the two shelves; the siphon hangs in the middle
+  const towels = (x: number, y: number, k: number) => Array.from({ length: k }, (_, j) => <B key={j} p={[x, y + 0.03 + j * 0.056, 0.02]} s={[Math.min(0.34, bay - 0.1), 0.054, 0.3]} c={TOWELS[(j + k) % 3]} r={0.022} rough={0.95} tex="fabric" />)
+  const basket = (x: number, y: number, h: number) => { const b = Math.min(0.42, bay - 0.08); return (<>
+    <B p={[x, y + h / 2, 0.02]} s={[b, h, 0.36]} c="#b89a6e" r={0.02} rough={0.88} tex="fabric" />
+    {[0.25, 0.5, 0.75].map((f) => <B key={f} p={[x, y + h * f, 0.02]} s={[b + 0.008, 0.012, 0.368]} c="#a5885e" r={0.005} rough={0.88} tex="fabric" />)}
+    <B p={[x, y + h, 0.02]} s={[b + 0.014, 0.02, 0.374]} c="#a5885e" r={0.009} rough={0.88} tex="fabric" />
+    <Bx p={[x, y + h * 0.75, 0.206]} s={[0.1, 0.03, 0.004]} c="#4a3b2a" rough={0.8} tex="plain" />
+  </>) }
+  const rolls = (x: number, y: number) => [[-0.11, 0], [0, 0], [0.11, 0], [-0.055, 0.095], [0.055, 0.095]].map(([dx, dy], j) => <group key={j}>
+    <Cy p={[x + dx, y + 0.053 + dy, 0.03]} rot={[X, 0, 0]} r={0.053} h={0.3} c={TOWELS[j % 3]} rough={0.95} tex="fabric" />
+    <Torus p={[x + dx, y + 0.053 + dy, 0.18]} r={0.026} t={0.004} seg={20} c={shade(TOWELS[j % 3], 0.8)} rough={0.95} />
+  </group>)
+  return (<>
+    <B p={[0, 0.79, 0]} s={[w, 0.04, 0.5]} c={OAK} r={0.004} rough={0.45} />
+    {Array.from({ length: n + 1 }, (_, i) => <B key={i} p={[-w / 2 + t / 2 + bay * i, 0.385, -0.01]} s={[t, 0.77, 0.46]} c={color} r={0.003} rough={0.48} />)}
+    <Bx p={[0, 0.43, -0.236]} s={[w - t, 0.68, 0.008]} c={color} rough={0.55} tex="plain" />
+    {Array.from({ length: n }, (_, i) => [LOW, MID].map((y) => <B key={i + ':' + y} p={[at(i), y - 0.014, -0.008]} s={[bay - t, 0.028, 0.452]} c={OAK} r={0.003} rough={0.45} />))}
+    {Array.from({ length: n }, (_, i) => {
+      const x = at(i), o = Math.abs(i - mid) < 0.6 // under the basin: low things only
+      return <group key={i}>
+        {o ? basket(x, LOW, 0.24) : i < mid ? basket(x, LOW, 0.22) : towels(x, LOW, 4)}
+        {o ? null : i < mid ? towels(x, MID, 3) : rolls(x, MID)}
+      </group>
+    })}
+    <Tube pts={[[0, 0.77, 0.02], [0, 0.62, 0.02], [0, 0.58, -0.01], [0, 0.58, -0.05], [0, 0.62, -0.08], [0, 0.64, -0.12], [0, 0.64, -0.232]]} r={0.016} {...CHROME} />
+    <Basin y={0.81} />
+    {w >= 0.75 && <><SoapPump x={0.31} /><Toothbrushes x={-0.31} /></>}
+    {w >= 1.4 && <>
+      <PotPlant p={[w / 2 - 0.16, 0.81, -0.1]} s={1.15} seed={8} />
+      <B p={[-w / 2 + 0.22, 0.818, 0.01]} s={[0.26, 0.014, 0.16]} c="#e9e6e1" r={0.006} rough={0.3} tex="plain" />
+      {[[-0.07, 0.15, '#6f8f86'], [0.01, 0.11, '#f1ede4'], [0.08, 0.07, '#c98a6a']].map(([dx, h, c]) => <Cy key={c as string} p={[-w / 2 + 0.22 + (dx as number), 0.825 + (h as number) / 2, 0.01]} r={0.027} h={h as number} c={c as string} rough={0.35} tex="plain" />)}
+    </>}
+  </>)
+}
+function Vanity({ color, style, w }: PS & { w?: number }) {
+  if (style === 'shelves') return <ShelfVanity color={color} w={w} />
   return (<>
     <Bx p={[0, 0.05, -0.03]} s={[0.74, 0.1, 0.4]} c="#33343a" tex="plain" />
     <B p={[0, 0.44, -0.005]} s={[0.8, 0.68, 0.47]} c={color} r={0.006} rough={0.48} />
     <Bx p={[0, 0.44, 0.231]} s={[0.78, 0.66, 0.003]} c={GAP} tex="plain" />
     {[0.275, 0.605].map((y) => <group key={y}><Front p={[0, y, 0.246]} w={0.776} h={0.324} c={color} t={0.014} /><Handle p={[0, y + 0.1, 0.246]} w={0.3} c={DARK} /></group>)}
     <B p={[0, 0.795, 0]} s={[0.82, 0.03, 0.5]} c={OAK} r={0.004} rough={0.45} />
-    <Loft p={[0, 0.81, 0.02]} rings={[{ y: 0, x: 0.17, z: 0.12, e: 3 }, { y: 0.02, x: 0.2, z: 0.145, e: 3 }, { y: 0.11, x: 0.235, z: 0.175, e: 3.2 }, { y: 0.117, x: 0.23, z: 0.17, e: 3.2 }, { y: 0.11, x: 0.222, z: 0.162, e: 3.2 }, { y: 0.04, x: 0.185, z: 0.13, e: 3 }, { y: 0.02, x: 0.1, z: 0.07, e: 2.6 }]} {...CERAMIC} />
-    <Cy p={[0, 0.834, 0.02]} r={0.02} h={0.006} {...CHROME} />
-    <Tap p={[0, 0.81, -0.19]} h={0.26} reach={0.13} />
-    <Cy p={[0.31, 0.87, 0.0]} r={0.03} h={0.12} c="#c98a6a" rough={0.4} tex="plain" /><Cy p={[0.31, 0.945, 0]} r={0.008} h={0.035} {...MATT} /><Bx p={[0.31, 0.964, 0.015]} s={[0.012, 0.008, 0.05]} {...MATT} />
-    <Cy p={[-0.31, 0.86, -0.02]} r={0.032} r2={0.028} h={0.1} c="#dfe6e6" rough={0.2} />{[-1, 1].map((s) => <Cy key={s} p={[-0.31 + s * 0.012, 0.925, -0.02]} rot={[0.1, 0, -s * 0.16]} r={0.005} h={0.15} seg={8} c={s > 0 ? '#5a9ac0' : '#e28a8a'} rough={0.4} />)}
+    <Basin y={0.81} />
+    <SoapPump x={0.31} /><Toothbrushes x={-0.31} />
   </>)
 }
 /** Mirror with a lit edge. */
-const VanityMirror = () => (<>
-    <B p={[0, 1.4, -0.238]} s={[0.72, 0.82, 0.014]} c="#fff1d8" r={0.006} rough={0.4} tex="plain" />
-    <Bx p={[0, 1.4, -0.236]} s={[0.725, 0.825, 0.006]} c="#fff4e0" glow="#ffe9c8" gi={0.9} />
-    <B p={[0, 1.4, -0.226]} s={[0.7, 0.8, 0.012]} c="#e2eaee" r={0.004} metal={0.55} rough={0.1} />
+const VanityMirror = ({ w = 0.8 }: { w?: number }) => (<>
+    <B p={[0, 1.4, -0.238]} s={[w - 0.08, 0.82, 0.014]} c="#fff1d8" r={0.006} rough={0.4} tex="plain" />
+    <Bx p={[0, 1.4, -0.236]} s={[w - 0.075, 0.825, 0.006]} c="#fff4e0" glow="#ffe9c8" gi={0.9} />
+    <B p={[0, 1.4, -0.226]} s={[w - 0.1, 0.8, 0.012]} c="#e2eaee" r={0.004} metal={0.55} rough={0.1} />
 </>)
 function Washer({ color }: P) {
   return (<>
@@ -935,7 +979,7 @@ function Parts({ type, color, w, h, style }: ModelProps) {
     case 'fridge': return <Fridge color={color} />
     case 'bathtub': return <Bathtub color={color} />
     case 'wc': return <Wc color={color} />
-    case 'vanity': return <Vanity color={color} />
+    case 'vanity': return <Vanity color={color} style={style} w={w} />
     case 'washer': return <Washer color={color} />
     case 'shower': return <Shower color={color} />
     case 'shelf': return <Shelf color={color} />
@@ -963,7 +1007,7 @@ function Parts({ type, color, w, h, style }: ModelProps) {
 export function Model(p: ModelProps) {
   const op = useContext(FurnOpacity), fin = useContext(FurnFinish)
   const wall = useContext(HostWall), deps = [p.type, p.color, p.w, p.h, p.low, p.style, op, fin]
-  const hung = p.type === 'kitchen' ? <><Splash w={p.w} style={p.style} />{!p.low && <KitchenUpper color={p.color} w={p.w} style={p.style} />}</> : p.type === 'vanity' ? <VanityMirror /> : null
+  const hung = p.type === 'kitchen' ? <><Splash w={p.w} style={p.style} />{!p.low && <KitchenUpper color={p.color} w={p.w} style={p.style} />}</> : p.type === 'vanity' ? <VanityMirror w={p.style === 'shelves' ? p.w : undefined} /> : null
   return (<>
     <Baked deps={deps}><Parts {...p} /></Baked>
     {hung && <group ref={attach(wall, 'on')}><Baked deps={deps}>{hung}</Baked></group>}

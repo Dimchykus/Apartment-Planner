@@ -1,11 +1,11 @@
 // The look of the bundled flat 48, taken from the developer's own 3D tour of it: open brick loggia with a railing, oak and walnut,
 // dark curtains. It is applied once to a saved copy made before it existed (`look` in the save says which steps it has had):
-// things are added or recoloured, nothing the user has placed is moved away and no wall or room changes.
-import type { Furn } from '../catalog'
+// things are added, recoloured or (the bathroom vanity) replaced in their place, and no wall or room changes.
+import { isWallMounted, sizeOf, type Furn } from '../catalog'
 import type { FlatDef, Opening } from '../plan'
 import type { RoomStyle } from '../store'
 
-export const LOOK = 2
+export const LOOK = 3
 type Save = { furniture?: Furn[]; versions?: { furniture: Furn[] }[]; openings?: Record<string, Opening[]>; roomStyle?: Record<string, RoomStyle>; look?: number }
 
 /** The ergonomic chair of a work desk, pushed under the top. */
@@ -32,11 +32,29 @@ const NEW: Furn[] = [
 ]
 const near = (a: Furn, b: Furn, d: number) => Math.hypot(a.x - b.x, a.z - b.z) < d
 
+/** Step 3, bathroom: a wooden table with open shelves in place of the 80 cm vanity, filling the wall from the shower to the corner. */
+const BATH = { x0: 11.86, x1: 14.495, z: 9.25 } // faces of the side walls and the line of the vanity along the back wall
+function wideVanity(fs: Furn[]): Furn[] {
+  const v = fs.find((q) => q.type === 'vanity' && q.x > BATH.x0 && q.x < BATH.x1 && Math.abs(q.z - BATH.z) < 0.15 && Math.abs(Math.cos(q.rot) + 1) < 0.01)
+  if (!v) return fs // moved to another wall: leave it alone
+  let { x0, x1 } = BATH
+  for (const q of fs) {
+    if (q === v || isWallMounted(q.type)) continue
+    const s = sizeOf(q), c = Math.abs(Math.cos(q.rot)), n = Math.abs(Math.sin(q.rot)), hw = (s.w * c + s.d * n) / 2, hd = (s.w * n + s.d * c) / 2
+    if (q.x + hw < BATH.x0 || q.x - hw > BATH.x1 || Math.abs(q.z - v.z) > hd + sizeOf(v).d / 2) continue
+    if (q.x < v.x) x0 = Math.max(x0, q.x + hw + 0.01); else x1 = Math.min(x1, q.x - hw - 0.01)
+  }
+  const w = Math.floor((x1 - x0) * 100) / 100
+  return w <= sizeOf(v).w ? fs : fs.map((q) => (q === v ? { ...v, x: (x0 + x1) / 2, w, style: 'shelves' } : q))
+}
+
 function furnish(list: Furn[], look: number): Furn[] {
+  return wideVanity(look < 2 ? furnishRooms(list, look) : list)
+}
+function furnishRooms(list: Furn[], look: number): Furn[] {
   let fs = list
   const desk = fs.find((q) => q.type === 'gamingDesk')
   if (look < 1 && desk && !fs.some((q) => (q.type === 'officeChair' || q.type === 'gamingChair') && near(q, desk, 1.3))) fs = [...fs, deskChair(desk)]
-  if (look >= 2) return fs
   const paint = (q: Furn, color: string): Furn => (q.color ? q : { ...q, color })
   fs = fs.map((q) => {
     if (q.type === 'kitchen' && !q.style && !q.color) return { ...q, style: 'walnut' }
@@ -56,6 +74,8 @@ export function upgradeLook(sv: Save, def: FlatDef) {
   if (look >= LOOK || !sv.furniture) return
   sv.furniture = furnish(sv.furniture, look)
   sv.versions = sv.versions?.map((v) => ({ ...v, furniture: furnish(v.furniture, look) }))
+  sv.look = LOOK
+  if (look >= 2) return
   // loggia: no glazing, a railing along the front and round both corners
   const len = (id: string) => { const w = def.walls.find((q) => q.id === id); if (!w) return 0; const a = def.nodes[w.a], b = def.nodes[w.b]; return Math.hypot(b[0] - a[0], b[1] - a[1]) }
   const rail = (from: number, to: number): Opening => ({ kind: 'window', from, to, sill: 0, top: 2.7, rail: true })
@@ -68,5 +88,4 @@ export function upgradeLook(sv: Save, def: FlatDef) {
   style(def.rooms.find((r) => r.name === 'Bathroom')?.id, { finish: 'tile' })
   for (const r of def.rooms) if (['Bedroom', 'Hall', 'Kitchen-living'].includes(r.name)) style(r.id, { wall: '#e9e7e3' })
   sv.roomStyle = st
-  sv.look = LOOK
 }

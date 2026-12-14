@@ -156,7 +156,7 @@ export function FurnPanel({ sel }: { sel: Furn }) {
   const cmv = (v: number) => Math.round(v * 100)
   const wide = sel.type === 'kitchen' || sel.type === 'wardrobe'
   const range = (base: number, lo: number, hi: number): [number, number] => [Math.round(Math.max(0.2, base * lo) * 100), Math.round(base * hi * 100)]
-  const [wMin, wMax] = wide ? [60, 450] : sel.type === 'shelf' ? [30, 240] : range(cat.w, 0.5, 2)
+  const [wMin, wMax] = wide ? [60, 450] : sel.type === 'shelf' ? [30, 240] : sel.type === 'vanity' ? [40, 240] : range(cat.w, 0.5, 2)
   const [dMin, dMax] = range(cat.d, 0.5, 2)
   const [hMin, hMax] = range(cat.h, 0.5, 1.6)
   const presetIdx = presets?.findIndex((p) => Math.abs(p.w - size.w) < 0.005 && Math.abs(p.d - size.d) < 0.005 && (p.h === undefined || Math.abs(p.h - size.h) < 0.005)) ?? -1
