@@ -1,11 +1,11 @@
 // The look of the bundled flat 48, taken from the developer's own 3D tour of it: open brick loggia with a railing, oak and walnut,
 // dark curtains. It is applied once to a saved copy made before it existed (`look` in the save says which steps it has had):
-// things are added, recoloured or (the bathroom vanity) replaced in their place, and no wall or room changes.
+// things are added, recoloured or (the bathroom vanity, the toilet) replaced in their place, and no wall or room changes.
 import { isWallMounted, sizeOf, type Furn } from '../catalog'
 import type { FlatDef, Opening } from '../plan'
 import type { RoomStyle } from '../store'
 
-export const LOOK = 3
+export const LOOK = 5
 type Save = { furniture?: Furn[]; versions?: { furniture: Furn[] }[]; openings?: Record<string, Opening[]>; roomStyle?: Record<string, RoomStyle>; look?: number }
 
 /** The ergonomic chair of a work desk, pushed under the top. */
@@ -48,8 +48,25 @@ function wideVanity(fs: Furn[]): Furn[] {
   return w <= sizeOf(v).w ? fs : fs.map((q) => (q === v ? { ...v, x: (x0 + x1) / 2, w, style: 'shelves' } : q))
 }
 
+/** Step 4, bathroom: a wall-hung toilet in place of the floor-standing one. Still where it was drawn, its box also gets 10 cm wider, away from the corner. */
+function wallToilet(fs: Furn[]): Furn[] {
+  return fs.map((q) => {
+    if (q.type !== 'wc' || q.style || q.x < BATH.x0 || q.x > BATH.x1 || Math.abs(q.z - 8.7) > 0.95) return q
+    const asDrawn = Math.hypot(q.x - 14.104, q.z - 8.047) < 0.02 && sizeOf(q).w === 0.4
+    return { ...q, style: 'wall', ...(asDrawn && { w: 0.5, z: q.z + 0.05 }) }
+  })
+}
+
+/** Step 5, bathroom: an electric towel dryer on the free wall between the toilet and the washbasin. */
+const DRYER: Furn = { id: 'lkTowel', type: 'towelWarmer', x: 14.435, z: 8.68, rot: -1.5427, y: 0.9 }
+const towelDryer = (fs: Furn[]): Furn[] => (fs.some((q) => q.id === DRYER.id || (q.type === DRYER.type && near(q, DRYER, 3))) ? fs : [...fs, { ...DRYER }]) // one anywhere in the bathroom is enough
+
 function furnish(list: Furn[], look: number): Furn[] {
-  return wideVanity(look < 2 ? furnishRooms(list, look) : list)
+  let fs = list
+  if (look < 2) fs = furnishRooms(fs, look)
+  if (look < 3) fs = wideVanity(fs)
+  if (look < 4) fs = wallToilet(fs)
+  return towelDryer(fs)
 }
 function furnishRooms(list: Furn[], look: number): Furn[] {
   let fs = list

@@ -1209,7 +1209,7 @@ def build_furniture(data, coll, lamps_on, lights_coll):
             build_rug(item, c)
         elif t == 'bathtub':
             build_bathtub(item, c)
-        elif t == 'wc':
+        elif t == 'wc' and item['style'] != 'wall':
             build_wc(item, c)
         elif t == 'shower':
             build_shower(item, c, lamps_on)

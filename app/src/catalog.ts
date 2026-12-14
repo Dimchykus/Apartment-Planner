@@ -210,6 +210,7 @@ export const STYLES: Partial<Record<FType, { id: string; label: string }[]>> = {
   chair: [{ id: 'standard', label: 'Chair' }, { id: 'stool', label: 'Bar stool' }],
   bed: [{ id: 'soft', label: 'Upholstered headboard' }, { id: 'wood', label: 'Wooden headboard' }, { id: 'platform', label: 'Low platform' }],
   bookcase: [{ id: 'closed', label: 'Closed back (against a wall)' }, { id: 'open', label: 'Open on all sides (freestanding rack)' }],
+  wc: [{ id: 'floor', label: 'Floor-standing' }, { id: 'wall', label: 'Wall-hung (hidden cistern)' }],
   vanity: [{ id: 'drawers', label: 'Drawers' }, { id: 'shelves', label: 'Wooden table, open shelves' }],
   wardrobe: [{ id: 'hinged', label: 'Hinged doors' }, { id: 'sliding', label: 'Sliding doors' }],
   desk: [{ id: 'workstation', label: 'PC + 2 monitors' }, { id: 'plain', label: 'Empty desk' }],

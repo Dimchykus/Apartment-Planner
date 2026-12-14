@@ -435,7 +435,7 @@ const FurnItem = memo(function FurnItem({ q, on, hov, bad, editable, movable, on
   const c = { ...CATALOG[q.type], ...sizeOf(q) }
   const parts = partBoxes(q)
   const base = CATALOG[q.type], sy = c.h / base.h
-  const stretch = q.type === 'wardrobe' || q.type === 'kitchen' || (q.type === 'vanity' && q.style === 'shelves') ? [1, sy, c.d / base.d] : [c.w / base.w, sy, c.d / base.d]
+  const stretch = q.type === 'wardrobe' || q.type === 'kitchen' || (q.type === 'vanity' && q.style === 'shelves') || (q.type === 'wc' && q.style === 'wall') ? [1, sy, c.d / base.d] : [c.w / base.w, sy, c.d / base.d]
   const outline = (pad: number, color: string, opacity?: number) => parts.map((b, i) => (
     <lineSegments key={i} position={[b.lx, c.h / 2, b.lz]} scale={[b.w + pad, c.h + pad, b.d + pad]} geometry={UNIT_EDGES} raycast={noRaycast}>
       <lineBasicMaterial color={color} depthTest={false} transparent={opacity !== undefined} opacity={opacity ?? 1} />

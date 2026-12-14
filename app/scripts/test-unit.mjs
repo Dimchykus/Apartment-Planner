@@ -55,6 +55,8 @@ try {
     assert.equal(s.stage, 'design')
     assert.ok(s.furniture.some((f) => f.type === 'closetRail') && s.furniture.some((f) => f.type === 'wardrobe'), 'bundled layout should be loaded')
     assert.equal(s.doorState['w28:0']?.slide, true)
+    assert.deepEqual(s.furniture.filter((f) => f.type === 'wc').map((f) => f.style), ['wall'], 'the bathroom has one wall-hung toilet')
+    assert.equal(s.furniture.filter((f) => f.type === 'towelWarmer').length, 1, 'the bathroom has one towel dryer')
     assert.deepEqual(s.furniture.filter((f) => misplacedReason(f, s.nodes, s.customWalls, s.furniture)).map((f) => f.type + ' ' + f.id), [])
   })
 

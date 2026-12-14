@@ -709,13 +709,29 @@ function Bathtub({ color }: P) {
     <Cy p={[-0.1, 0.61, 0.12]} r={0.028} h={0.07} c="#f2e7d2" rough={0.5} /><B p={[-0.1, 0.588, -0.08]} s={[0.09, 0.024, 0.06]} c="#d6a9a0" r={0.01} rough={0.6} tex="plain" />
   </>)
 }
-function Wc({ color }: P) {
+/** Seat, lid and hinges of a toilet. */
+const ToiletSeat = ({ color }: P) => (<>
+    <Loft rings={[{ y: 0.398, x: 0.182, z: 0.262, e: 2.3, cz: 0.08 }, { y: 0.412, x: 0.188, z: 0.268, e: 2.3, cz: 0.08 }, { y: 0.418, x: 0.184, z: 0.264, e: 2.3, cz: 0.08 }]} c={shade(color, 0.98)} rough={0.2} />
+    <Loft rings={[{ y: 0.421, x: 0.18, z: 0.26, e: 2.3, cz: 0.08 }, { y: 0.432, x: 0.186, z: 0.266, e: 2.3, cz: 0.08 }, { y: 0.442, x: 0.172, z: 0.252, e: 2.3, cz: 0.08 }, { y: 0.445, x: 0.08, z: 0.12, e: 2.3, cz: 0.08 }]} c={color} rough={0.12} />
+    {[-1, 1].map((s) => <Cy key={s} p={[s * 0.075, 0.432, -0.17]} rot={[0, 0, X]} r={0.012} h={0.04} {...CHROME} />)}
+</>)
+/** Wall-hung toilet: the bowl hangs clear of the floor on a low box that hides the cistern. The box is `w` wide, the bowl always keeps its size. */
+function WallWc({ color, w = 0.4 }: P & { w?: number }) {
+  return (<>
+    <B p={[0, 0.388, -0.275]} s={[w, 0.776, 0.15]} c="#cdc4b6" r={0.003} rough={0.4} tex="plain" />
+    <B p={[0, 0.788, -0.272]} s={[w, 0.024, 0.156]} c={OAK} r={0.003} rough={0.45} />
+    <B p={[0, 0.63, -0.196]} s={[0.22, 0.14, 0.01]} c="#f4f4f2" r={0.004} rough={0.2} tex="plain" />
+    {[[-0.035, 0.12], [0.065, 0.06]].map(([x, b]) => <B key={x} p={[x, 0.63, -0.19]} s={[b, 0.1, 0.006]} c="#c9ccce" r={0.002} metal={0.2} rough={0.35} tex="plain" />)}
+    <Loft rings={[{ y: 0.12, x: 0.09, z: 0.16, e: 2.6, cz: -0.18 }, { y: 0.135, x: 0.12, z: 0.2, e: 2.6, cz: -0.14 }, { y: 0.21, x: 0.15, z: 0.265, e: 2.5, cz: -0.075 }, { y: 0.31, x: 0.175, z: 0.32, e: 2.4, cz: -0.02 }, { y: 0.375, x: 0.184, z: 0.342, e: 2.4, cz: 0.002 }, { y: 0.395, x: 0.18, z: 0.338, e: 2.4, cz: 0.002 }]} c={color} rough={0.12} />
+    <ToiletSeat color={color} />
+  </>)
+}
+function Wc({ color, style, w }: PS & { w?: number }) {
+  if (style === 'wall') return <WallWc color={color} w={w} />
   const c = { c: color, rough: 0.12 }
   return (<>
     <Loft rings={[{ y: 0, x: 0.115, z: 0.21, e: 2.6, cz: -0.02 }, { y: 0.03, x: 0.11, z: 0.205, e: 2.6, cz: -0.02 }, { y: 0.16, x: 0.12, z: 0.215, e: 2.4, cz: 0 }, { y: 0.28, x: 0.165, z: 0.25, e: 2.3, cz: 0.06 }, { y: 0.375, x: 0.185, z: 0.265, e: 2.3, cz: 0.08 }, { y: 0.395, x: 0.18, z: 0.26, e: 2.3, cz: 0.08 }]} {...c} />
-    <Loft rings={[{ y: 0.398, x: 0.182, z: 0.262, e: 2.3, cz: 0.08 }, { y: 0.412, x: 0.188, z: 0.268, e: 2.3, cz: 0.08 }, { y: 0.418, x: 0.184, z: 0.264, e: 2.3, cz: 0.08 }]} c={shade(color, 0.98)} rough={0.2} />
-    <Loft rings={[{ y: 0.421, x: 0.18, z: 0.26, e: 2.3, cz: 0.08 }, { y: 0.432, x: 0.186, z: 0.266, e: 2.3, cz: 0.08 }, { y: 0.442, x: 0.172, z: 0.252, e: 2.3, cz: 0.08 }, { y: 0.445, x: 0.08, z: 0.12, e: 2.3, cz: 0.08 }]} {...c} />
-    {[-1, 1].map((s) => <Cy key={s} p={[s * 0.075, 0.432, -0.17]} rot={[0, 0, X]} r={0.012} h={0.04} {...CHROME} />)}
+    <ToiletSeat color={color} />
     <B p={[0, 0.575, -0.262]} s={[0.38, 0.37, 0.165]} r={0.035} {...c} tex="plain" soft={{ puff: [0.004, 0, 0.004] }} />
     <B p={[0, 0.775, -0.262]} s={[0.396, 0.034, 0.178]} r={0.014} {...c} tex="plain" />
     <Cy p={[0, 0.796, -0.262]} r={0.03} h={0.01} {...CHROME} /><Bx p={[0, 0.802, -0.262]} s={[0.002, 0.001, 0.056]} c="#888" />
@@ -978,7 +994,7 @@ function Parts({ type, color, w, h, style }: ModelProps) {
     case 'kitchenIsland': return <KitchenIsland color={color} />
     case 'fridge': return <Fridge color={color} />
     case 'bathtub': return <Bathtub color={color} />
-    case 'wc': return <Wc color={color} />
+    case 'wc': return <Wc color={color} style={style} w={w} />
     case 'vanity': return <Vanity color={color} style={style} w={w} />
     case 'washer': return <Washer color={color} />
     case 'shower': return <Shower color={color} />
