@@ -153,8 +153,11 @@ export function SunBar() {
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
   }, [on, play])
-  useEffect(() => { // entering the mode starts the simulation; it then stays on until it is closed
-    if (mode === 'sun') useUI.getState().setSun({ sunOn: true })
+  useEffect(() => { // Sun mode starts the simulation. It stays on in the view modes (Orbit, 2D, Walk, Fly) until it is closed, and pauses while something is edited
+    const u = useUI.getState()
+    if (mode !== 'sun' && EDIT_MODES.includes(mode)) { if (u.sunOn) u.setSun({ sunOn: false, sunPlay: false, sunHeld: true }) }
+    else if (u.sunHeld) u.setSun({ sunOn: true, sunHeld: false })
+    else if (mode === 'sun' && !u.sunOn) { u.setSun({ sunOn: true }); u.resetView() } // a fresh start steps back to show the sun and its path
   }, [mode])
   if (!on) return null
   const pos = sunPosition({ place, day, hour }), a = ((info.rise ?? 0) / 24) * 100, b = ((info.set ?? 24) / 24) * 100

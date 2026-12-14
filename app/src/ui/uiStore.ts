@@ -67,13 +67,14 @@ type UI = {
   setParking: (b: boolean) => void
   // ---- sun simulation
   sunOn: boolean                  // the light follows the clock below instead of the chosen background
+  sunHeld: boolean                // switched off only while an editing mode is open: it comes back by itself
   sunHour: number                 // 0..24, clock time
   sunDay: string                  // "MM-DD"
   sunPlace: Place
   sunRoof: number                 // how visible the ceiling is (0..1); it always keeps the sun out
   sunPlay: boolean                // the day is running
   simLights: Record<string, boolean> // lamps switched by hand since the last dusk or dawn
-  setSun: (p: Partial<Pick<UI, 'sunOn' | 'sunHour' | 'sunDay' | 'sunPlace' | 'sunRoof' | 'sunPlay'>>) => void
+  setSun: (p: Partial<Pick<UI, 'sunOn' | 'sunHeld' | 'sunHour' | 'sunDay' | 'sunPlace' | 'sunRoof' | 'sunPlay'>>) => void
   toggleSimLight: (key: string) => void
   wallsView: WallsView            // 3D view: all walls, the near ones cut away, or all down
   setWallsView: (v: WallsView) => void
@@ -147,6 +148,7 @@ export const useUI = create<UI>((set, get) => ({
   setTotalFloors: (n) => set((s) => { const totalFloors = Math.max(1, Math.min(25, Math.round(n))); return { totalFloors, floor: Math.min(s.floor, totalFloors) } }),
   setParking: (parking) => set({ parking }),
   sunOn: qs.has('sun'),
+  sunHeld: false,
   sunHour: Number(qs.get('sun')) || 14,
   sunDay: qs.get('day') || today(),
   sunPlace: saved.sunPlace ?? PLACES[0],
@@ -155,7 +157,7 @@ export const useUI = create<UI>((set, get) => ({
   simLights: {},
   setSun: (p) => set((s) => {
     const n = { ...s, ...p }
-    return simDark(n) !== simDark(s) || p.sunOn !== undefined ? { ...p, simLights: {} } : p // dusk and dawn put every lamp back on automatic
+    return simDark(n) !== simDark(s) || (p.sunOn !== undefined && p.sunHeld === undefined) ? { ...p, simLights: {} } : p // dusk, dawn and a fresh start put every lamp back on automatic
   }),
   toggleSimLight: (key) => set((s) => ({ simLights: { ...s.simLights, [key]: !(s.simLights[key] ?? simDark(s)) } })),
   wallsView: (qs.get('walls') as WallsView) || saved.wallsView || 'cut',

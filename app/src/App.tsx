@@ -256,7 +256,7 @@ export default function App() {
   const dark = theme === 'dark'
   const sim = useUI((s) => s.sunOn), roof = useUI((s) => s.sunRoof) // sun simulation: light by the clock, a ceiling that keeps the sun out
   const lampsOn = useUI((s) => (s.sunOn ? simDark(s) : env === 'night' || env === 'sunset'))
-  useEffect(() => { setShadowsStay(sim); if (sim && useStore.getState().mode === 'sun') useUI.getState().resetView() }, [sim])
+  useEffect(() => { setShadowsStay(sim) }, [sim])
   const { cx, cz, fw, fh } = useMemo(() => {
     const pts = Object.values(initialNodes)
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1])
