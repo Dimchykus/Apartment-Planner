@@ -3,22 +3,26 @@ import { Suspense, lazy, useEffect, useMemo, useRef } from 'react'
 import { Canvas, useThree, useFrame } from '@react-three/fiber'
 import { OrbitControls, OrthographicCamera, Environment, Lightformer, SoftShadows } from '@react-three/drei'
 import { EffectComposer, N8AO, Bloom, ToneMapping, SMAA } from '@react-three/postprocessing'
+import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
 import { Flat, PlanOverlay } from './Flat'
 import { Walker, Flyer } from './Walk'
 import { DragPlane, Guides, WallHandles, Furniture, Keys } from './Editor'
 import { Dimensions, ItemWallDims } from './Dims'
-import { Outside, SunLight, ENV_SETTINGS } from './Outside'
+import { Outside, SkyDome, Studio, SunLight, ENV_SETTINGS } from './Outside'
+import { SunPath, SunScene } from './Sun'
+import { SunBar } from './ui/SunPanel'
 import { RoomsLayer } from './Rooms'
 import { Electrics } from './Electrics'
 import { m, initialNodes } from './plan'
 import { useStore } from './store'
-import { useUI, isTouch } from './ui/uiStore'
+import { useUI, isTouch, simDark } from './ui/uiStore'
 import { Sidebar, ToolPanel, ToolsTab, EDIT_MODES } from './ui/Sidebar'
 import { ModeBar, TopBar, Toast, Help } from './ui/Bars'
 import { Tracer } from './ui/Tracer'
 import { AiConnect } from './ui/AiConnect'
 import { sceneRef } from './lib/sceneRef'
+import { setShadowsStay, updateCutaway, type WallsView } from './lib/cutaway'
 import { Joystick } from './ui/Joystick'
 import { duplicateFlat } from './lib/libraryActions'
 import { useAI } from './ai/aiStore'
@@ -28,6 +32,11 @@ type Wall3 = NonNullable<ReturnType<typeof useUI.getState>['wallView']>
 type Size = { width: number; height: number }
 const zoom2d = (s: Size, w: number, h: number) => Math.min(s.width / (w * 1.25), s.height / (h * 1.25))
 const zoomOrbit = (s: Size, w: number, h: number) => Math.min(s.width / (w * 1.5), s.height / (h * 1.5))
+/** Where the 3D camera starts: high enough to look into the rooms, far enough to fit the flat. */
+const HOME = new THREE.Vector3(0.62, 1.05, 0.82).normalize(), FOV = 42
+const homeAt = (cx: number, cz: number, w: number, h: number, aspect = 1.6): [number, number, number] => { const t = Math.tan((FOV * Math.PI) / 360), d = (Math.max(5, Math.hypot(w, h)) / 2) * (useUI.getState().sunOn ? 1.3 : 1.02) /* room for the sun and its path */ / Math.sin(Math.atan(t * Math.min(1, aspect))); return [cx + HOME.x * d, HOME.y * d, cz + HOME.z * d] }
+/** Shape of the part of the window that the side menu leaves free. */
+const freeAspect = (s: Size) => { const u = useUI.getState(); return (s.width - (s.width >= 760 ? (u.menuOpen ? 352 : 0) + (u.toolsOpen && EDIT_MODES.includes(useStore.getState().mode) ? 352 : 0) : 0)) / s.height }
 const wallFrame = (s: Size, w: Wall3) => {
   const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), mx = (w.a[0] + w.b[0]) / 2, mz = (w.a[1] + w.b[1]) / 2
   return { mx, mz, zoom: Math.min(s.width / (L * 1.25 + 0.5), s.height / 3.6) }
@@ -45,7 +54,7 @@ function ResetView({ cx, cz, w, h, view2d, ortho, fly, walk, wall }: { cx: numbe
     camera.up.set(0, 1, 0)
     if (wall && wf) camera.position.set(wf.mx + wall.n[0] * 30, 1.35, wf.mz + wall.n[1] * 30)
     else if (view2d) camera.position.set(cx, 40, cz + 0.001)
-    else camera.position.set(cx + 6, 9, cz + 9)
+    else camera.position.set(...homeAt(cx, cz, w, h, freeAspect(size)))
     camera.zoom = wf ? wf.zoom : !(camera as THREE.OrthographicCamera).isOrthographicCamera ? 1 : view2d ? zoom2d(size, w, h) : ortho && !fly ? zoomOrbit(size, w, h) : 1
     camera.lookAt(target)
     camera.updateProjectionMatrix()
@@ -63,11 +72,12 @@ function View2D({ cx, cz, w, h }: { cx: number; cz: number; w: number; h: number
   return <OrthographicCamera makeDefault position={[cx, 40, cz + 0.001]} zoom={zoom} near={0.1} far={200} />
 }
 
-function CameraRig({ cx, cz, k, off, still }: { cx: number; cz: number; k: string; off: boolean; still: boolean }) {
+function CameraRig({ cx, cz, w, h, k, off, still }: { cx: number; cz: number; w: number; h: number; k: string; off: boolean; still: boolean }) {
   const camera = useThree((s) => s.camera)
+  const get = useThree((s) => s.get)
   const top = useStore((s) => s.topView)
   // also runs when the camera object itself is swapped (leaving the 2D / wall view), so the 3D view never keeps a top-down position
-  useEffect(() => { if (!off && !still) { camera.position.set(cx + 6, 9, cz + 9); camera.up.set(0, 1, 0); camera.lookAt(cx, 0, cz) } }, [k, off, camera]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!off && !still) { const { size } = get(); camera.position.set(...homeAt(cx, cz, w, h, freeAspect(size))); camera.up.set(0, 1, 0); camera.lookAt(cx, 0, cz) } }, [k, off, camera]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (top) { camera.position.set(cx, off ? 40 : 16, cz + 0.001); camera.lookAt(cx, 0, cz) } }, [top]) // eslint-disable-line react-hooks/exhaustive-deps
   return null
 }
@@ -107,7 +117,7 @@ function DebugHook() {
 function OrbitOrtho({ cx, cz, w, h }: { cx: number; cz: number; w: number; h: number }) {
   const size = useThree((s) => s.size)
   const zoom = zoomOrbit(size, w, h)
-  return <OrthographicCamera makeDefault position={[cx + 6, 9, cz + 9]} zoom={zoom} near={0.1} far={400} onUpdate={(c) => c.lookAt(cx, 0, cz)} />
+  return <OrthographicCamera makeDefault position={homeAt(cx, cz, w, h)} zoom={zoom} near={0.1} far={400} onUpdate={(c) => c.lookAt(cx, 0, cz)} />
 }
 
 /** Elevation view: orthographic camera facing one wall straight on (for aligning things on that wall). */
@@ -118,13 +128,13 @@ function WallView({ w }: { w: Wall3 }) {
 }
 
 /** Without post-processing (fast mode) the renderer does the tone mapping itself. */
-function Tone({ low }: { low: boolean }) {
+function Tone({ low, shadows }: { low: boolean; shadows: boolean /* materials have to be rebuilt when shadows go on or off */ }) {
   const { gl, scene } = useThree()
   useEffect(() => {
-    gl.toneMapping = low ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping
-    gl.toneMappingExposure = low ? 0.9 : 1
+    gl.toneMapping = low ? THREE.NeutralToneMapping : THREE.NoToneMapping // the same curve as the <ToneMapping> pass below
+    gl.toneMappingExposure = 1
     scene.traverse((o) => { const mt = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined; if (mt) (Array.isArray(mt) ? mt : [mt]).forEach((x) => (x.needsUpdate = true)) })
-  }, [low, gl, scene])
+  }, [low, shadows, gl, scene])
   return null
 }
 
@@ -203,6 +213,16 @@ function FreezeShadows() {
   return null
 }
 
+/** Lowers the walls that stand between the camera and the rooms (lib/cutaway.ts). */
+function Cutaway({ view }: { view: WallsView }) {
+  const gl = useThree((s) => s.gl), invalidate = useThree((s) => s.invalidate)
+  useEffect(() => { invalidate() }, [view, invalidate])
+  useFrame(({ camera }, dt) => {
+    if (updateCutaway(view, camera.position, Math.min(dt, 0.05))) { gl.shadowMap.needsUpdate = true; invalidate() }
+  })
+  return null
+}
+
 export default function App() {
   const mode = useStore((s) => s.mode)
   const flatId = useStore((s) => s.flatId)
@@ -229,6 +249,14 @@ export default function App() {
   const wallView = !walk && !fly ? wallViewRaw : null
   const view2d = on2d && !walk && !fly && !wallView // flat top-down 2D view
   const op = overlay ? flatOpacity : 1
+  const wallsView = useUI((s) => s.wallsView)
+  const wallEdit = mode === 'walls' || mode === 'openings' // these modes need every wall in place
+  const cut: WallsView = walk || fly || wallView || wallEdit || view2d || overlay ? 'full' : wallsView
+  const scenery = !view2d && env !== 'off' && q !== 'low'
+  const dark = theme === 'dark'
+  const sim = useUI((s) => s.sunOn), roof = useUI((s) => s.sunRoof) // sun simulation: light by the clock, a ceiling that keeps the sun out
+  const lampsOn = useUI((s) => (s.sunOn ? simDark(s) : env === 'night' || env === 'sunset'))
+  useEffect(() => { setShadowsStay(sim); if (sim && useStore.getState().mode === 'sun') useUI.getState().resetView() }, [sim])
   const { cx, cz, fw, fh } = useMemo(() => {
     const pts = Object.values(initialNodes)
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1])
@@ -253,32 +281,37 @@ export default function App() {
 
   return (
     <div className="app">
-      <Canvas frameloop={fps ? 'never' : walk || fly ? 'always' : 'demand'} shadows={q !== 'low' ? 'percentage' : false} dpr={res ? Math.max(0.4, Math.min(MAX_DPR, (window.devicePixelRatio || 1) * res)) : DPR[q]} camera={{ position: [cx + 6, 9, cz + 9], fov: 50, near: 0.05, far: 5000 }}
+      <Canvas frameloop={fps ? 'never' : walk || fly ? 'always' : 'demand'} shadows={q !== 'low' || sim ? 'percentage' : false} dpr={res ? Math.max(0.4, Math.min(MAX_DPR, (window.devicePixelRatio || 1) * res)) : DPR[q]} camera={{ position: homeAt(cx, cz, fw, fh), fov: FOV, near: 0.1, far: 5000 }}
         gl={{ toneMapping: THREE.NoToneMapping, antialias: isTouch, preserveDrawingBuffer: true }}
         onPointerMissed={() => useStore.getState().select(null)}>
-        {(view2d || env === 'off' || q === 'low') && <color attach="background" args={[theme === 'dark' ? '#1a1f27' : '#dfe6ee']} />}
-        <Tone low={!post} />
+        {!sim && !scenery && <Studio cx={cx} cz={cz} fw={fw} fh={fh} dark={dark || (env === 'night' && !view2d)} plain={view2d} />}
+        <Cutaway view={cut} />
+        <Tone low={!post} shadows={q !== 'low' || sim} />
         <ContextGuard />
         <FreezeShadows />
         {fps > 0 && <FpsLimiter fps={fps} always={walk || fly} />}
         {showFps && <FpsMeter />}
         <DebugHook />
         <Suspense fallback={null}>
-          {q === 'high' && post && <SoftShadows size={14} samples={8} />}
+          {q === 'high' && post && <SoftShadows size={18} samples={12} />}
           {/* studio-style reflections made from light panels: no HDRI download, works offline */}
-          {q !== 'low' && <Environment resolution={isTouch ? 128 : 256} environmentIntensity={view2d ? 0.7 : ENV_SETTINGS[env].envI}>
-            <Lightformer form="rect" intensity={2.4} position={[0, 7, 0]} rotation-x={Math.PI / 2} scale={[24, 24, 1]} color="#ffffff" />
-            <Lightformer form="rect" intensity={1.6} position={[-9, 3, 0]} rotation-y={Math.PI / 2} scale={[18, 7, 1]} color="#fff3e0" />
-            <Lightformer form="rect" intensity={1.2} position={[9, 3, 2]} rotation-y={-Math.PI / 2} scale={[18, 7, 1]} color="#e8f0ff" />
-            <Lightformer form="rect" intensity={1.0} position={[0, 3, -9]} scale={[18, 7, 1]} color="#ffffff" />
-            <Lightformer form="rect" intensity={0.8} position={[0, 3, 9]} rotation-y={Math.PI} scale={[18, 7, 1]} color="#fff8ee" />
-            <Lightformer form="rect" intensity={0.9} position={[0, -6, 0]} rotation-x={-Math.PI / 2} scale={[24, 24, 1]} color="#f3e9dc" />
+          {q !== 'low' && <Environment resolution={isTouch ? 128 : q === 'high' ? 512 : 256} environmentIntensity={view2d ? 0.55 : ENV_SETTINGS[env].envI * (walk ? 1.7 : 1)}>
+            <Lightformer form="rect" intensity={2.6} position={[0, 7, 0]} rotation-x={Math.PI / 2} scale={[16, 16, 1]} color="#ffffff" />
+            <Lightformer form="rect" intensity={2.2} position={[-9, 3.5, 1]} rotation-y={Math.PI / 2} scale={[9, 6, 1]} color="#fff7ec" />
+            <Lightformer form="rect" intensity={1.0} position={[9, 3, 2]} rotation-y={-Math.PI / 2} scale={[12, 5, 1]} color="#dfe9f6" />
+            <Lightformer form="rect" intensity={0.9} position={[0, 3, -9]} scale={[14, 5, 1]} color="#eef3f8" />
+            <Lightformer form="rect" intensity={1.3} position={[2, 4, 9]} rotation-y={Math.PI} scale={[8, 5, 1]} color="#fff6ea" />
+            <Lightformer form="rect" intensity={0.6} position={[0, -6, 0]} rotation-x={-Math.PI / 2} scale={[24, 24, 1]} color="#dcd5cb" />
           </Environment>}
-          <hemisphereLight args={['#ffffff', '#cfc6b8', q === 'low' ? 1.5 : view2d ? 0.5 : env === 'night' ? 0.12 : 0.55]} />
-          {q !== 'low' && <SunLight env={view2d ? 'off' : env} cx={cx} cz={cz} quality={q} />}
-          {!view2d && env !== 'off' && q !== 'low' && <Outside env={env} cx={cx} cz={cz} fw={fw} fh={fh} />}
-          <Flat ceiling={walk} opacity={op} />
-          <Electrics view2d={view2d} ceiling2d={ceiling2d} />
+          {/* under a ceiling the sun only comes through the windows: more light bounced from the walls */}
+          {sim ? <SunScene cx={cx} cz={cz} fw={fw} fh={fh} quality={q} street={scenery} flat2d={view2d} indoor={walk} /> : (<>
+          <hemisphereLight args={[env === 'night' && !view2d ? '#8fa3d6' : '#f6f9ff', '#d8d0c5', q === 'low' ? (env === 'night' ? 1 : 1.7) : view2d ? 0.8 : ENV_SETTINGS[env].hemi * (walk ? 2 : 1)]} />
+          <SunLight env={view2d ? 'off' : env} cx={cx} cz={cz} quality={q} />
+          {scenery && <><SkyDome env={env} /><Outside env={env} cx={cx} cz={cz} fw={fw} fh={fh} /></>}
+          </>)}
+          {sim && !walk && !fly && !wallView && <SunPath cx={cx} cz={cz} fw={fw} fh={fh} flat2d={view2d} />}
+          <Flat ceiling={walk} roof={sim ? roof : undefined} opacity={op} />
+          <Electrics view2d={view2d && !sim} ceiling2d={ceiling2d} ceiling={walk || fly || !!wallView} pendants={cut !== 'down'} />
           <Furniture editable={mode === 'furniture' || mode === 'move' || mode === 'dims'} movable={mode === 'move'} showBad={mode === 'furniture' || mode === 'move'} opacity={op} />
           {overlay && <PlanOverlay key={flatId} opacity={1 - flatOpacity} />}
           {mode === 'walls' && <WallHandles />}
@@ -299,14 +332,14 @@ export default function App() {
         {view2d && <View2D key={flatId} cx={cx} cz={cz} w={fw} h={fh} />}
         {wallView && <WallView key={wallView.label} w={wallView} />}
         {ortho && !view2d && !wallView && !walk && !fly && <OrbitOrtho key={flatId} cx={cx} cz={cz} w={fw} h={fh} />}
-        <CameraRig cx={cx} cz={cz} k={flatId} off={view2d} still={walk || fly} />
+        <CameraRig cx={cx} cz={cz} w={fw} h={fh} k={flatId} off={view2d} still={walk || fly} />
         <ResetView cx={cx} cz={cz} w={fw} h={fh} view2d={view2d} ortho={ortho} fly={fly} walk={walk} wall={wallView} />
         <ViewShift />
         {post && (
-          <EffectComposer multisampling={0}>
-            <N8AO halfRes aoRadius={0.6} intensity={2.2} distanceFalloff={1} quality={q === 'high' ? 'medium' : 'performance'} />
-            <Bloom intensity={0.15} luminanceThreshold={0.9} />
-            <ToneMapping mode={7} />
+          <EffectComposer multisampling={q === 'high' ? 4 : 0}>
+            <N8AO halfRes={q !== 'high'} aoRadius={0.5} intensity={2} distanceFalloff={0.6} color="#1c1815" quality={q === 'high' ? 'medium' : 'performance'} />
+            <Bloom intensity={lampsOn ? 0.4 : 0.12} luminanceThreshold={1} mipmapBlur />
+            <ToneMapping mode={ToneMappingMode.NEUTRAL} />
             <SMAA />
           </EffectComposer>
         )}
@@ -321,6 +354,7 @@ export default function App() {
       <ToolPanel />
       <ToolsTab />
       <ModeBar />
+      <SunBar />
       {isTouch && (walk || fly) && <Joystick fly={fly} />}
       <Toast />
       <Help />

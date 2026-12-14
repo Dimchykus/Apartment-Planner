@@ -3,7 +3,7 @@ import { useStore } from '../store'
 import { useUI } from './uiStore'
 import { Icon } from './Icon'
 import { rooms as planRooms, openingsOf, PX_PER_M, walls as baseWalls, doorSwing } from '../plan'
-import { FLOORS, WALL_COLORS, DEFAULT_WALL, defaultFloor, type FloorId } from '../materials'
+import { FLOORS, WALL_COLORS, WALL_FINISHES, defaultFloor, wallFinish, DEFAULT_WALL, type FloorId, type WallFinish } from '../materials'
 import { OPENING_PRESETS } from '../openingTools'
 import { doorKey } from '../wiring'
 import { kindInfo } from '../roomkinds'
@@ -51,19 +51,29 @@ export function StylePanel() {
   const st = s.roomStyle[target] ?? {}
   const room = planRooms.find((r) => r.id === target)
   const curFloor = (st.floor ?? (room ? defaultFloor(room.floor) : 'parquet')) as FloorId
-  const curWall = st.wall ?? DEFAULT_WALL
-  const apply = (p: { wall?: string; floor?: FloorId }) => (target === '*' ? s.styleAll(p) : s.setRoomStyle(target, p))
+  const curFinish = wallFinish(st.finish), curWall = st.wall ?? (curFinish.tint === '#ffffff' ? curFinish.swatch : curFinish.tint)
+  const apply = (p: { wall?: string; floor?: FloorId; finish?: WallFinish }) => (target === '*' ? s.styleAll(p) : s.setRoomStyle(target, p))
   return (<>
     <p className="hint">Pick a room, then a colour and a floor.</p>
     <div className="chips">
       {planRooms.filter((r) => !r.skip).map((r) => (
         <button key={r.id} className={target === r.id ? 'on' : ''} onClick={() => setTarget(r.id)}>
-          <span className="sw" style={{ background: s.roomStyle[r.id]?.wall ?? DEFAULT_WALL, margin: '0 5px 0 0', width: 12, height: 12 }} />
+          <span className="sw" style={{ background: s.roomStyle[r.id]?.wall ?? (s.roomStyle[r.id]?.finish ? wallFinish(s.roomStyle[r.id]?.finish).swatch : DEFAULT_WALL), margin: '0 5px 0 0', width: 12, height: 12 }} />
           {s.roomKinds[r.id] ? kindInfo(s.roomKinds[r.id]).label : r.name.replace(/ \(.*\)/, '')}{defaultKind(r) === 'none' && !s.roomKinds[r.id] ? '' : ''}
         </button>
       ))}
       <button className={target === 'outside' ? 'on' : ''} onClick={() => setTarget('outside')}>Exterior walls</button>
       <button className={target === '*' ? 'on' : ''} onClick={() => setTarget('*')}>All rooms</button>
+    </div>
+    <div className="sel">
+      <b>Wall covering</b>
+      <div className="floors">
+        {WALL_FINISHES.map((f) => (
+          <button key={f.id} className={'floor' + (target !== '*' && curFinish.id === f.id ? ' on' : '')} onClick={() => apply({ finish: f.id, wall: undefined })} title={f.label}>
+            <i style={{ background: f.swatch }} /><span>{f.label}</span>
+          </button>
+        ))}
+      </div>
     </div>
     <div className="sel">
       <b>Wall colour</b>
@@ -104,7 +114,7 @@ export function SelectedOpeningCard() {
   const dState = (door?.state ?? (w.thick / PX_PER_M >= 0.21 ? 0 : 1)) as 0 | 1 | 2
   return (
     <div className="sel">
-      <b>{o.kind === 'door' ? (o.glass ? 'Glazed door' : 'Door') : o.sill < 0.3 && o.top - o.sill > 2 ? 'Full-height glazing' : 'Window'}</b>
+      <b>{o.rail ? 'Open side with railing' : o.kind === 'door' ? (o.glass ? 'Glazed door' : 'Door') : o.sill < 0.3 && o.top - o.sill > 2 ? 'Full-height glazing' : 'Window'}</b>
       {o.kind === 'door' && <DoorSwitch value={dState} onChange={(v) => s.setDoor(key, { state: v })} />}
       {o.kind === 'door' && (
         <div className="row2">
@@ -113,6 +123,8 @@ export function SelectedOpeningCard() {
         </div>
       )}
       {o.kind === 'door' && <label className="check"><input type="checkbox" checked={!!door?.slide} onChange={(e) => s.setDoor(key, { slide: e.target.checked })} /> sliding door (runs along the wall)</label>}
+      {o.kind === 'window' && <label className="check"><input type="checkbox" checked={!!o.rail} onChange={(e) => s.setRail(w.id, e.target.checked)} /> open balcony side (railing, no glass)</label>}
+      {!o.rail && (<>
       <label className="slider">Width {cm((o.to - o.from) / PX_PER_M)} cm
         <input type="range" min={30} max={Math.round((L / PX_PER_M) * 100 - 30)} step={5} value={cm((o.to - o.from) / PX_PER_M)} onChange={(e) => s.editOpening(w.id, sel.i, { width: +e.target.value / 100 })} />
       </label>
@@ -137,8 +149,9 @@ export function SelectedOpeningCard() {
       {o.kind === 'door' && (
         <label className="check"><input type="checkbox" checked={!!o.glass} onChange={(e) => s.editOpening(w.id, sel.i, { glass: e.target.checked })} /> glazed leaf</label>
       )}
+      </>)}
       <div className="row2">
-        <button className="btn sm" onClick={() => s.editOpening(w.id, sel.i, o.kind === 'door' ? { kind: 'window', sill: 0.9, top: 2.1 } : { kind: 'door', sill: 0, top: 2.05 })}>{o.kind === 'door' ? 'Make window' : 'Make door'}</button>
+        {!o.rail && <button className="btn sm" onClick={() => s.editOpening(w.id, sel.i, o.kind === 'door' ? { kind: 'window', sill: 0.9, top: 2.1 } : { kind: 'door', sill: 0, top: 2.05 })}>{o.kind === 'door' ? 'Make window' : 'Make door'}</button>}
         <button className="btn sm danger" onClick={() => s.removeOpening(w.id, sel.i)} title="Delete"><Icon n="trash" size={14} /> Remove</button>
       </div>
     </div>
@@ -156,7 +169,7 @@ export function OpeningsList() {
         {[...baseWalls, ...s.customWalls].flatMap((wl) => openingsOf(wl, s.nodes).map((op) => ({ wl, op }))).map(({ wl, op }) => {
           const idx = op.i ?? 0
           const active = sel?.wall === wl.id && sel.i === idx
-          const lbl = op.kind === 'door' ? (op.glass ? 'Glazed door' : 'Door') : op.sill <= 0.3 && op.top >= 2.2 ? 'Panoramic' : 'Window'
+          const lbl = op.rail ? 'Railing' : op.kind === 'door' ? (op.glass ? 'Glazed door' : 'Door') : op.sill <= 0.3 && op.top >= 2.2 ? 'Panoramic' : 'Window'
           return (
             <div key={wl.id + ':' + idx} className={'flat' + (active ? ' on' : '')}>
               <button className="flat-main" onClick={() => { s.select(null); s.selectOpening({ wall: wl.id, i: idx }) }}>

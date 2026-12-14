@@ -55,7 +55,7 @@ function migrateSave(oldDef: FlatDef, sv: FlatSave, newDef: FlatDef): FlatSave {
   return {
     furniture: sv.furniture, versions: sv.versions, activeVer: sv.activeVer, hintOv: sv.hintOv, criteria: sv.criteria, stage: sv.stage,
     roomKinds: remap(sv.roomKinds), roomStyle: remap(sv.roomStyle), doorState,
-    lightOv: Object.fromEntries(Object.entries(sv.lightOv ?? {}).flatMap(([k, v]) => { const [r, g] = k.split(':'); const n = room(r); return n ? [[n + ':' + g, v]] : [] })),
+    north: sv.north, look: sv.look, lightOv: Object.fromEntries(Object.entries(sv.lightOv ?? {}).flatMap(([k, v]) => { const [r, g] = k.split(':'); const n = room(r); return n ? [[n + ':' + g, v]] : [] })),
   }
 }
 
@@ -93,7 +93,7 @@ export function bakeAppEdits(rec: UserFlat): UserFlat {
     const [A, B] = seg, L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1
     ov.forEach((o, i) => {
       const from = o.end === 'b' ? L - o.to : o.from, to = o.end === 'b' ? L - o.from : o.to, m = (from + to) / 2 / L
-      t.openings.push({ id: 'o' + Date.now().toString(36) + w.id + i, at: [A[0] + (B[0] - A[0]) * m, A[1] + (B[1] - A[1]) * m], kind: o.kind, width: (to - from) / pxm, sill: o.sill, top: o.top, ...(o.glass ? { glass: true } : {}) })
+      t.openings.push({ id: 'o' + Date.now().toString(36) + w.id + i, at: [A[0] + (B[0] - A[0]) * m, A[1] + (B[1] - A[1]) * m], kind: o.kind, width: (to - from) / pxm, sill: o.sill, top: o.top, ...(o.glass ? { glass: true } : {}), ...(o.rail ? { rail: true } : {}) })
     })
   }
   return { ...rec, trace: t }
@@ -156,7 +156,7 @@ export function duplicateFlat(id: string): string | null {
       putFlatSave(newId, {
         furniture: sv.furniture, versions: sv.versions, activeVer: sv.activeVer, hintOv: sv.hintOv, criteria: sv.criteria, stage: sv.stage ?? 'design',
         roomKinds: remap(sv.roomKinds), roomStyle: remap(sv.roomStyle),
-        lightOv: Object.fromEntries(Object.entries(sv.lightOv ?? {}).flatMap(([k, v]) => { const [r, g] = k.split(':'); const n = room(r); return n ? [[n + ':' + g, v]] : [] })),
+        north: sv.north, look: sv.look, lightOv: Object.fromEntries(Object.entries(sv.lightOv ?? {}).flatMap(([k, v]) => { const [r, g] = k.split(':'); const n = room(r); return n ? [[n + ':' + g, v]] : [] })),
       })
     }
   }

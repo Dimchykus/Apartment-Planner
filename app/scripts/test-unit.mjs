@@ -232,6 +232,29 @@ try {
     assert.ok(overflowZones(tableOnChaise, st.getState().nodes, [], [sofa, tableOnChaise]).some((z) => z.kind === 'item'))
   })
 
+  const sunMod = await server.ssrLoadModule('/src/lib/sun.ts')
+  const wallMod = await server.ssrLoadModule('/src/lib/wallGeom.ts')
+  test('Sun: height, direction and sunrise match the almanac for Kyiv', () => {
+    const kyiv = sunMod.PLACES[0], near = (a, b, d, w) => assert.ok(Math.abs(a - b) < d, `${w}: ${a} is not ${b}`)
+    const jun = sunMod.sunDay(kyiv, '06-21'), dec = sunMod.sunDay(kyiv, '12-21'), mar = sunMod.sunPosition({ place: kyiv, day: '03-20', hour: 6.2 })
+    near(jun.rise, 4 + 46 / 60, 0.06, 'June sunrise'); near(jun.set, 21 + 13 / 60, 0.06, 'June sunset'); near(jun.top, 63, 0.3, 'June height')
+    near(dec.rise, 7 + 56 / 60, 0.06, 'December sunrise'); near(dec.set, 15 + 56 / 60, 0.06, 'December sunset'); near(dec.top, 16.1, 0.3, 'December height')
+    near(mar.az, 90, 3, 'sun rises in the east at the equinox')
+    near(sunMod.sunPosition({ place: kyiv, day: '06-21', hour: jun.noon }).az, 180, 1.5, 'highest in the south')
+  })
+  test('Sun: turning north turns the light, and only the rooms on that side get it', () => {
+    useStore.getState().switchFlat(FLATS[0].id)
+    const s = useStore.getState(), kyiv = sunMod.PLACES[0], plan = { rooms: planMod.rooms, walls: planMod.walls, nodes: s.nodes, closed: () => false, sides: wallMod.wallSides(planMod.walls, s.nodes) }
+    const v = sunMod.sunVector({ alt: 0, az: 90 }, 0); assert.ok(v[0] > 0.99, 'east is to the right when north is up')
+    const w = sunMod.sunVector({ alt: 0, az: 90 }, 90); assert.ok(w[2] > 0.99, 'east is down when north is to the right')
+    const hours = (north) => Object.fromEntries(sunMod.sunnyHours(plan, kyiv, '06-21', north).map((r) => [r.name, r]))
+    const west = hours(0), east = hours(180) // the windows of flat 48 are all on the left of the plan
+    assert.ok(west.Bedroom.spans[0][0] > 12 && west.Bedroom.total > 3, 'west windows: afternoon sun')
+    assert.ok(east.Bedroom.spans.at(-1)[1] < 14.5 && east.Bedroom.total > 3, 'east windows: morning sun')
+    assert.equal(west.Bathroom.total, 0)
+    assert.ok(west.Loggia.total > west['Kitchen-living'].total, 'the open loggia gets more sun than the room behind it')
+  })
+
   test('Catalog includes UREVO Foldi 3S and new furniture models', () => {
     assert.equal(CATALOG.treadmill.label, 'UREVO Foldi 3S')
     assert.equal(CATALOG.treadmill.w, 0.65)

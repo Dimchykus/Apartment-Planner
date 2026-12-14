@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { rooms, insetRoom, openingsOf, doorSwing, flat, m, PX_PER_M, CEILING } from '../plan'
 import { useStore } from '../store'
 import { CATALOG, sizeOf } from '../catalog'
-import { defaultFloor, DEFAULT_WALL } from '../materials'
+import { defaultFloor, wallFinish } from '../materials'
 import { defaultKind, inRoom } from '../autofurnish'
 import { doorKey } from '../wiring'
 import { wallBoxes, wallSides } from './wallGeom'
@@ -65,13 +65,17 @@ function furnitureParts(scene: THREE.Scene) {
     const id = o.userData.furnId as string | undefined
     if (!id) return
     const parts: Part[] = []
-    o.traverseVisible((c) => {
+    // the item is drawn as merged meshes; its separate parts are kept next to them in a hidden group (see Baked in modelKit.tsx)
+    const visit = (c: THREE.Object3D) => {
+      if (c.userData.baked || (!c.visible && (c as THREE.Mesh).isMesh)) return
       const mesh = c as THREE.Mesh
-      if (!mesh.isMesh || (c as { isLine2?: boolean }).isLine2) return
-      const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material
-      if (!mat.visible) return
-      parts.push({ ...shapeOf(mesh), t: mesh.matrixWorld.elements.map(r4), mat: matOf(mat) })
-    })
+      if (mesh.isMesh && !(c as { isLine2?: boolean }).isLine2) {
+        const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material
+        if (mat.visible) parts.push({ ...shapeOf(mesh), t: mesh.matrixWorld.elements.map(r4), mat: (mesh.userData.look as Mat | undefined) ?? matOf(mat) })
+      }
+      c.children.forEach(visit)
+    }
+    o.children.forEach(visit) // not `o` itself: the cutaway view may have hidden it with its wall
     out.set(id, parts)
   })
   return out
@@ -89,7 +93,7 @@ export function buildRenderData(options: RenderOptions) {
   const nodes = s.nodes
   const walls = [...flat.walls, ...s.customWalls]
   const sides = wallSides(walls, nodes)
-  const colorOf = (room: string | null) => (room ? s.roomStyle[room]?.wall : s.roomStyle.outside?.wall) ?? DEFAULT_WALL
+  const colorOf = (room: string | null) => { const st = s.roomStyle[room ?? 'outside'], fin = wallFinish(st?.finish); return st?.wall ?? (fin.tint === '#ffffff' ? fin.swatch : fin.tint) } // plain colour of the covering
 
   const roomList = rooms.map((r) => ({
     id: r.id, name: r.name, kind: s.roomKinds[r.id] ?? defaultKind(r), skip: !!r.skip,
@@ -110,7 +114,7 @@ export function buildRenderData(options: RenderOptions) {
         kind: o.kind, wall: w.id, cx: r4(m(A[0] + ux * mid)), cz: r4(m(A[1] + uy * mid)), ang: r4(Math.atan2(uy, ux)),
         width: r4(m(o.to - o.from)), sill: o.sill, top: o.top, thick: r4(m(w.thick)),
         state: cfg?.state ?? (w.thick / PX_PER_M >= 0.21 ? 0 : 1), hinge: cfg?.hinge ?? 'a',
-        swing: doorSwing(w, o, nodes, s.doorState), slide: !!cfg?.slide, glass: !!o.glass,
+        swing: doorSwing(w, o, nodes, s.doorState), slide: !!cfg?.slide, glass: !!o.glass, rail: !!o.rail,
       }
     })
   })

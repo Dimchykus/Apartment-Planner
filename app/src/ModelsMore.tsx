@@ -1,36 +1,27 @@
-import { useContext } from 'react'
 import * as THREE from 'three'
-import { B, FurnOpacity } from './Models'
+import { B, Bx, Cy, Sp, Mat, Picture, Geo, Loft, Cushion, Pillow, Torus, shade, type MatP, type V3 } from './modelKit'
+import { curtain, foliage } from './lib/geo'
+import { artMap } from './lib/surfaces'
 import type { FType } from './catalog'
 
 /** Parametric models of the newer catalog items. Same rules as Models.tsx: drawn at the catalog's default size,
  *  origin on the floor at the centre, front facing +z; Editor stretches them to the item's size. */
 
-type V3 = [number, number, number]
-type MatP = { c: string; rough?: number; metal?: number; glow?: string; gi?: number; side?: boolean; alpha?: number }
-
-function Mat({ c, rough = 0.6, metal = 0, glow, gi = 0.6, side, alpha = 1 }: MatP) {
-  const op = useContext(FurnOpacity) * alpha
-  return <meshStandardMaterial color={c} roughness={rough} metalness={metal} emissive={glow ?? '#000000'} emissiveIntensity={glow ? gi : 0}
-    side={side ? THREE.DoubleSide : THREE.FrontSide} transparent={op < 0.99} opacity={op} depthWrite={op >= 0.99} />
-}
-/** plain box (cheaper than the rounded B for small parts) */
-const Bx = ({ p, s, rot, ...m }: { p: V3; s: V3; rot?: V3 } & MatP) => <mesh position={p} rotation={rot} castShadow receiveShadow><boxGeometry args={s} /><Mat {...m} /></mesh>
-const Cy = ({ p, r, r2, h, seg = 24, rot, open, sc, ...m }: { p: V3; r: number; r2?: number; h: number; seg?: number; rot?: V3; open?: boolean; sc?: V3 } & MatP) => (
-  <mesh position={p} rotation={rot} scale={sc} castShadow receiveShadow><cylinderGeometry args={[r, r2 ?? r, h, seg, 1, open]} /><Mat {...m} side={m.side ?? open} /></mesh>
-)
-const Sp = ({ p, r, sc, rot, cap, ...m }: { p: V3; r: number; sc?: V3; rot?: V3; cap?: number } & MatP) => (
-  <mesh position={p} scale={sc} rotation={rot} castShadow><sphereGeometry args={[r, 24, 16, 0, Math.PI * 2, 0, cap ?? Math.PI]} /><Mat {...m} side={m.side ?? !!cap} /></mesh>
-)
+/** A pair of shoes, toes to the front (+z). */
+const Shoes = ({ p, c }: { p: V3; c: string }) => (<>
+  {[-1, 1].map((s) => <group key={s} position={[p[0] + s * 0.052, p[1], p[2]]}>
+    <Loft seg={22} rings={[{ y: 0, x: 0.036, z: 0.13, e: 2.4 }, { y: 0.02, x: 0.04, z: 0.135, e: 2.4 }]} c="#e8e4dc" rough={0.7} />
+    <Loft seg={22} rings={[{ y: 0.02, x: 0.039, z: 0.132, e: 2.4 }, { y: 0.045, x: 0.037, z: 0.118, e: 2.2, cz: -0.012 }, { y: 0.068, x: 0.031, z: 0.078, e: 2.2, cz: -0.048 }, { y: 0.09, x: 0.028, z: 0.056, e: 2.2, cz: -0.066 }, { y: 0.088, x: 0.021, z: 0.047, e: 2.2, cz: -0.066 }, { y: 0.05, x: 0.019, z: 0.044, e: 2.2, cz: -0.06 }]} c={c} rough={0.6} />
+  </group>)}
+</>)
 const lathe = (pts: number[][], seg = 48) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg)
 
 const X = Math.PI / 2 // rot [X,0,0]: a cylinder lying along z · rot [0,0,X]: along x
 const DARK = '#2b2b2e', METAL = '#9a9ea2', WOOD = '#8a6a45', WHITE = '#f4f2ee', GOLD = '#c9a24a'
-const MIRROR: MatP = { c: '#cfdde6', rough: 0.08, metal: 0.35 } // not fully metallic: without an environment map a perfect mirror renders black
+const MIRROR: MatP = { c: '#e2eaee', rough: 0.1, metal: 0.55 } // not fully metallic: without an environment map a perfect mirror renders black
 const GLASS: MatP = { c: '#bcd4dc', rough: 0.05, alpha: 0.45 }
 const WARM = '#ffd9a0'
 const TOYS = ['#e8a33d', '#5aa0d8', '#7ac07a', '#e57a8f', '#f2d24b', '#9a86d6']
-const ART = ['#3f6f8f', '#e08a3c', '#5c7f5a', '#c9b79c', '#b5525c', '#d8c27a']
 
 /* ---------- living room ---------- */
 
@@ -72,26 +63,28 @@ function ConsoleTable({ color, style }: { color: string; style?: string }) {
   </>)
 }
 
+/** Shadow line between doors, and a door or drawer front set on it. */
+const GAP = '#1d1c1b'
+const Front = ({ p, w, h, c }: { p: V3; w: number; h: number; c: string }) => <B p={p} s={[w - 0.008, h - 0.008, 0.013]} c={c} r={0.0025} rough={0.45} />
+
 function Sideboard({ color, style }: { color: string; style?: string }) {
-  const gap = (p: V3, s: V3) => <Bx p={p} s={s} c="#000000" rough={1} alpha={0.35} />
   if (style === 'mid') return (<>
-    <B p={[0, 0.5, 0]} s={[1.6, 0.6, 0.45]} c={color} r={0.012} rough={0.5} />
+    <B p={[0, 0.5, 0]} s={[1.6, 0.6, 0.435]} c={color} r={0.012} rough={0.5} />
+    <Bx p={[0, 0.5, 0.2175]} s={[1.55, 0.55, 0.003]} c={GAP} tex="plain" />
     {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z], i) => <Cy key={i} p={[x * 0.72, 0.1, z * 0.17]} rot={[-z * 0.1, 0, x * 0.1]} r={0.02} r2={0.013} h={0.22} c={WOOD} />)}
-    {Array.from({ length: 19 }, (_, i) => <Bx key={i} p={[-0.36 + i * 0.04, 0.5, 0.228]} s={[0.022, 0.54, 0.012]} c={WOOD} rough={0.55} />)}
-    {[-0.6, 0.6].map((x) => <Bx key={x} p={[x * 1.0, 0.5, 0.228]} s={[0.36, 0.54, 0.006]} c={color} rough={0.5} />)}
+    {Array.from({ length: 27 }, (_, i) => <B key={i} p={[-0.364 + i * 0.028, 0.5, 0.225]} s={[0.017, 0.545, 0.014]} c={WOOD} r={0.003} rough={0.5} />)}
+    {[-0.585, 0.585].map((x) => <Front key={x} p={[x, 0.5, 0.224]} w={0.38} h={0.55} c={color} />)}
+    {[-0.43, 0.43].map((x) => <Sp key={x} p={[x, 0.5, 0.24]} r={0.013} c={GOLD} metal={0.85} rough={0.3} />)}
   </>)
-  const drawers = style === 'drawers'
+  const cols = style === 'drawers' ? [-0.39, 0.39] : [-0.585, -0.195, 0.195, 0.585], cw = style === 'drawers' ? 0.78 : 0.39
   return (<>
-    <Bx p={[0, 0.05, 0]} s={[1.54, 0.1, 0.4]} c={DARK} />
-    <B p={[0, 0.45, 0]} s={[1.6, 0.7, 0.45]} c={color} r={0.01} rough={0.5} />
-    {drawers ? (<>
-      {gap([0, 0.45, 0.227], [0.006, 0.66, 0.004])}
-      {[0.33, 0.57].map((y) => gap([0, y, 0.227], [1.56, 0.006, 0.004]))}
-      {[-0.4, 0.4].flatMap((x) => [0.69, 0.45, 0.21].map((y) => <Bx key={x + '' + y} p={[x, y + 0.06, 0.235]} s={[0.3, 0.014, 0.014]} c={DARK} metal={0.6} rough={0.35} />))}
-    </>) : (<>
-      {[-0.4, 0, 0.4].map((x) => gap([x, 0.45, 0.227], [0.006, 0.66, 0.004]))}
-      {[-0.6, -0.2, 0.2, 0.6].map((x, i) => <Bx key={x} p={[x + (i % 2 ? -0.16 : 0.16), 0.55, 0.235]} s={[0.014, 0.18, 0.014]} c={DARK} metal={0.6} rough={0.35} />)}
-    </>)}
+    <Bx p={[0, 0.05, -0.01]} s={[1.54, 0.1, 0.38]} c={DARK} />
+    <B p={[0, 0.44, -0.005]} s={[1.6, 0.68, 0.435]} c={color} r={0.006} rough={0.5} />
+    <Bx p={[0, 0.44, 0.2125]} s={[1.565, 0.655, 0.003]} c={GAP} tex="plain" />
+    <B p={[0, 0.79, 0]} s={[1.6, 0.022, 0.45]} c={color} r={0.005} rough={0.42} />
+    {style === 'drawers'
+      ? cols.flatMap((x) => [0.222, 0.44, 0.658].map((y) => <group key={x + '' + y}><Front p={[x, y, 0.219]} w={cw} h={0.218} c={color} /><Bx p={[x, y + 0.085, 0.231]} s={[0.26, 0.01, 0.014]} c={DARK} metal={0.6} rough={0.35} /></group>))
+      : cols.map((x, i) => <group key={x}><Front p={[x, 0.44, 0.219]} w={cw} h={0.655} c={color} /><Cy p={[x + (i % 2 ? -0.16 : 0.16), 0.55, 0.238]} r={0.006} h={0.18} seg={10} c={DARK} metal={0.6} rough={0.35} /></group>)}
   </>)
 }
 
@@ -103,7 +96,7 @@ function Bench({ color, style }: { color: string; style?: string }) {
   if (style === 'storage') return (<>
     <B p={[0, 0.19, 0]} s={[1.2, 0.38, 0.4]} c={WHITE} r={0.01} />
     {[-0.39, 0, 0.39].map((x) => <Bx key={x} p={[x, 0.19, 0.19]} s={[0.35, 0.3, 0.03]} c="#3a3532" rough={0.9} />)}
-    {[-0.48, -0.32, 0.08, 0.3].map((x, i) => <B key={x} p={[x, 0.09, 0.07]} s={[0.1, 0.08, 0.24]} c={['#5c4033', '#2b2b2e', '#8a8f96', '#7a3b2e'][i]} r={0.03} />)}
+    {[-0.4, 0, 0.4].map((x, i) => <Shoes key={x} p={[x, 0.045, 0.085]} c={['#5c4033', '#8a8f96', '#7a3b2e'][i]} />)}
     <B p={[0, 0.415, 0]} s={[1.2, 0.07, 0.4]} c={color} r={0.03} rough={0.95} />
   </>)
   return (<>
@@ -115,16 +108,32 @@ function Bench({ color, style }: { color: string; style?: string }) {
 
 function BeanBag({ color, style }: { color: string; style?: string }) {
   if (style === 'lounger') return (<>
-    <B p={[0, 0.17, 0.08]} s={[0.8, 0.34, 0.64]} c={color} r={0.15} rough={0.95} />
-    <group position={[0, 0.42, -0.26]} rotation={[-0.25, 0, 0]}><B p={[0, 0, 0]} s={[0.78, 0.62, 0.24]} c={color} r={0.11} rough={0.95} /></group>
+    <B p={[0, 0.17, 0.08]} s={[0.78, 0.32, 0.62]} c={color} r={0.15} rough={0.95} soft={{ puff: [0.01, 0.02, 0.01], wrinkle: 0.012, seed: 2 }} />
+    <B p={[0, 0.42, -0.26]} rot={[-0.25, 0, 0]} s={[0.76, 0.62, 0.24]} c={color} r={0.11} rough={0.95} soft={{ puff: [0.01, 0.01, 0.02], wrinkle: 0.01, seed: 5 }} />
   </>)
   return (<>
-    <Sp p={[0, 0.26, 0.02]} r={0.4} sc={[1, 0.65, 0.95]} c={color} rough={0.95} />
-    <Sp p={[0, 0.48, -0.12]} r={0.27} sc={[1.1, 0.95, 0.8]} c={color} rough={0.95} />
+    <B p={[0, 0.21, 0.02]} s={[0.76, 0.42, 0.74]} c={color} r={0.2} rough={0.95} soft={{ puff: [0.02, 0.03, 0.02], wrinkle: 0.016, seed: 1 }} />
+    <B p={[0, 0.47, -0.12]} rot={[-0.25, 0, 0]} s={[0.6, 0.5, 0.4]} c={color} r={0.19} rough={0.95} soft={{ puff: [0.01, 0.02, 0.02], wrinkle: 0.014, seed: 3 }} />
+    <Torus p={[0, 0.2, 0.02]} rot={[X, 0, 0]} sc={[1, 0.97, 1]} r={0.385} t={0.004} c={shade(color, 0.85)} rough={0.95} />
   </>)
 }
 
 function LoungeChair({ color, style }: { color: string; style?: string }) {
+  if (style === 'slat') { // balcony armchair: broad slatted sides, thick seat and back cushions, a pillow
+    const f = { c: '#2c2d31', rough: 0.55 }
+    return (<>
+      {[-1, 1].map((x) => (<group key={x}>
+        {[0.36, -0.36].map((z) => <B key={z} p={[x * 0.365, 0.29, z]} s={[0.055, 0.58, 0.055]} r={0.005} tex="plain" {...f} />)}
+        <B p={[x * 0.365, 0.595, 0]} s={[0.085, 0.032, 0.82]} r={0.006} tex="plain" {...f} />
+        {[0.14, 0.235, 0.33, 0.425, 0.52].map((y) => <Bx key={y} p={[x * 0.365, y, 0]} s={[0.02, 0.07, 0.67]} tex="plain" {...f} />)}
+      </group>))}
+      {[0.36, -0.36].map((z) => <Bx key={z} p={[0, 0.2, z]} s={[0.68, 0.09, 0.026]} tex="plain" {...f} />)}
+      {[0.3, 0.4, 0.5, 0.6].map((y) => <Bx key={y} p={[0, y, -0.36 - (y - 0.3) * 0.12]} s={[0.68, 0.07, 0.02]} tex="plain" {...f} />)}
+      <Cushion p={[0, 0.31, 0.03]} s={[0.66, 0.15, 0.68]} c={color} puff={0.022} />
+      <Cushion p={[0, 0.58, -0.26]} rot={[-0.2, 0, 0]} up="z" s={[0.64, 0.46, 0.15]} c={color} puff={0.03} seed={4} />
+      <Pillow p={[0.03, 0.55, -0.09]} rot={[1.12, 0, 0.12]} s={[0.46, 0.15, 0.36]} c="#7ba0b8" seed={2} />
+    </>)
+  }
   if (style === 'recliner') return (<>
     <B p={[0, 0.24, 0.02]} s={[0.8, 0.4, 0.8]} c={color} r={0.06} rough={0.9} />
     {[-1, 1].map((x) => <B key={x} p={[x * 0.32, 0.5, 0.02]} s={[0.16, 0.22, 0.78]} c={color} r={0.07} rough={0.9} />)}
@@ -134,14 +143,16 @@ function LoungeChair({ color, style }: { color: string; style?: string }) {
   return (<>
     {[-1, 1].map((x) => (
       <group key={x}>
-        <Bx p={[x * 0.36, 0.56, 0]} s={[0.05, 0.035, 0.78]} c={WOOD} rough={0.5} />
+        <B p={[x * 0.36, 0.56, 0]} s={[0.06, 0.035, 0.78]} c={WOOD} r={0.012} rough={0.5} />
         <Bx p={[x * 0.36, 0.28, 0.33]} s={[0.045, 0.56, 0.045]} c={WOOD} />
         <group position={[x * 0.36, 0.42, -0.3]} rotation={[-0.3, 0, 0]}><Bx p={[0, 0, 0]} s={[0.045, 0.86, 0.045]} c={WOOD} /></group>
         <Bx p={[x * 0.36, 0.2, 0]} s={[0.04, 0.04, 0.7]} c={WOOD} />
       </group>
     ))}
-    <B p={[0, 0.35, 0.06]} s={[0.66, 0.12, 0.62]} c={color} r={0.04} rough={0.95} />
-    <group position={[0, 0.62, -0.25]} rotation={[-0.3, 0, 0]}><B p={[0, 0, 0]} s={[0.64, 0.52, 0.11]} c={color} r={0.04} rough={0.95} /></group>
+    {[-0.24, -0.08, 0.08, 0.24].map((z) => <Bx key={z} p={[0, 0.27, z]} s={[0.7, 0.018, 0.06]} c={WOOD} />)}
+    <Cushion p={[0, 0.345, 0.06]} s={[0.64, 0.13, 0.62]} c={color} puff={0.025} />
+    <Cushion p={[0, 0.63, -0.23]} rot={[-0.3, 0, 0]} up="z" s={[0.62, 0.52, 0.13]} c={color} puff={0.03} seed={4} />
+    <Pillow p={[0.02, 0.56, -0.09]} rot={[1.15, 0, 0.05]} s={[0.4, 0.13, 0.28]} c="#e9e3d7" seed={2} />
   </>)
 }
 
@@ -197,7 +208,7 @@ function Fireplace({ color, style }: { color: string; style?: string }) {
     <B p={[0, 1.04, 0.02]} s={[1.2, 0.06, 0.36]} c={color} r={0.01} rough={0.6} />
     <Bx p={[0, 0.37, -0.05]} s={[0.74, 0.74, 0.2]} c="#151517" rough={0.9} />
     <Bx p={[0, 0.03, 0.05]} s={[1.1, 0.06, 0.3]} c="#8e8880" rough={0.8} />
-    <Flames p={[0, 0.06, -0.03]} />
+    <Flames p={[0, 0.06, 0.09]} />
   </>)
 }
 
@@ -344,7 +355,7 @@ function ClothesRack({ color, style }: { color: string; style?: string }) {
         <B p={[x, 1.44 - h / 2, 0]} s={[0.05, h, 0.42]} c={c} r={0.02} rough={0.95} />
       </group>
     })}
-    {[-0.4, -0.2, 0.25].map((x, i) => <B key={x} p={[x, 0.2, 0.05]} s={[0.1, 0.08, 0.26]} c={['#2b2b2e', '#e9e5de', '#7a3b2e'][i]} r={0.03} />)}
+    {[-0.4, -0.12, 0.28].map((x, i) => <Shoes key={x} p={[x, 0.16, 0.03]} c={['#2b2b2e', '#d9d4ca', '#7a3b2e'][i]} />)}
     {style === 'shelf' && (<>
       <Bx p={[0, 1.6, 0]} s={[1.2, 0.02, 0.42]} c={WOOD} />
       {[-0.35, 0, 0.35].map((x, i) => <B key={x} p={[x, 1.7, 0]} s={[0.3, 0.18, 0.3]} c={['#c9b79c', '#9c8c7c', '#e6e2da'][i]} r={0.02} rough={0.95} />)}
@@ -381,7 +392,7 @@ function ClosetShelves({ color, style }: { color: string; style?: string }) {
       <Bx p={[0, 0.323 + i * 0.235, D / 2 - 0.03]} s={[0.958, 0.024, 0.01]} c="#3a3128" rough={0.9} />
     </group>)}
     {ys.map((y, row) => {
-      if (tops[row] - y < 0.25) return [-0.3, -0.14, 0.1, 0.26].map((x, i) => <B key={row + '-' + i} p={[x, y + 0.055, 0.02]} s={[0.1, 0.085, 0.28]} c={['#2b2b2e', '#e9e5de', '#7a3b2e', '#b38a6a'][(i + row) % 4]} r={0.035} rough={0.8} />)
+      if (tops[row] - y < 0.25) return [-0.32, 0, 0.32].map((x, i) => <Shoes key={row + '-' + i} p={[x, y + 0.012, 0.04]} c={['#2b2b2e', '#d9d4ca', '#7a3b2e', '#b38a6a', '#4a5a6a'][(i + row * 2) % 5]} />)
       if (row % 3 === 2) return [-0.25, 0.22].map((x, i) => <B key={row + '-' + i} p={[x, y + 0.115, 0]} s={[0.38, 0.2, 0.34]} c={BOXES[(i + row) % 3]} r={0.02} rough={0.95} />)
       return [-0.3, 0, 0.3].map((x, i) => {
         if ((row + i) % 4 === 3) return null
@@ -409,8 +420,10 @@ function Garment({ x, rail, len, c, coat }: { x: number; rail: number; len: numb
   return (<group position={[x, rail, 0]}>
     <Cy p={[0, -0.025, 0]} r={0.004} h={0.05} seg={6} c={METAL} metal={0.8} rough={0.3} />
     {[-1, 1].map((s) => <Bx key={s} p={[0, -0.07, s * 0.095]} rot={[s * 0.28, 0, 0]} s={[0.016, 0.016, 0.2]} c={WOOD} />)}
-    <B p={[0, -0.14, 0]} s={[t, 0.11, 0.42]} c={c} r={0.03} rough={0.95} />
-    <B p={[0, -0.12 - len / 2, 0]} s={[t * 0.9, len, coat ? 0.36 : 0.34]} c={c} r={0.025} rough={0.95} />
+    <B p={[0, -0.1 - len / 2, 0]} s={[t * 0.9, len, coat ? 0.35 : 0.33]} c={c} r={0.024} rough={0.95} soft={{ puff: [0.006, 0, 0.01], wrinkle: 0.006, seed: x * 40 }} />
+    {[-1, 1].map((s) => <B key={s} p={[0, -0.3, s * 0.185]} rot={[s * 0.1, 0, 0]} s={[t * 0.75, 0.42, 0.085]} c={shade(c, 0.94)} r={0.024} rough={0.95} soft={{ puff: [0.005, 0, 0.004], wrinkle: 0.005, seed: x * 30 + s }} />)}
+    {[-1, 1].map((s) => <B key={'s' + s} p={[0, -0.1, s * 0.1]} rot={[s * 0.3, 0, 0]} s={[t * 0.85, 0.05, 0.2]} c={c} r={0.02} rough={0.95} />)}
+    <Torus p={[0, -0.068, 0]} rot={[X, 0, 0]} sc={[0.6, 1, 1]} r={0.05} t={0.01} seg={18} c={shade(c, 0.85)} rough={0.95} />
   </group>)
 }
 
@@ -428,7 +441,7 @@ function ClosetRail({ color, style, w }: { color: string; style?: string; w?: nu
         len={double ? 0.52 + ((i + r) % 3) * 0.06 : 1.0 + (i % 3) * 0.13} c={tones[(i + r * 2) % tones.length]} />)}
     </group>)}
     {double
-      ? [-0.3, -0.18, 0.12, 0.24].map((x, i) => <B key={x} p={[x, 0.145, 0.05]} s={[0.09, 0.09, 0.28]} c={i < 2 ? '#2b2b2e' : '#7a3b2e'} r={0.035} rough={0.8} />)
+      ? [-0.26, 0.2].map((x, i) => <Shoes key={x} p={[x, 0.101, 0.06]} c={i ? '#7a3b2e' : '#2b2b2e'} />)
       : [-0.24, 0.22].map((x, i) => <B key={x} p={[x, 0.22, 0]} s={[0.38, 0.24, 0.4]} c={BOXES[i * 2]} r={0.02} rough={0.95} />)}
   </>)
 }
@@ -459,7 +472,7 @@ function CoatRack({ color, style }: { color: string; style?: string }) {
     <Bx p={[0, 1.5, -0.175]} s={[0.4, 0.07, 0.02]} c={color} />
     {[-0.12, 0, 0.12].map((x) => <Cy key={x} p={[x, 1.48, -0.14]} rot={[X, 0, 0]} r={0.008} h={0.06} c={DARK} metal={0.7} rough={0.3} />)}
     {[0.15, 0.36].map((y) => <Bx key={y} p={[0, y, 0]} s={[0.43, 0.02, 0.38]} c={color} />)}
-    {[-0.1, 0.1].map((x) => <B key={x} p={[x, 0.2, 0.03]} s={[0.1, 0.08, 0.26]} c={x < 0 ? '#2b2b2e' : '#7a3b2e'} r={0.03} />)}
+    {[-0.1, 0.1].map((x) => <Shoes key={x} p={[x, 0.16, 0.03]} c={x < 0 ? '#2b2b2e' : '#7a3b2e'} />)}
     <B p={[-0.08, 1.12, -0.1]} s={[0.24, 0.62, 0.08]} c="#5c6470" r={0.03} rough={0.95} />
   </>)
   return (<>
@@ -663,6 +676,12 @@ function PendantLight({ color, style }: { color: string; style?: string }) {
 }
 
 function WallLamp({ color, style }: { color: string; style?: string }) {
+  if (style === 'drum') return (<>
+    <B p={[0, 0.1, -0.09]} s={[0.05, 0.15, 0.018]} c="#e4e4e2" r={0.004} rough={0.35} tex="plain" />
+    <Cy p={[0, 0.1, -0.03]} rot={[X, 0, 0]} r={0.007} h={0.11} seg={10} c="#d5d5d3" metal={0.4} rough={0.3} /><Cy p={[0, 0.11, 0.02]} r={0.007} h={0.16} seg={10} c="#d5d5d3" metal={0.4} rough={0.3} />
+    <Cy p={[0, 0.21, 0.02]} r={0.068} h={0.15} seg={36} open c={color} rough={0.92} tex="fabric" />
+    <Cy p={[0, 0.21, 0.02]} r={0.065} h={0.145} seg={36} open c="#d9c9a8" rough={0.6} /><Sp p={[0, 0.21, 0.02]} r={0.028} c="#fff6e0" glow={WARM} gi={1.6} />
+  </>)
   if (style === 'swing') return (<>
     <Bx p={[0, 0.18, -0.09]} s={[0.07, 0.12, 0.02]} c={color} metal={0.4} rough={0.4} />
     <Cy p={[0, 0.2, 0]} rot={[X, 0, 0]} r={0.008} h={0.18} seg={8} c={color} metal={0.5} rough={0.3} />
@@ -697,38 +716,45 @@ function WallClock({ color, style }: { color: string; style?: string }) {
 }
 
 function Curtains({ color, style }: { color: string; style?: string }) {
-  const W = 1.6, rodY = 2.44
+  const W = 1.6, rodY = 2.44, H = rodY - 0.03
   const rod = (<>
-    <Cy p={[0, rodY, 0.02]} rot={[0, 0, X]} r={0.012} h={W} seg={12} c={DARK} metal={0.6} rough={0.35} />
-    {[-1, 1].map((x) => <Sp key={x} p={[x * W / 2, rodY, 0.02]} r={0.025} c={DARK} metal={0.6} rough={0.35} />)}
+    <Cy p={[0, rodY, 0.0]} rot={[0, 0, X]} r={0.011} h={W} seg={12} c={DARK} metal={0.6} rough={0.35} />
+    {[-1, 1].map((x) => <Sp key={x} p={[x * W / 2, rodY, 0]} r={0.022} c={DARK} metal={0.6} rough={0.35} />)}
+    {[-1, 1].map((x) => <Bx key={x} p={[x * (W / 2 - 0.08), rodY, -0.03]} s={[0.014, 0.03, 0.06]} c={DARK} metal={0.6} rough={0.35} />)}
   </>)
-  const folds = (x0: number, x1: number, n: number) => Array.from({ length: n }, (_, i) => (
-    <Cy key={x0 + '-' + i} p={[x0 + ((x1 - x0) * (i + 0.5)) / n, (rodY - 0.03) / 2 + 0.01, (i % 2) * 0.02]} r={((x1 - x0) / n) * 0.62} h={rodY - 0.03} seg={10} c={color} rough={0.95} />
-  ))
+  const cloth = (x: number, w: number, waves: number, seed: number) => (<group key={x}>
+    <Geo g={curtain(w, H, waves, 0.085, seed)} p={[x, 0.01, 0.01]} c={color} rough={0.95} side tex="fabric" />
+    {Array.from({ length: Math.round(waves) }, (_, i) => <Torus key={i} p={[x - w / 2 + ((i + 0.5) * w) / waves, rodY, 0]} rot={[0, X, 0]} r={0.019} t={0.003} seg={14} c={DARK} metal={0.6} rough={0.35} />)}
+  </group>)
   if (style === 'blind') return (<>
-    <Bx p={[0, rodY, 0]} s={[W, 0.06, 0.06]} c={WHITE} />
-    <Bx p={[0, 1.95, 0.0]} s={[W - 0.06, 0.92, 0.015]} c={color} rough={0.95} />
-    {[0, 1, 2, 3].map((i) => <B key={i} p={[0, 2.3 - i * 0.07, 0.02]} s={[W - 0.06, 0.07, 0.04]} c={color} r={0.02} rough={0.95} />)}
-    <Bx p={[0, 1.49, 0.01]} s={[W - 0.06, 0.02, 0.02]} c={color} rough={0.9} />
+    <B p={[0, rodY, 0]} s={[W, 0.06, 0.06]} c={WHITE} r={0.01} />
+    <Bx p={[0, 1.95, 0.0]} s={[W - 0.06, 0.92, 0.012]} c={color} rough={0.95} />
+    {[0, 1, 2, 3].map((i) => <B key={i} p={[0, 2.3 - i * 0.075, 0.018]} s={[W - 0.06, 0.1, 0.034]} c={color} r={0.015} rough={0.95} soft={{ puff: [0, 0, 0.006] }} />)}
+    <Bx p={[0, 1.49, 0.006]} s={[W - 0.06, 0.024, 0.02]} c={shade(color, 0.9)} rough={0.9} />
+    <Cy p={[W / 2 - 0.08, 1.9, 0.04]} r={0.002} h={1} seg={5} c="#ddd" />
   </>)
-  if (style === 'closed') return (<>{rod}{folds(-W / 2 + 0.02, W / 2 - 0.02, 26)}</>)
+  if (style === 'closed') return (<>{rod}{cloth(-W / 4 + 0.005, W / 2 - 0.02, 8, 1)}{cloth(W / 4 - 0.005, W / 2 - 0.02, 8, 4)}</>)
   return (<>
     {rod}
-    {folds(-W / 2 + 0.02, -W / 2 + 0.36, 6)}
-    {folds(W / 2 - 0.36, W / 2 - 0.02, 6)}
-    <Bx p={[0, (rodY - 0.03) / 2 + 0.01, -0.03]} s={[W - 0.7, rodY - 0.03, 0.004]} c="#f6f3ec" rough={0.9} alpha={0.55} />
+    {cloth(-W / 2 + 0.2, 0.38, 5, 1)}{cloth(W / 2 - 0.2, 0.38, 5, 4)}
+    {style !== 'drapes' && <mesh position={[0, 0.02, -0.035]} geometry={curtain(W - 0.5, H - 0.01, 14, 0.03, 2)} userData={{ tex: 'plain' }}><Mat c="#fbf9f4" rough={0.9} alpha={0.42} side /></mesh>}
   </>)
 }
 
 function Radiator({ color, style }: { color: string; style?: string }) {
   if (style === 'column') return (<>
-    {Array.from({ length: 16 }, (_, i) => <B key={i} p={[-0.375 + i * 0.05, 0.3, 0]} s={[0.04, 0.6, 0.07]} c={color} r={0.015} rough={0.35} />)}
+    {Array.from({ length: 16 }, (_, i) => <group key={i} position={[-0.375 + i * 0.05, 0.3, 0]}>
+      {[-0.024, 0.024].map((z) => <Cy key={z} p={[0, 0, z]} r={0.0115} h={0.52} seg={10} c={color} rough={0.3} />)}
+      {[-0.27, 0.27].map((y) => <B key={y} p={[0, y, 0]} s={[0.043, 0.06, 0.075]} c={color} r={0.018} rough={0.3} />)}
+    </group>)}
     <Cy p={[0.41, 0.05, 0.02]} rot={[0, 0, X]} r={0.012} h={0.04} c={METAL} metal={0.8} rough={0.3} />
   </>)
   return (<>
-    <B p={[0, 0.3, 0]} s={[0.8, 0.6, 0.07]} c={color} r={0.01} rough={0.35} />
-    {Array.from({ length: 15 }, (_, i) => <Bx key={i} p={[-0.35 + i * 0.05, 0.3, 0.036]} s={[0.012, 0.56, 0.004]} c="#e1e3e6" rough={0.4} />)}
-    <Bx p={[0, 0.6, 0]} s={[0.78, 0.008, 0.06]} c="#9aa0a6" />
+    <B p={[0, 0.3, 0.022]} s={[0.8, 0.58, 0.018]} c={color} r={0.007} rough={0.32} /><B p={[0, 0.3, -0.022]} s={[0.8, 0.58, 0.014]} c={color} r={0.006} rough={0.32} />
+    {Array.from({ length: 22 }, (_, i) => <B key={i} p={[-0.3675 + i * 0.035, 0.3, 0.031]} s={[0.022, 0.53, 0.008]} c={color} r={0.004} rough={0.32} />)}
+    {[-1, 1].map((s) => <Bx key={s} p={[s * 0.394, 0.3, 0]} s={[0.012, 0.58, 0.056]} c={color} rough={0.32} />)}
+    {Array.from({ length: 19 }, (_, i) => <Bx key={i} p={[-0.36 + i * 0.04, 0.59, 0]} s={[0.028, 0.01, 0.05]} c={shade(color, 0.88)} rough={0.4} />)}
+    <Cy p={[-0.36, 0.02, 0]} r={0.009} h={0.1} c="#c9cdd1" metal={0.8} rough={0.3} />
     <Cy p={[0.37, 0.65, 0.0]} r={0.016} h={0.08} c={WHITE} rough={0.3} />
   </>)
 }
@@ -755,13 +781,13 @@ function FloorVase({ color, style }: { color: string; style?: string }) {
     {style === 'branches' && [[-0.25, 0.3, 0.32], [0.2, -0.4, 0.3], [0.05, 0.9, 0.28], [-0.1, -1.8, 0.26], [0.3, 2.4, 0.3]].map(([tilt, yaw, len], i) => (
       <group key={i} position={[0, 0.58, 0]} rotation={[0, yaw, tilt]}>
         <Cy p={[0, len / 2, 0]} r={0.004} r2={0.007} h={len} seg={5} c="#5a4632" rough={0.9} />
-        {[0.4, 0.6, 0.8, 0.95].map((t) => <Sp key={t} p={[0.02, len * t, 0]} r={0.025} sc={[1.4, 0.5, 1]} c="#6f8f5a" rough={0.9} />)}
+        <Geo g={foliage('branch' + i, { n: 18, len: 0.055, w: 0.034, arch: 0.3, seed: i + 2, at: (k, r) => ({ p: [0, len * (0.25 + (k / 18) * 0.75), 0], yaw: k * 2.4, pitch: 0.2 + r() * 0.6 }) })} c="#7f9a70" rough={0.6} side />
       </group>
     ))}
     {style === 'pampas' && [[-0.22, 0.2], [0.15, 1.4], [0.02, 2.6], [0.28, 3.6], [-0.1, 4.8]].map(([tilt, yaw], i) => (
       <group key={i} position={[0, 0.58, 0]} rotation={[0, yaw, tilt]}>
         <Cy p={[0, 0.12, 0]} r={0.003} h={0.24} seg={4} c="#b9a27a" />
-        <Sp p={[0, 0.3, 0]} r={0.05} sc={[0.7, 2.2, 0.7]} c="#e8dcc0" rough={1} />
+        <Geo g={foliage('pampas' + i, { n: 90, len: 0.075, w: 0.007, arch: -0.2, seed: i + 3, at: (k, r) => ({ p: [0, 0.18 + (k / 90) * 0.19, 0], yaw: k * 2.4, pitch: 0.5 + r() * 0.8, s: 0.5 + Math.sin((k / 90) * 3) * 0.7 }) })} c="#e3d3b2" rough={0.85} side />
       </group>
     ))}
   </>)
@@ -813,11 +839,20 @@ function Fan({ color, style }: { color: string; style?: string }) {
   </>)
 }
 
+/** Slatted wood panel on a dark felt back, drawn with the real number of slats for its width. */
+function WallPanel({ color, w = 2 }: { color: string; w?: number }) {
+  const W = 2, H = 2.62, n = Math.max(4, Math.round(w / 0.042)), k = W / n
+  return (<>
+    <Bx p={[0, H / 2, -0.0105]} s={[W, H, 0.009]} c="#1d1a19" rough={0.95} tex="plain" />
+    {Array.from({ length: n }, (_, i) => <B key={i} p={[-W / 2 + (i + 0.5) * k, H / 2, 0.004]} s={[k * 0.62, H, 0.02]} c={color} r={0.002} rough={0.5} tex="wood" />)}
+  </>)
+}
+
 function Gallery({ color, style }: { color: string; style?: string }) {
   const frame = (x: number, y: number, w: number, h: number, i: number) => (<group key={i}>
     <B p={[x, y, 0]} s={[w, h, 0.025]} c={color} r={0.004} rough={0.5} />
     <Bx p={[x, y, 0.013]} s={[w - 0.04, h - 0.04, 0.003]} c="#f2ede2" rough={0.95} />
-    <Bx p={[x, y, 0.015]} s={[(w - 0.04) * 0.65, (h - 0.04) * 0.65, 0.003]} c={ART[i % ART.length]} rough={0.9} />
+    <Picture p={[x, y, 0.0152]} w={(w - 0.04) * 0.74} h={(h - 0.04) * 0.74} map={artMap(i)} plain={{ c: ['#c8795a', '#7d9a86', '#d08a4a', '#8c5b6b', '#c4a24c', '#55606b'][i % 6], r: 0.9 }} />
   </group>)
   if (style === 'mixed') return (<>
     {frame(0, 0.4, 0.46, 0.66, 0)}
@@ -865,9 +900,10 @@ function FloatingConsole({ color, style }: { color: string; style?: string }) {
     <Bx p={[0, -0.004, -0.02]} s={[W - 0.1, 0.006, D - 0.12]} c="#fff3dc" glow="#ffd9a0" gi={1.6} />
   </>)
   return (<>
-    <B p={[0, H / 2, 0]} s={[W, H, D]} c={color} r={0.008} rough={0.45} />
-    {gap(-W / 6)}{gap(W / 6)}
-    {[-W / 3, 0, W / 3].map((x) => <Bx key={x} p={[x, H - 0.035, f + 0.004]} s={[0.2, 0.012, 0.008]} c={DARK} metal={0.6} rough={0.35} />)}
+    <B p={[0, H / 2, -0.008]} s={[W, H, D - 0.016]} c={color} r={0.005} rough={0.48} />
+    <Bx p={[0, H / 2, f - 0.0155]} s={[W - 0.03, H - 0.03, 0.003]} c={GAP} tex="plain" />
+    {[-W / 3 + 0.005, 0, W / 3 - 0.005].map((x) => <group key={x}><Front p={[x, H / 2 - 0.006, f - 0.0085]} w={(W - 0.03) / 3} h={H - 0.042} c={color} /></group>)}
+    <Bx p={[0, 0.0, -0.06]} s={[W - 0.14, 0.006, 0.03]} c="#ffe9c8" glow="#ffd9a0" gi={1.3} />
   </>)
 }
 
@@ -914,6 +950,7 @@ export function MoreModel({ type, color, style, w, h }: { type: FType; color: st
     case 'floorVase': return <FloorVase {...p} />
     case 'decor': return <Decor {...p} />
     case 'fan': return <Fan {...p} />
+    case 'wallPanel': return <WallPanel color={color} w={w} />
     case 'gallery': return <Gallery {...p} />
     case 'bistroSet': return <BistroSet {...p} />
     case 'floatingConsole': return <FloatingConsole {...p} />

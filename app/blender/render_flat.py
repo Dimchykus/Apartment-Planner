@@ -754,8 +754,8 @@ def classify(item, part, size, lamps_on):
         return M('lacquer', c, round(fr or max(r, 0.22), 2)) if v > 0.3 else M('plain', c, round(r, 2))
     if t in CERAMIC and v > 0.85:
         return M('ceramic', c, 0.08)
-    if t in SOFT_TYPES and (same or base_r >= 0.75):
-        if t == 'bed' and c.lower() == '#7a5a3a':
+    if t in SOFT_TYPES and (base_r >= 0.75 or (same and not is_wood(c))):
+        if base_r < 0.75 and is_wood(c):
             return M('wood', c, 0.4)
         if t == 'gamingChair':
             return M('plain', c, 0.45)  # leatherette
@@ -816,7 +816,9 @@ def build_part(name, item, part, coll, lamps_on):
         return add_lathe(name, [tuple(q) for q in p['pts']], mx, mat, coll, sharp=65)
     v = [p['v'][i:i + 3] for i in range(0, len(p['v']), 3)]
     f = [p['i'][i:i + 3] for i in range(0, len(p['i']), 3)]
-    return mesh_obj(name, v, f, mx, mat, coll)
+    f = [q for q in f if len(set(q)) == 3]
+    extent = [max(q[i] for q in v) - min(q[i] for q in v) for i in range(3)]
+    return mesh_obj(name, v, f, mx, mat, coll, box_uvs(v, f, extent, (rnd.random() * 3, rnd.random() * 3)), sharp=60)
 
 
 def item_matrix(item):
@@ -965,71 +967,6 @@ def build_rug(item, coll):
             add_box('fringe', (0.004, 0.003, 0.05), 0.001, mx @ T(x, 0.004, sz * (d / 2 + 0.022)) @ Ry(rnd.uniform(-0.25, 0.25)), edge, coll)
 
 
-def build_bed(item, coll, lamps_on):
-    """Frame and headboard from the model; mattress, duvet and pillows remade with soft cloth."""
-    mx = item_matrix(item)
-    w, d, color = item['w'], item['d'], item['color']
-    mattress = duvet = None
-    for part, pos, size in local_parts(item):
-        c = part['mat']['c'].lower()
-        if size and c == '#8aa0b5':
-            duvet = (part, pos, size)
-        elif size and c == '#f4f2ee':
-            add_box('pillow', (size[0], size[1] * 1.05, size[2]), 0.05, mx @ T(pos.x, pos.y + 0.01, pos.z + 0.02) @ Rx(-0.18),
-                    M('fabric', '#f4f2ee'), coll, soft=0.045, wrinkle=0.008)
-        elif size and c == color.lower():
-            mattress = (part, pos, size)
-            add_box('mattress', size, 0.07, mx @ T(*pos), M('fabric', color), coll, soft=0.012, wrinkle=0.002)
-        else:
-            build_part('frame', item, part, coll, lamps_on)
-    if not (duvet and mattress):
-        return
-    _, mpos, msize = mattress
-    part, dpos, dsize = duvet
-    top = mpos.y + msize[1] / 2 + 0.05
-    half_w, z0, z1 = msize[0] / 2 + 0.015, dpos.z - dsize[2] / 2, mpos.z + msize[2] / 2 + 0.015
-    drop, over = 0.27, 0.31
-    nx, nz = 90, 100
-    verts, faces, uvs = [], [], []
-    length = z1 - z0
-    for j in range(nz + 1):
-        v = j / nz * (length + drop)
-        for i in range(nx + 1):
-            u = (i / nx - 0.5) * 2 * (half_w + over)
-            x, z, y = u, z0 + v, top
-            side = abs(u) - half_w
-            if side > 0:  # hangs over the long sides
-                a = min(side / 0.05, 1.0)
-                x = math.copysign(half_w + 0.028 * a, u)
-                y = top - max(0.0, side - 0.015) * 0.9
-                y = max(top - drop, y)
-            foot = v - length
-            if foot > 0:  # and over the foot
-                z = z1 + 0.028 * min(foot / 0.05, 1.0)
-                y = min(y, top - max(0.0, foot - 0.015))
-            folds = noise.noise(Vector((u * 3.0, v * 2.0, 3.1))) * 0.036 + noise.noise(Vector((u * 8, v * 6, 1.7))) * 0.014 + abs(noise.noise(Vector((u * 2.2 + v * 2.5, v * 1.2, 9)))) * 0.02
-            if side > 0 or foot > 0:
-                x += math.copysign(abs(folds) * 0.8, u) if side > 0 else 0
-                z += abs(folds) if foot > 0 else 0
-                y += folds * 0.3
-            else:
-                y += max(-0.012, folds)
-            if v < 0.2:  # folded-back top edge
-                y += 0.03 * math.sin(math.pi * v / 0.2)
-            verts.append((x, y, z))
-    for j in range(nz):
-        for i in range(nx):
-            a = j * (nx + 1) + i
-            faces.append([a, a + nx + 1, a + nx + 2, a + 1])
-            uvs.append([((k % (nx + 1)) / nx * 2 * (half_w + over), (k // (nx + 1)) / nz * (length + drop)) for k in faces[-1]])
-    ob = mesh_obj('duvet', verts, faces, mx, [M('fabric', part['mat']['c']), M('fabric', '#eeece7')], coll, uvs, sharp=80)
-    for poly, f in zip(ob.data.polygons, faces):
-        poly.material_index = 1 if min(f) // (nx + 1) < nz * 0.15 else 0
-    solid = ob.modifiers.new('thickness', 'SOLIDIFY')
-    solid.thickness, solid.offset = 0.02, 0.0
-    ob.modifiers.new('soft', 'SUBSURF').render_levels = 1
-
-
 def build_bathtub(item, coll):
     mx = item_matrix(item)
     w, d, h = item['w'], item['d'], item['h']
@@ -1056,29 +993,6 @@ def build_wc(item, coll):
     add_lathe('button', [(0, 0), (0.028, 0), (0.028, 0.008), (0, 0.011)], mx @ T(0, 0.8, -0.27), M('metal', '#d0d3d6', 0.15), coll, seg=32)
 
 
-def build_vanity(item, coll, lamps_on):
-    """Cabinet from the model; a real hollow basin and a mixer tap instead of the flat plate."""
-    mx = item_matrix(item)
-    w, d, h = item['w'], item['d'], item['h']
-    k = h / 0.85
-    top_y = 0.82 * k
-    for part, pos, size in local_parts(item):
-        c = part['mat']['c'].lower()
-        if c in ('#e5ecef', '#9a9ea2'):
-            continue  # flat sink plate and stick tap: remade below
-        build_part('vanity', item, part, coll, lamps_on)
-    bw, bd = min(0.5, w * 0.68), min(0.34, d * 0.7)
-    white = M('ceramic', '#f6f6f4', 0.08)
-    loft('basin', [(0, bw - 0.08, bd - 0.08, 0.1, 0), (0.035, bw - 0.01, bd - 0.01, 0.12, 0), (0.12, bw, bd, 0.12, 0), (0.125, bw - 0.012, bd - 0.012, 0.12, 0),
-                   (0.12, bw - 0.035, bd - 0.035, 0.11, 0), (0.05, bw - 0.09, bd - 0.09, 0.09, 0), (0.03, 0.08, 0.07, 0.03, 0)],
-         mx @ T(0, top_y, 0.04), white, coll, cap_top=True)
-    wm = C3 @ mx
-    chrome = M('metal', '#d0d3d6', 0.12)
-    z = -bd / 2 - 0.015
-    tube_path('tap', [wm @ Vector(p) for p in ((0, top_y, z), (0, top_y + 0.22, z), (0, top_y + 0.245, z + 0.03), (0, top_y + 0.23, z + 0.13))], 0.014, chrome, coll)
-    tube_path('lever', [wm @ Vector(p) for p in ((0.01, top_y + 0.19, z), (0.085, top_y + 0.205, z))], 0.007, chrome, coll)
-
-
 def build_shower(item, coll, lamps_on):
     mx = item_matrix(item)
     w, d, h = item['w'], item['d'], item['h']
@@ -1099,42 +1013,6 @@ def build_shower(item, coll, lamps_on):
     tube_path('riser', [wm @ Vector(p) for p in ((-0.2, 1.0, z), (-0.2, h + 0.08, z), (-0.2, h + 0.1, z + 0.22))], 0.011, chrome, coll)
     add_lathe('rainhead', [(0, -0.012), (0.11, -0.012), (0.115, -0.004), (0.02, 0.01), (0, 0.012)], mx @ T(-0.2, h + 0.085, z + 0.24), chrome, coll)
     add_box('mixer', (0.22, 0.06, 0.05), 0.022, mx @ T(-0.2, 1.05, z + 0.01), chrome, coll)
-
-
-def build_kitchen(item, coll, lamps_on):
-    """The model plus what makes a kitchen read as real: handles, a tap and a tiled splashback."""
-    mx = item_matrix(item)
-    w, d, h = item['w'], item['d'], item['h']
-    k = h / 2.1
-    for part in item['parts']:
-        build_part('kitchen', item, part, coll, lamps_on)
-    n = max(2, round(w / 0.6))
-    dw = w / n
-    steel = M('metal', '#b9bdc1', 0.28)
-    zf = 0.31 * d / 0.6
-    for i in range(n):
-        x = -w / 2 + dw * (i + 0.5)
-        add_box('handle', (min(0.22, dw * 0.5), 0.014, 0.022), 0.006, mx @ T(x, 0.74 * k, zf + 0.008), steel, coll)
-        if not item['low']:
-            add_box('handle', (min(0.22, dw * 0.5), 0.014, 0.022), 0.006, mx @ T(x, 1.47 * k, 0.082 * d / 0.6 + 0.008), steel, coll)
-    wm = C3 @ mx
-    x, y, z = -w / 2 + w * 0.3, 0.9 * k, -0.19 * d / 0.6
-    chrome = M('metal', '#d0d3d6', 0.12)
-    tube_path('tap', [wm @ Vector(p) for p in ((x, y, z), (x, y + 0.28, z), (x, y + 0.34, z + 0.05), (x, y + 0.33, z + 0.13), (x, y + 0.27, z + 0.17))], 0.015, chrome, coll)
-    add_box('sink_well', (0.46, 0.006, 0.32), 0.05, mx @ T(x, y + 0.008, 0.04), M('metal', '#8f9499', 0.35), coll)
-    if not item['low']:
-        y0, y1 = 0.9 * k, 1.4 * k
-        tw, th, gap = 0.2, 0.066, 0.003
-        rows = int((y1 - y0) / (th + gap))
-        add_box('grout', (w, y1 - y0, 0.006), 0.001, mx @ T(0, (y0 + y1) / 2, -d / 2 + 0.008), M('plain', '#b9b5ad', 0.8), coll)
-        for row in range(rows):
-            x = -w / 2 - (row % 2) * tw / 2
-            while x < w / 2 - 0.005:
-                a, b = max(-w / 2, x), min(w / 2, x + tw - gap)
-                if b - a > 0.01:
-                    add_box('tile', (b - a, th, 0.008), 0.0025, mx @ T((a + b) / 2, y0 + (row + 0.5) * (th + gap), -d / 2 + 0.014),
-                            M('ceramic', '#e9e7e2', 0.12), coll)
-                x += tw
 
 
 def garment(name, matrix, mat, length, depth, thick, coll, seed):
@@ -1165,10 +1043,11 @@ def garment(name, matrix, mat, length, depth, thick, coll, seed):
 def build_closet_rail(item, coll, lamps_on):
     mx = item_matrix(item)
     for n, (part, pos, size) in enumerate(local_parts(item)):
-        hanging = size and size[0] < 0.1 and size[2] > 0.25 and part['mat']['r'] >= 0.9
-        if hanging and size[1] <= 0.2:
-            continue  # shoulder block, part of the garment below
-        if hanging and size[1] > 0.35:
+        cloth = part['mat']['r'] >= 0.9 and (part['k'] == 'torus' or (size and size[0] < 0.1))
+        body = cloth and size and size[1] > 0.35 and size[2] > 0.25
+        if cloth and not body:
+            continue  # shoulders, sleeves and collar: part of the garment below
+        if body:
             top = pos.y + size[1] / 2 + 0.07
             garment(f'garment{n}', mx @ T(pos.x, top, pos.z) @ Ry(rnd.uniform(-0.07, 0.07)), M('fabric', part['mat']['c']),
                     size[1] + 0.07, size[2] * 1.18, max(0.082, size[0] * 1.8), coll, n * 1.7)
@@ -1328,18 +1207,12 @@ def build_furniture(data, coll, lamps_on, lights_coll):
             build_curtains(item, c, lamps_on)
         elif t == 'rug':
             build_rug(item, c)
-        elif t == 'bed':
-            build_bed(item, c, lamps_on)
         elif t == 'bathtub':
             build_bathtub(item, c)
         elif t == 'wc':
             build_wc(item, c)
-        elif t == 'vanity':
-            build_vanity(item, c, lamps_on)
         elif t == 'shower':
             build_shower(item, c, lamps_on)
-        elif t == 'kitchen':
-            build_kitchen(item, c, lamps_on)
         elif t == 'closetRail':
             build_closet_rail(item, c, lamps_on)
         elif t == 'chair' and item['style'] != 'stool':
@@ -1489,6 +1362,15 @@ def build_openings(data, coll):
         def box(size, pos, mat=frame, r=0.004, extra=None):
             add_box(f"open{n}", size, r, base @ (T(*pos) if extra is None else extra), mat, coll)
 
+        if o.get('rail'):  # open balcony side: posts, handrail, horizontal slats
+            paint = M('lacquer', '#b49c82', 0.5)
+            posts = max(1, round(w / 1.05))
+            for i in range(posts + 1):
+                box((0.055, 1.14, 0.055), (-w / 2 + i * w / posts, 0.53, 0), paint)
+            box((w + 0.06, 0.035, 0.085), (0, 1.115, 0), paint)
+            for i in range(7):
+                box((w, 0.062, 0.022), (0, 0.1 + i * 0.145, 0), paint)
+            continue
         if o['kind'] == 'window':
             h, f = top - sill, 0.06
             t = min(thick, 0.08)

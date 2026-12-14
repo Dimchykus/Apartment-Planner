@@ -1,50 +1,92 @@
-import { useRef } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useMemo, useRef } from 'react'
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
 import { openingsOf, m, PX_PER_M, doorSwing } from './plan'
 import { useStore, useAllWalls } from './store'
 import { useUI } from './ui/uiStore'
 import { doorKey } from './wiring'
+import { CASING, TRIM } from './materials'
+import { wallSides } from './lib/wallGeom'
+import { roundedBox } from './lib/geo'
+import { attach, shown } from './lib/cutaway'
+import { Baked } from './modelKit'
 
-const FRAME = '#f6f5f1'
-const LEAF = '#d9c7a8'
+const FRAME = TRIM, LEAF = '#c3b7a2', ENTRANCE = '#3d3c3e', PANE = '#3c4046', RAIL = '#b49c82', BRASS = '#b3924f'
+const HW = { c: '#2b2c30', metal: 0.75, rough: 0.35 }   // handles and hinges
 const DOOR_ANGLE = [0, Math.PI / 4, Math.PI / 2]
 
 function Glass({ w, h, fancy }: { w: number; h: number; fancy: boolean }) {
   return (
     <mesh position={[0, h / 2, 0]}>
       <boxGeometry args={[w, h, 0.012]} />
-      {fancy
-        ? <meshPhysicalMaterial color="#cfe6f0" transmission={0.92} roughness={0.02} thickness={0.03} ior={1.5} transparent opacity={0.35} />
-        : <meshStandardMaterial color="#bfdcea" roughness={0.1} metalness={0.2} transparent opacity={0.3} depthWrite={false} />}
+      {/* thin glass: almost clear, with reflections of the light panels (real refraction would cost a second render of the scene) */}
+      <meshStandardMaterial color={fancy ? '#dcecf2' : '#bfdcea'} roughness={0.03} metalness={fancy ? 0.35 : 0.2} transparent opacity={fancy ? 0.16 : 0.26} depthWrite={false} />
     </mesh>
   )
 }
-const Bar = ({ p, s, c = FRAME }: { p: [number, number, number]; s: [number, number, number]; c?: string }) => (
-  <mesh position={p} castShadow><boxGeometry args={s} /><meshStandardMaterial color={c} roughness={0.5} /></mesh>
+type V3 = [number, number, number]
+const Bar = ({ p, s, c = FRAME, rough = 0.42, metal = 0 }: { p: V3; s: V3; c?: string; rough?: number; metal?: number }) => (
+  <mesh position={p} castShadow receiveShadow geometry={roundedBox(s, 0.004)} userData={{ tex: c === CASING || c === LEAF ? 'wood' : 'plain' }}><meshStandardMaterial color={c} roughness={rough} metalness={metal} /></mesh>
 )
+/** Four bars around an opening w × h that starts at y = 0. */
+const Ring = ({ w, h, f, t, z = 0, c, bottom = true }: { w: number; h: number; f: number; t: number; z?: number; c?: string; bottom?: boolean }) => (<>
+  <Bar p={[-w / 2 + f / 2, h / 2, z]} s={[f, h, t]} c={c} /><Bar p={[w / 2 - f / 2, h / 2, z]} s={[f, h, t]} c={c} />
+  <Bar p={[0, h - f / 2, z]} s={[w - 2 * f, f, t]} c={c} />{bottom && <Bar p={[0, f / 2, z]} s={[w - 2 * f, f, t]} c={c} />}
+</>)
 
+/** Frame, sashes with their own profile and handle, inner window board and outer sill. */
 function WindowMesh({ w, sill, top, thick, fancy }: { w: number; sill: number; top: number; thick: number; fancy: boolean }) {
-  const h = top - sill, f = 0.05, t = Math.min(thick, 0.12)
-  const bars = w > 1.45 ? Math.max(1, Math.round(w / 0.95) - 1) : 0
+  const h = top - sill, f = 0.045, t = Math.min(thick, 0.08)
+  const n = w > 1.45 ? Math.max(2, Math.round(w / 0.95)) : 1
+  const iw = w - 2 * f, sw = iw / n, sf = 0.05, sh = h - 2 * f
   return (
     <group position={[0, sill, 0]}>
-      <Bar p={[-w / 2 + f / 2, h / 2, 0]} s={[f, h, t]} /><Bar p={[w / 2 - f / 2, h / 2, 0]} s={[f, h, t]} />
-      <Bar p={[0, h - f / 2, 0]} s={[w, f, t]} />{sill > 0.05 && <Bar p={[0, f / 2, 0]} s={[w, f, t]} />}
-      {Array.from({ length: bars }, (_, i) => <Bar key={i} p={[-w / 2 + ((i + 1) * w) / (bars + 1), h / 2, 0]} s={[0.035, h, t * 0.8]} />)}
-      <Glass w={w - 2 * f} h={h - f * (sill > 0.05 ? 2 : 1)} fancy={fancy} />
-      {sill > 0.3 && <Bar p={[0, -0.01, thick / 2 + 0.03]} s={[w + 0.1, 0.035, 0.1]} />}
-      {sill > 0.3 && <Bar p={[0, -0.01, -thick / 2 - 0.03]} s={[w + 0.1, 0.035, 0.1]} />}
+      <Ring w={w} h={h} f={f} t={t} />
+      {Array.from({ length: n }, (_, i) => {
+        const x = -iw / 2 + sw * (i + 0.5), open = i % 2 === 0 ? 1 : -1
+        return (
+          <group key={i} position={[x, f, 0]}>
+            <Ring w={sw - 0.006} h={sh} f={sf} t={t * 0.72} />
+            <group position={[0, sf, 0]}><Glass w={sw - 2 * sf} h={sh - 2 * sf} fancy={fancy} /></group>
+            {[[-1, 0], [1, 0]].map(([s]) => <Bar key={s} p={[s * (sw / 2 - sf - 0.003), sh / 2, 0]} s={[0.006, sh - 2 * sf, 0.022]} c={PANE} />)}
+            {[0, 1].map((k) => <Bar key={k} p={[0, k ? sh - sf - 0.003 : sf + 0.003, 0]} s={[sw - 2 * sf, 0.006, 0.022]} c={PANE} />)}
+            {(n === 1 || i < n - 1 || n % 2 === 0) && [1, -1].map((z) => <group key={z} position={[open * (sw / 2 - sf / 2), Math.min(sh * 0.45, Math.max(0.2, 1.05 - sill)), z * (t * 0.36 + 0.004)]}>
+              <Bar p={[0, 0, 0]} s={[0.024, 0.07, 0.008]} c="#d4d6d8" /><Bar p={[0, -0.045, z * 0.02]} s={[0.018, 0.12, 0.012]} c="#d4d6d8" />
+            </group>)}
+          </group>
+        )
+      })}
+      {sill > 0.3 && [1, -1].map((z) => <Bar key={z} p={[0, -0.012, z * (thick / 2 + 0.02)]} s={[w + 0.1, 0.03, 0.18 + 0.04 * z]} />)}
     </group>
   )
 }
 
-function DoorMesh({ w, top, thick, state, hinge, swing, glass, slide, keyId, fancy, interactive }: { slide?: boolean; w: number; top: number; thick: number; state: 0 | 1 | 2; hinge: 'a' | 'b'; swing: 1 | -1; glass?: boolean; keyId: string; fancy: boolean; interactive: boolean }) {
+/** Railing of an open balcony side: posts, a handrail and flat horizontal slats, as wide as the opening. */
+function Railing({ w }: { w: number }) {
+  const n = Math.max(1, Math.round(w / 1.05)), H = 1.1
+  return (<>
+    {Array.from({ length: n + 1 }, (_, i) => <Bar key={i} p={[-w / 2 + (i * w) / n, H / 2 - 0.02, 0]} s={[0.055, H + 0.04, 0.055]} c={RAIL} rough={0.6} />)}
+    <Bar p={[0, H + 0.015, 0]} s={[w + 0.06, 0.035, 0.085]} c={RAIL} rough={0.6} />
+    {Array.from({ length: 7 }, (_, i) => <Bar key={i} p={[0, 0.1 + i * 0.145, 0]} s={[w, 0.062, 0.022]} c={RAIL} rough={0.6} />)}
+  </>)
+}
+
+/** Lever handle on a round plate. `dir` = the way the lever points. */
+const Lever = ({ z, dir, m = HW }: { z: 1 | -1; dir: number; m?: typeof HW }) => (
+  <group position={[0, 0, z * 0.021]}>
+    <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, z * 0.003]}><cylinderGeometry args={[0.026, 0.026, 0.008, 24]} /><meshStandardMaterial color={m.c} metalness={m.metal} roughness={m.rough} /></mesh>
+    <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, z * 0.025]}><cylinderGeometry args={[0.009, 0.009, 0.045, 12]} /><meshStandardMaterial color={m.c} metalness={m.metal} roughness={m.rough} /></mesh>
+    <Bar p={[dir * 0.055, 0, z * 0.046]} s={[0.13, 0.018, 0.012]} {...m} />
+    <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, -0.1, z * 0.003]}><cylinderGeometry args={[0.021, 0.021, 0.008, 24]} /><meshStandardMaterial color={m.c} metalness={m.metal} roughness={m.rough} /></mesh>
+  </group>
+)
+
+function DoorMesh({ w, top, thick, state, hinge, swing, glass, slide, keyId, fancy, interactive, entrance }: { slide?: boolean; w: number; top: number; thick: number; state: 0 | 1 | 2; hinge: 'a' | 'b'; swing: 1 | -1; glass?: boolean; keyId: string; fancy: boolean; interactive: boolean; entrance: boolean }) {
   const pivot = useRef<THREE.Group>(null)
   const invalidate = useThree((s) => s.invalidate)
   const cur = useRef<number | null>(null)
   const target = DOOR_ANGLE[state]
-  const lw = w - 0.07, lh = top - 0.04, t = Math.min(thick, 0.13), dir = hinge === 'a' ? 1 : -1
+  const lw = w - 0.07, lh = top - 0.045, t = thick, dir = hinge === 'a' ? 1 : -1
   useFrame((_, dt) => {
     if (cur.current === null) cur.current = target
     const d = target - cur.current
@@ -56,33 +98,48 @@ function DoorMesh({ w, top, thick, state, hinge, swing, glass, slide, keyId, fan
     pivot.current.position.x = slide ? edge - dir * lw * (cur.current / DOOR_ANGLE[2]) : edge
     pivot.current.position.z = slide ? swing * (thick / 2 + 0.035) : 0
   })
-  const cycle = interactive ? (e: { stopPropagation: () => void }) => { e.stopPropagation(); const s = useStore.getState(); const c = s.doorState[keyId]; s.setDoor(keyId, { state: (((c?.state ?? state) + 1) % 3) as 0 | 1 | 2 }) } : undefined
+  const cycle = interactive ? (e: ThreeEvent<MouseEvent>) => { if (!shown(e.eventObject)) return; e.stopPropagation(); const s = useStore.getState(); const c = s.doorState[keyId]; s.setDoor(keyId, { state: (((c?.state ?? state) + 1) % 3) as 0 | 1 | 2 }) } : undefined
+  const color = entrance ? ENTRANCE : LEAF, casing = entrance ? ENTRANCE : CASING, groove = entrance ? '#262628' : '#948873', st = 0.105 // stile of a glazed leaf
   return (
     <group>
-      <Bar p={[-w / 2 + 0.025, top / 2, 0]} s={[0.05, top, t + 0.02]} /><Bar p={[w / 2 - 0.025, top / 2, 0]} s={[0.05, top, t + 0.02]} />
-      <Bar p={[0, top - 0.025, 0]} s={[w, 0.05, t + 0.02]} />
-      {slide && <Bar p={[-dir * w / 2, top + 0.04, swing * (thick / 2 + 0.035)]} s={[w * 2, 0.05, 0.06]} />}
+      <Baked deps={[w, top, thick, slide, swing, dir]}>
+      {/* frame through the wall and casing on both faces */}
+      <Ring w={w} h={top} f={0.035} t={t + 0.012} bottom={false} c={casing} />
+      {[1, -1].map((z) => slide && z === swing ? null : <group key={z} position={[0, 0, z * (thick / 2 + 0.008)]}>
+        {[-1, 1].map((s) => <Bar key={s} p={[s * (w / 2 + 0.024), (top + 0.06) / 2, 0]} s={[0.075, top + 0.06, 0.018]} c={casing} />)}
+        <Bar p={[0, top + 0.024, 0]} s={[w - 0.027, 0.075, 0.018]} c={casing} />
+      </group>)}
+      {slide && <><Bar p={[-dir * w / 2, top + 0.05, swing * (thick / 2 + 0.03)]} s={[w * 2, 0.035, 0.03]} {...HW} />{[-0.95, -0.35, 0.35, 0.95].map((k) => <Bar key={k} p={[-dir * w / 2 + k * w, top + 0.05, swing * (thick / 2 + 0.02)]} s={[0.04, 0.05, 0.04]} {...HW} />)}</>}
+      </Baked>
       <group ref={pivot} position={[hinge === 'a' ? -w / 2 + 0.035 : w / 2 - 0.035, 0, 0]} userData={{ interact: { type: 'door', key: keyId } }}>
-        <group position={[dir * lw / 2, lh / 2 + 0.02, 0]}>
-          <mesh castShadow onClick={cycle} userData={{ interact: { type: 'door', key: keyId } }}>
-            <boxGeometry args={[lw, lh, 0.04]} /><meshStandardMaterial color={LEAF} roughness={0.55} />
-          </mesh>
+        <group position={[dir * lw / 2, lh / 2 + 0.01, 0]}><Baked deps={[lw, lh, dir, slide, swing, glass, entrance, fancy]}>
           {glass ? (
-            <mesh position={[0, 0.15, 0.001]}><boxGeometry args={[lw - 0.16, lh - 0.5, 0.045]} />
-              {fancy ? <meshPhysicalMaterial color="#cfe6f0" transmission={0.9} roughness={0.05} transparent opacity={0.4} /> : <meshStandardMaterial color="#bfdcea" transparent opacity={0.35} depthWrite={false} />}
-            </mesh>
+            <group onClick={cycle} userData={{ interact: { type: 'door', key: keyId } }}>
+              {[-1, 1].map((s) => <Bar key={s} p={[s * (lw / 2 - st / 2), 0, 0]} s={[st, lh, 0.04]} c={FRAME} />)}
+              <Bar p={[0, lh / 2 - st / 2, 0]} s={[lw - 2 * st, st, 0.04]} c={FRAME} /><Bar p={[0, -lh / 2 + 0.09, 0]} s={[lw - 2 * st, 0.18, 0.04]} c={FRAME} />
+              <group position={[0, -lh / 2 + 0.18, 0]}><Glass w={lw - 2 * st} h={lh - st - 0.18} fancy={fancy} /></group>
+            </group>
           ) : (
-            <>
-              <mesh position={[0, lh * 0.2, 0.021]}><boxGeometry args={[lw - 0.2, lh * 0.34, 0.006]} /><meshStandardMaterial color="#cdb893" roughness={0.6} /></mesh>
-              <mesh position={[0, -lh * 0.2, 0.021]}><boxGeometry args={[lw - 0.2, lh * 0.34, 0.006]} /><meshStandardMaterial color="#cdb893" roughness={0.6} /></mesh>
-            </>
+            <group>
+              <mesh castShadow receiveShadow onClick={cycle} geometry={roundedBox([lw, lh, 0.04], 0.003)} userData={{ interact: { type: 'door', key: keyId }, tex: entrance ? 'plain' : 'wood' }}>
+                <meshStandardMaterial color={color} roughness={0.5} />
+              </mesh>
+              {[1, -1].map((z) => <group key={z} position={[0, 0, z * 0.0203]}>
+                {entrance
+                  ? [-0.36, -0.18, 0, 0.18, 0.36].map((y) => <mesh key={y} position={[0, y * lh, 0]}><boxGeometry args={[lw - 0.16, 0.008, 0.002]} /><meshStandardMaterial color={groove} roughness={0.7} /></mesh>)
+                  : [[lh * 0.205, lh * 0.45], [-lh * 0.26, lh * 0.36]].map(([y, h], i) => <group key={i} position={[0, y, 0]}>
+                    {[-1, 1].map((s) => <mesh key={s} position={[s * (lw / 2 - 0.115), 0, 0]}><boxGeometry args={[0.007, h, 0.002]} /><meshStandardMaterial color={groove} roughness={0.7} /></mesh>)}
+                    {[-1, 1].map((s) => <mesh key={s} position={[0, s * h / 2, 0]}><boxGeometry args={[lw - 0.223, 0.007, 0.002]} /><meshStandardMaterial color={groove} roughness={0.7} /></mesh>)}
+                  </group>)}
+              </group>)}
+              {entrance && <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, lh * 0.25, 0]}><cylinderGeometry args={[0.014, 0.014, 0.046, 16]} /><meshStandardMaterial color={BRASS} metalness={0.8} roughness={0.3} /></mesh>}
+            </group>
           )}
-          {[1, -1].map((z) => (
-            <mesh key={z} position={[dir * (lw / 2 - 0.07), -lh / 2 + 1.0, z * 0.04]} rotation={[0, 0, Math.PI / 2]} castShadow>
-              <cylinderGeometry args={[0.012, 0.012, 0.12, 10]} /><meshStandardMaterial color="#9aa0a6" metalness={0.9} roughness={0.25} />
-            </mesh>
-          ))}
-        </group>
+          {slide
+            ? <Bar p={[dir * (lw / 2 - 0.06), -lh / 2 + 1.0, swing * 0.035]} s={[0.018, 0.3, 0.022]} {...HW} />
+            : <group position={[dir * (lw / 2 - 0.06), -lh / 2 + 1.0, 0]}><Lever z={1} dir={-dir} m={entrance ? { ...HW, c: BRASS } : HW} /><Lever z={-1} dir={-dir} m={entrance ? { ...HW, c: BRASS } : HW} /></group>}
+          {!slide && [-0.38, 0, 0.38].map((y) => <Bar key={y} p={[-dir * (lw / 2 + 0.004), y * lh, swing * 0.018]} s={[0.014, 0.09, 0.014]} {...HW} />)}
+        </Baked></group>
       </group>
     </group>
   )
@@ -99,6 +156,7 @@ export function Openings() {
   const wallTool = useStore((s) => s.tool)
   const sel = useStore((s) => s.selOpening)
   const fancy = useUI((s) => s.quality) === 'high'
+  const sides = useMemo(() => wallSides(walls, nodes), [walls, nodes])
   const editing = mode === 'openings' || (mode === 'walls' && wallTool === 'move')
   const canSelect = mode === 'openings' ? tool === 'select' : mode === 'walls' && wallTool === 'move'
 
@@ -119,23 +177,24 @@ export function Openings() {
           const hinge = cfg?.hinge ?? 'a'
           const swing = doorSwing(w, o, nodes, doorState)
           return (
-            <group key={key} position={[cx, 0, cz]} rotation={[0, -ang, 0]}>
-              {o.kind === 'window'
-                ? <WindowMesh w={width} sill={o.sill} top={o.top} thick={thick} fancy={fancy} />
-                : <DoorMesh w={width} top={o.top} thick={thick} state={state} hinge={hinge} swing={swing} glass={o.glass} slide={cfg?.slide} keyId={key} fancy={fancy} interactive={mode === 'view'} />}
-              {editing && (
+            <group key={key} ref={attach(o.rail ? null : w.id, 'on')} position={[cx, 0, cz]} rotation={[0, -ang, 0]}>
+              {o.rail ? <Baked deps={[width]}><Railing w={width} /></Baked>
+                : o.kind === 'window'
+                ? <Baked deps={[width, o.sill, o.top, thick, fancy]}><WindowMesh w={width} sill={o.sill} top={o.top} thick={thick} fancy={fancy} /></Baked>
+                : <DoorMesh w={width} top={o.top} thick={thick} state={state} hinge={hinge} swing={swing} glass={o.glass} slide={cfg?.slide} keyId={key} fancy={fancy} interactive={mode === 'view' || mode === 'sun'} entrance={!o.glass && (w.thick / PX_PER_M >= 0.21 || !sides[w.id]?.[0] || !sides[w.id]?.[1])} />}
+              {editing && ((hi: number) => (
                 <>
-                  <mesh position={[0, (o.sill + o.top) / 2, 0]} onPointerDown={canSelect ? (e) => { e.stopPropagation(); useStore.getState().select(null); useStore.getState().selectOpening({ wall: w.id, i }) } : undefined}>
-                    <boxGeometry args={[width, o.top - o.sill, thick + 0.12]} />
+                  <mesh position={[0, (o.sill + hi) / 2, 0]} onPointerDown={canSelect ? (e) => { e.stopPropagation(); useStore.getState().select(null); useStore.getState().selectOpening({ wall: w.id, i }) } : undefined}>
+                    <boxGeometry args={[width, hi - o.sill, thick + 0.12]} />
                     <meshBasicMaterial color={isSel ? '#ff8a00' : '#1e90ff'} transparent opacity={isSel ? 0.28 : 0.1} depthWrite={false} />
                   </mesh>
                   {isSel && (
-                    <lineSegments position={[0, (o.sill + o.top) / 2, 0]} raycast={() => {}}>
-                      <edgesGeometry args={[new THREE.BoxGeometry(width + 0.02, o.top - o.sill + 0.02, thick + 0.14)]} /><lineBasicMaterial color="#ff8a00" depthTest={false} />
+                    <lineSegments position={[0, (o.sill + hi) / 2, 0]} raycast={() => {}}>
+                      <edgesGeometry args={[new THREE.BoxGeometry(width + 0.02, hi - o.sill + 0.02, thick + 0.14)]} /><lineBasicMaterial color="#ff8a00" depthTest={false} />
                     </lineSegments>
                   )}
                 </>
-              )}
+              ))(o.rail ? 1.15 : o.top)}
             </group>
           )
         })

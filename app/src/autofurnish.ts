@@ -210,6 +210,12 @@ function wallCands(ctx: Ctx, w: number, d: number): Cand[] {
 /** Best candidate against a wall for the first size (largest first) that fits anywhere. score() = null rejects. */
 /** dining tables (rectangular or round): chairs tuck under them */
 const isTable = (t: FType) => t === 'diningTable' || t === 'roundTable'
+/** Lies under or behind other things: overlapping them is fine. */
+const THIN = new Set<FType>(['rug', 'wallPanel'])
+const isDesk = (t: FType) => t === 'desk' || t === 'gamingDesk' || t === 'cornerDesk'
+const under = (c: FType, t: FType) => (c === 'chair' && isTable(t)) || ((c === 'officeChair' || c === 'gamingChair') && isDesk(t))
+/** A chair pushed under its table or desk: the two may overlap. */
+const tucked = (a: FType, b: FType) => under(a, b) || under(b, a)
 const DAYLIGHT: FType[] = ['desk', 'diningTable', 'roundTable', 'armchair', 'chair']
 const STORAGE_T: FType[] = ['wardrobe', 'bookcase', 'dresser', 'shoeCabinet']
 const AISLE = 0.55 // free passage kept between closet units that face each other (m)
@@ -976,8 +982,8 @@ export function misplacedReason(f: Furn, nodes: Record<string, Pt>, customWalls:
   if (y0 + h > 1.2 && f.type !== 'shower' && f.type !== 'rug' && f.type !== 'curtains' && !(f.type === 'kitchen' && f.low) && z.windows.some((q) => os.some((o) => overlaps(o, q)))) return 'stands in front of a window'
   for (const g of others) {
     if (g.id === f.id) continue
-    if (f.type === 'rug' || g.type === 'rug') continue
-    if ((f.type === 'chair' && isTable(g.type)) || (g.type === 'chair' && isTable(f.type))) continue
+    if (THIN.has(f.type) || THIN.has(g.type)) continue
+    if (tucked(f.type, g.type)) continue
     const gs = sizeOf(g), gy = g.y ?? 0
     if (y0 >= gy + gs.h - 0.02 || gy >= y0 + h - 0.02) continue // stacked / mounted at different heights
     const gos = obbsOf(g)
@@ -1153,8 +1159,8 @@ export function overflowZones(f: Furn, nodes: Record<string, Pt>, customWalls: W
     }
     for (const g of others) {
       if (g.id === f.id) continue
-      if (f.type === 'rug' || g.type === 'rug') continue
-      if ((f.type === 'chair' && isTable(g.type)) || (g.type === 'chair' && isTable(f.type))) continue
+      if (THIN.has(f.type) || THIN.has(g.type)) continue
+      if (tucked(f.type, g.type)) continue
       const gs = sizeOf(g), gy = g.y ?? 0
       if (y0 >= gy + gs.h - 0.02 || gy >= y1 - 0.02) continue
       for (const go of obbsOf(g)) {
@@ -1338,7 +1344,7 @@ export function probePin(type: FType, pin: Pt, furn: Furn[], nodes: Record<strin
     if (si > 0) notes.push('shrinks to ' + Math.round(w * 100) + ' cm')
     if (ctx.doors.some((q) => overlaps(o, q))) notes.push('in a door swing area')
     if (h > 1.2 && ctx.windows.some((q) => overlaps(o, q))) notes.push('in front of a window')
-    const hit = others.filter((g) => { const gs = sizeOf(g); return (g.y ?? 0) < 0.3 && overlaps(o, mk(g.x, g.z, g.rot, gs.w, gs.d), 0.02) && !(isTable(type) && g.type === 'chair') })
+    const hit = others.filter((g) => { const gs = sizeOf(g); return (g.y ?? 0) < 0.3 && overlaps(o, mk(g.x, g.z, g.rot, gs.w, gs.d), 0.02) && !tucked(type, g.type) })
     if (hit.length) notes.push('moves ' + [...new Set(hit.map((g) => CATALOG[g.type].label.toLowerCase()))].join(', '))
     const strict = si === 0 && valid(ctx, mk(spot.x, spot.z, spot.rot, w, d), h)
     return { status: strict ? 'ok' : 'adapt', reason: strict ? 'fits here' : notes.join(' · ') || 'fits after small adjustments', spot: { ...spot, w, d } }

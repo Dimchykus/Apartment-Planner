@@ -6,7 +6,7 @@ export type FType =
   | 'sideTable' | 'consoleTable' | 'sideboard' | 'bench' | 'beanBag' | 'loungeChair' | 'piano' | 'fireplace' | 'speaker' | 'barCart'
   | 'trashBin' | 'dryer' | 'bunkBed' | 'crib' | 'dressingTable' | 'clothesRack' | 'cubeShelf' | 'coatRack' | 'laundryBasket' | 'drawerUnit'
   | 'bathCabinet' | 'exerciseBike' | 'yogaMat' | 'toyBox' | 'petBed' | 'catTree' | 'tableLamp' | 'pendantLight' | 'wallLamp' | 'wallClock'
-  | 'curtains' | 'radiator' | 'floorMirror' | 'floorVase' | 'decor' | 'fan' | 'gallery' | 'bistroSet' | 'floatingConsole' | 'closetShelves' | 'closetRail' | 'closetTop'
+  | 'curtains' | 'radiator' | 'floorMirror' | 'floorVase' | 'decor' | 'fan' | 'gallery' | 'bistroSet' | 'floatingConsole' | 'closetShelves' | 'closetRail' | 'closetTop' | 'wallPanel'
 
 /** w / d override the catalog size (metres); the model is stretched to fit. */
 export type Finish = 'matte' | 'satin' | 'gloss'
@@ -46,7 +46,7 @@ export const CATALOG: Record<FType, { label: string; w: number; d: number; h: nu
   washer: { label: 'Washer', w: 0.6, d: 0.6, h: 0.85, color: '#eceff1' },
   desk: { label: 'Working desk (PC + 2 monitors)', w: 1.4, d: 0.65, h: 1.15, color: '#c9b79c' },
   cornerDesk: { label: 'L-shape corner desk', w: 1.6, d: 1.4, h: 0.75, color: '#b89f80' },
-  gamingDesk: { label: 'Gaming setup (desk, 2 monitors, PC)', w: 1.6, d: 0.75, h: 1.12, color: '#26272c' },
+  gamingDesk: { label: 'Work desk (2 monitors 27″, PC below)', w: 1.6, d: 0.75, h: 1.2, color: '#b08a5e' }, // the id is older than the look: saved flats use it
   treadmill: { label: 'UREVO Foldi 3S', w: 0.65, d: 1.31, h: 1.2, color: '#23252a' },
   floorLamp: { label: 'Floor lamp', w: 0.4, d: 0.4, h: 1.7, color: '#f0e2c8' },
   plant: { label: 'Potted plant', w: 0.45, d: 0.45, h: 1.35, color: '#4c7c48' },
@@ -92,6 +92,7 @@ export const CATALOG: Record<FType, { label: string; w: number; d: number; h: nu
   floorVase: { label: 'Floor vase', w: 0.3, d: 0.3, h: 0.9, color: '#c9b79c' },
   decor: { label: 'Decor (books, candles, bowl)', w: 0.4, d: 0.2, h: 0.25, color: '#c9b79c', wallMounted: true }, // stands on a shelf / table
   fan: { label: 'Fan / air purifier', w: 0.4, d: 0.4, h: 1.2, color: '#f2f3f5' },
+  wallPanel: { label: 'Wall panel (wood slats)', w: 2.0, d: 0.03, h: 2.62, color: '#a08674', wallMounted: true, mountAt: 0.02 }, // a TV or console hangs in front of it
   gallery: { label: 'Gallery wall (frames)', w: 1.2, d: 0.03, h: 0.8, color: '#2b2b2d', wallMounted: true, mountAt: 1.1 }, // colour = frames
   bistroSet: { label: 'Bistro set (table + 2 chairs)', w: 1.4, d: 0.6, h: 0.85, color: '#3b4a42' },
   floatingConsole: { label: 'Floating TV console (wall drawers)', w: 1.6, d: 0.35, h: 0.3, color: '#e6e2da', wallMounted: true, mountAt: 0.35 }, // hangs under a wall TV
@@ -151,7 +152,7 @@ export const PRESETS: Partial<Record<FType, Preset[]>> = {
   desk: [P('120 cm', 1.2, 0.6, 1.15), P('140 cm', 1.4, 0.65, 1.15), P('160 cm', 1.6, 0.75, 1.15)],
   cornerDesk: [P('Compact', 1.4, 1.2), P('Standard', 1.6, 1.4), P('Large', 1.8, 1.5)],
   painting: [P('Small 40×30', 0.4, 0.04, 0.3), P('Medium 70×50', 0.7, 0.04, 0.5), P('Large 100×70', 1.0, 0.04, 0.7), P('Wide 120×60', 1.2, 0.04, 0.6)],
-  gamingDesk: [P('120 cm (1 monitor fits)', 1.2, 0.7), P('140 cm', 1.4, 0.75), P('160 cm', 1.6, 0.75), P('180 cm', 1.8, 0.8)],
+  gamingDesk: [P('120 cm (1 monitor)', 1.2, 0.7), P('140 cm', 1.4, 0.75), P('160 cm', 1.6, 0.75), P('180 cm', 1.8, 0.8)],
   treadmill: [P('Unfolded (65×131×120)', 0.65, 1.31, 1.2), P('Folded (65×131×17)', 0.65, 1.31, 0.17)],
   tv: [P('32″', 0.75, 0.06, 0.45), P('43″', 0.95, 0.06, 0.56), P('55″', 1.25, 0.06, 0.72), P('65″', 1.45, 0.06, 0.84)],
   mirror: [P('Bathroom 60×90', 0.6, 0.05, 0.9), P('Full length 70×140', 0.7, 0.05, 1.4), P('Wide 100×80', 1.0, 0.05, 0.8)],
@@ -192,6 +193,7 @@ export const PRESETS: Partial<Record<FType, Preset[]>> = {
   floorMirror: [P('Slim 40×160', 0.4, 0.35, 1.6), P('Standard 60×170', 0.6, 0.4, 1.7), P('Wide 80×180', 0.8, 0.45, 1.8)],
   floorVase: [P('Small', 0.22, 0.22, 0.6), P('Standard', 0.3, 0.3, 0.9), P('Tall', 0.35, 0.35, 1.3)],
   floatingConsole: [P('120 cm', 1.2, 0.35, 0.3), P('160 cm', 1.6, 0.35, 0.3), P('200 cm', 2.0, 0.38, 0.3), P('240 cm', 2.4, 0.4, 0.32), P('Tall 160×40', 1.6, 0.35, 0.4)],
+  wallPanel: [P('60 cm', 0.6, 0.03), P('120 cm', 1.2, 0.03), P('200 cm', 2.0, 0.03), P('280 cm', 2.8, 0.03)],
   gallery: [P('Small 80×60', 0.8, 0.03, 0.6), P('Medium 120×80', 1.2, 0.03, 0.8), P('Large 160×100', 1.6, 0.03, 1.0)],
   rug: [P('Small 140×100', 1.4, 1.0), P('Medium 200×140', 2.0, 1.4), P('Large 260×180', 2.6, 1.8), P('Runner 220×80', 2.2, 0.8)],
 }
@@ -199,6 +201,7 @@ export const PRESETS: Partial<Record<FType, Preset[]>> = {
 /** Model style variants (first entry = default). */
 export const STYLES: Partial<Record<FType, { id: string; label: string }[]>> = {
   sofa: [{ id: 'classic', label: 'Classic (arms)' }, { id: 'modern', label: 'Modern (slim, legs)' }],
+  officeChair: [{ id: 'standard', label: 'Standard' }, { id: 'ergo', label: 'Ergonomic (mesh, headrest)' }],
   lSofa: [{ id: 'right', label: 'Chaise on right' }, { id: 'left', label: 'Chaise on left' }],
   ottoman: [{ id: 'square', label: 'Square' }, { id: 'round', label: 'Round' }],
   coffeeTable: [{ id: 'rect', label: 'Rectangular' }, { id: 'round', label: 'Round' }],
@@ -220,7 +223,7 @@ export const STYLES: Partial<Record<FType, { id: string; label: string }[]>> = {
   sideboard: [{ id: 'doors', label: 'Doors' }, { id: 'drawers', label: 'Drawers' }, { id: 'mid', label: 'Mid-century (legs, slats)' }],
   bench: [{ id: 'wood', label: 'Wooden' }, { id: 'soft', label: 'Upholstered' }, { id: 'storage', label: 'Shoe storage + cushion' }],
   beanBag: [{ id: 'classic', label: 'Classic' }, { id: 'lounger', label: 'Lounger (with back)' }],
-  loungeChair: [{ id: 'scandi', label: 'Scandinavian (wood frame)' }, { id: 'recliner', label: 'Recliner' }],
+  loungeChair: [{ id: 'scandi', label: 'Scandinavian (wood frame)' }, { id: 'recliner', label: 'Recliner' }, { id: 'slat', label: 'Balcony (black slatted frame)' }],
   piano: [{ id: 'upright', label: 'Upright piano' }, { id: 'digital', label: 'Digital piano' }],
   fireplace: [{ id: 'mantel', label: 'With mantel' }, { id: 'stove', label: 'Wood stove' }],
   speaker: [{ id: 'tower', label: 'Tower' }, { id: 'stand', label: 'Bookshelf speaker on stand' }],
@@ -242,11 +245,14 @@ export const STYLES: Partial<Record<FType, { id: string; label: string }[]>> = {
   petBed: [{ id: 'round', label: 'Round' }, { id: 'rect', label: 'Rectangular bolster' }],
   tableLamp: [{ id: 'drum', label: 'Drum shade' }, { id: 'dome', label: 'Mushroom' }, { id: 'globe', label: 'Opal globe' }],
   pendantLight: [{ id: 'dome', label: 'Dome' }, { id: 'globe', label: 'Globe' }, { id: 'cluster', label: 'Cluster (3 globes)' }],
-  wallLamp: [{ id: 'sconce', label: 'Sconce' }, { id: 'swing', label: 'Swing arm' }],
+  wallLamp: [{ id: 'sconce', label: 'Sconce' }, { id: 'drum', label: 'Dark drum shade' }, { id: 'swing', label: 'Swing arm' }],
   wallClock: [{ id: 'round', label: 'Round' }, { id: 'square', label: 'Square' }],
-  curtains: [{ id: 'open', label: 'Open + sheer' }, { id: 'closed', label: 'Closed' }, { id: 'blind', label: 'Roman blind' }],
+  curtains: [{ id: 'open', label: 'Open + sheer' }, { id: 'drapes', label: 'Open, no sheer' }, { id: 'closed', label: 'Closed' }, { id: 'blind', label: 'Roman blind' }],
   radiator: [{ id: 'panel', label: 'Panel' }, { id: 'column', label: 'Column' }],
   floorMirror: [{ id: 'arch', label: 'Arched' }, { id: 'rect', label: 'Rectangular' }],
+  plant: [{ id: 'ficus', label: 'Ficus' }, { id: 'monstera', label: 'Monstera' }],
+  painting: [{ id: 'print', label: 'Print' }, { id: 'gold', label: 'Abstract, gold' }],
+  kitchen: [{ id: 'plain', label: 'Plain fronts' }, { id: 'walnut', label: 'Walnut + marble' }],
   floorVase: [{ id: 'branches', label: 'With branches' }, { id: 'pampas', label: 'Pampas grass' }, { id: 'plain', label: 'Empty' }],
   decor: [{ id: 'books', label: 'Books' }, { id: 'candles', label: 'Candles on a tray' }, { id: 'bowl', label: 'Fruit bowl' }],
   fan: [{ id: 'pedestal', label: 'Pedestal fan' }, { id: 'tower', label: 'Tower fan' }, { id: 'purifier', label: 'Air purifier' }],

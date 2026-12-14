@@ -38,6 +38,8 @@ const P: Record<string, string> = {
   hand: 'M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-5.9-2.4L3.4 16a2 2 0 0 1 3.2-2.4L8 15',
   cursor: 'M3 3l7 17 2.5-7.5L20 10z',
   sparkles: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8zM5 3l.6 1.4L7 5l-1.4.6L5 7l-.6-1.4L3 5l1.4-.6z',
+  play: 'M6 4l14 8-14 8z',
+  pause: 'M8 4v16M16 4v16',
   palette: 'M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z',
 }
 export const Icon = ({ n, size = 18 }: { n: keyof typeof P | string; size?: number }) => (

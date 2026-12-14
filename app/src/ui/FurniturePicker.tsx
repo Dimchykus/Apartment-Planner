@@ -15,7 +15,7 @@ const GROUPS: [string, FType[]][] = [
   ['Bathroom & laundry', ['bathtub', 'shower', 'wc', 'vanity', 'bathCabinet', 'mirror', 'towelWarmer', 'washer', 'dryer', 'laundryBasket']],
   ['Office & sport', ['desk', 'cornerDesk', 'gamingDesk', 'officeChair', 'gamingChair', 'treadmill', 'exerciseBike', 'yogaMat']],
   ['Lighting', ['floorLamp', 'tableLamp', 'pendantLight', 'wallLamp']],
-  ['Decor & textiles', ['plant', 'flowers', 'floorVase', 'decor', 'painting', 'gallery', 'wallClock', 'floorMirror', 'curtains']],
+  ['Decor & textiles', ['plant', 'flowers', 'floorVase', 'decor', 'painting', 'gallery', 'wallPanel', 'wallClock', 'floorMirror', 'curtains']],
   ['Climate', ['ac', 'radiator', 'fan']],
 ]
 

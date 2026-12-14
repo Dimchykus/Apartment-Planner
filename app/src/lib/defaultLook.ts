@@ -1,0 +1,72 @@
+// The look of the bundled flat 48, taken from the developer's own 3D tour of it: open brick loggia with a railing, oak and walnut,
+// dark curtains. It is applied once to a saved copy made before it existed (`look` in the save says which steps it has had):
+// things are added or recoloured, nothing the user has placed is moved away and no wall or room changes.
+import type { Furn } from '../catalog'
+import type { FlatDef, Opening } from '../plan'
+import type { RoomStyle } from '../store'
+
+export const LOOK = 2
+type Save = { furniture?: Furn[]; versions?: { furniture: Furn[] }[]; openings?: Record<string, Opening[]>; roomStyle?: Record<string, RoomStyle>; look?: number }
+
+/** The ergonomic chair of a work desk, pushed under the top. */
+export const deskChair = (d: Furn): Furn => ({ id: d.id + 'c', type: 'officeChair', style: 'ergo', color: '#5b6067', x: d.x + Math.sin(d.rot) * 0.26, z: d.z + Math.cos(d.rot) * 0.26, rot: d.rot + Math.PI, group: d.id })
+
+const S = -Math.PI, E = Math.PI / 2
+const NEW: Furn[] = [
+  // loggia
+  { id: 'lkChair', type: 'loungeChair', style: 'slat', color: '#cfc3b4', x: 7.88, z: 4.7, rot: -2.21 },
+  { id: 'lkMonst', type: 'plant', style: 'monstera', color: '#4d8a4a', x: 6.66, z: 2.82, rot: 0.4, w: 0.62, d: 0.62, h: 1.18 },
+  // dark curtains at both large windows
+  { id: 'lkCurL', type: 'curtains', style: 'drapes', color: '#6b5d53', x: 8.768, z: 3.285, rot: E, y: 0.02, w: 1.98, d: 0.12, h: 2.6 },
+  { id: 'lkCurB', type: 'curtains', style: 'drapes', color: '#6b5d53', x: 7.478, z: 8.44, rot: E, y: 0.02, w: 2.14, d: 0.12, h: 2.6 },
+  // living room: slat wall behind the TV, clock, flowers on the table
+  { id: 'lkSlat', type: 'wallPanel', x: 10.72, z: 5.869, rot: S, y: 0.02, w: 2.0, d: 0.03, h: 2.6 },
+  { id: 'lkClkL', type: 'wallClock', color: '#22302c', x: 12.15, z: 2.258, rot: 0, y: 1.6, w: 0.38, d: 0.05, h: 0.38 },
+  { id: 'lkFlow', type: 'flowers', x: 12.13, z: 3.75, rot: 0, y: 0.75 },
+  // bedroom: painting and clock on both sides of the TV
+  { id: 'lkPaint', type: 'painting', style: 'gold', x: 10.28, z: 6.075, rot: 0, y: 1.0, w: 0.75, d: 0.04, h: 1.05 },
+  { id: 'lkClkB', type: 'wallClock', color: '#1d1e20', x: 7.82, z: 6.08, rot: 0, y: 1.62, w: 0.3, d: 0.05, h: 0.3 },
+  // hall: lamps on both sides of the bathroom door
+  { id: 'lkLmp1', type: 'wallLamp', style: 'drum', x: 12.35, z: 7.545, rot: S, y: 1.6 },
+  { id: 'lkLmp2', type: 'wallLamp', style: 'drum', x: 13.707, z: 7.545, rot: S, y: 1.6 },
+]
+const near = (a: Furn, b: Furn, d: number) => Math.hypot(a.x - b.x, a.z - b.z) < d
+
+function furnish(list: Furn[], look: number): Furn[] {
+  let fs = list
+  const desk = fs.find((q) => q.type === 'gamingDesk')
+  if (look < 1 && desk && !fs.some((q) => (q.type === 'officeChair' || q.type === 'gamingChair') && near(q, desk, 1.3))) fs = [...fs, deskChair(desk)]
+  if (look >= 2) return fs
+  const paint = (q: Furn, color: string): Furn => (q.color ? q : { ...q, color })
+  fs = fs.map((q) => {
+    if (q.type === 'kitchen' && !q.style && !q.color) return { ...q, style: 'walnut' }
+    if (q.type === 'fridge') return paint(q, '#3a3c40')
+    if (q.type === 'sofa') return paint(q, '#6d715f')
+    if (q.type === 'chair') return paint(q, '#958d80')
+    // the slat panel is 3 cm thick: the TV and the console on that wall come forward by as much
+    if ((q.type === 'tv' || q.type === 'floatingConsole') && Math.abs(q.x - 10.72) < 0.15 && q.z > 5.6 && q.z < 5.87) return { ...q, z: q.z - 0.03, rot: S }
+    return q
+  })
+  // skip what the user has already put there
+  return [...fs, ...NEW.filter((n) => !fs.some((q) => q.id === n.id || (q.type === n.type && near(q, n, 0.8))))]
+}
+
+export function upgradeLook(sv: Save, def: FlatDef) {
+  const look = sv.look ?? 0
+  if (look >= LOOK || !sv.furniture) return
+  sv.furniture = furnish(sv.furniture, look)
+  sv.versions = sv.versions?.map((v) => ({ ...v, furniture: furnish(v.furniture, look) }))
+  // loggia: no glazing, a railing along the front and round both corners
+  const len = (id: string) => { const w = def.walls.find((q) => q.id === id); if (!w) return 0; const a = def.nodes[w.a], b = def.nodes[w.b]; return Math.hypot(b[0] - a[0], b[1] - a[1]) }
+  const rail = (from: number, to: number): Opening => ({ kind: 'window', from, to, sill: 0, top: 2.7, rail: true })
+  const side = 0.55 * def.pxPerM, front = len('w21'), south = len('w20')
+  const loggia = def.rooms.find((r) => r.floor === 'loggia')
+  if (loggia && front && south && len('w22') && !sv.openings?.w21) sv.openings = { w20: [rail(south - side, south)], w22: [rail(0, side)], ...sv.openings, w21: [rail(0, front)] }
+  const st = { ...sv.roomStyle }
+  const style = (id: string | undefined, p: RoomStyle) => { if (id) st[id] = { ...p, ...st[id] } }
+  style(loggia?.id, { finish: 'brick', floor: 'laminate' })
+  style(def.rooms.find((r) => r.name === 'Bathroom')?.id, { finish: 'tile' })
+  for (const r of def.rooms) if (['Bedroom', 'Hall', 'Kitchen-living'].includes(r.name)) style(r.id, { wall: '#e9e7e3' })
+  sv.roomStyle = st
+  sv.look = LOOK
+}

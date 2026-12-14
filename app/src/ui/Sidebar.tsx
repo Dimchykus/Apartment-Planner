@@ -6,6 +6,7 @@ import { FurniturePicker } from './FurniturePicker'
 import { isWallMounted } from '../catalog'
 import { FLATS, BUILTIN_IDS, DEFAULT_FLAT_ID } from '../flats'
 import { ENVS } from '../Outside'
+import { SunPanel } from './SunPanel'
 import { roomAreas, totalArea, STATED_TOTAL, insetRoom, rooms as planRooms } from '../plan'
 import { roomSize } from '../Dims'
 import { kindInfo } from '../roomkinds'
@@ -36,7 +37,7 @@ export function Card({ id, title, icon, dflt = true, badge, children }: { id: st
 
 const MODE_TITLES: Record<string, [string, string]> = {
   view: ['Look around', 'orbit'], walk: ['Walk through', 'walk'], fly: ['Free flight', 'fly'], walls: ['Doors & windows', 'door'], furniture: ['Furniture', 'box'],
-  move: ['Move items', 'move'], rooms: ['Rooms & zones', 'rooms'], dims: ['Dimensions', 'ruler'], style: ['Walls & floors', 'palette'], openings: ['Doors & windows', 'door'],
+  move: ['Move items', 'move'], rooms: ['Rooms & zones', 'rooms'], dims: ['Dimensions', 'ruler'], style: ['Walls & floors', 'palette'], openings: ['Doors & windows', 'door'], sun: ['Sun & light', 'sun'],
 }
 
 /** Perspective / orthographic camera for the Orbit view. */
@@ -96,6 +97,7 @@ function ModePanel() {
   if (mode === 'dims') return <DimsPanel />
   if (mode === 'rooms') return <RoomsPanel />
   if (mode === 'style') return <StylePanel />
+  if (mode === 'sun') return <SunPanel />
   if (mode === 'openings') return (<><OpeningsPanel /><ViewTools /></>)
   if (mode === 'move') return (<>
     <div className="sel">
@@ -174,9 +176,15 @@ function Scene() {
   const u = useUI()
   const s = useStore()
   return (<>
-    <label className="row">Time of day
+    <label className="row">Background
       <select value={u.env} onChange={(e) => u.setEnv(e.target.value as typeof u.env)}>{ENVS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select>
     </label>
+    <div className="lbl-row"><span>Walls in the 3D view</span></div>
+    <div className="seg">
+      {([['cut', 'Cutaway', 'Walls between you and the rooms go down'], ['full', 'Full', 'Every wall stays up'], ['down', 'Down', 'All walls down to a low kerb']] as const).map(([id, label, title]) => (
+        <button key={id} className={'btn' + (u.wallsView === id ? ' on' : '')} onClick={() => u.setWallsView(id)} title={title}>{label}</button>
+      ))}
+    </div>
     <label className="slider">Flat floor: {u.floor} / {u.totalFloors}
       <input type="range" min={1} max={25} step={1} value={u.floor} onChange={(e) => u.setFloor(+e.target.value)} />
     </label>
@@ -273,7 +281,7 @@ function Share() {
   </>)
 }
 
-export const EDIT_MODES = ['walls', 'furniture', 'move', 'rooms', 'style', 'openings', 'dims']
+export const EDIT_MODES = ['sun', 'walls', 'furniture', 'move', 'rooms', 'style', 'openings', 'dims']
 const narrow = () => typeof window !== 'undefined' && window.innerWidth < 760
 
 /** The part of the menu that is the same in every mode: flat, overview, scene, my flats, share. */

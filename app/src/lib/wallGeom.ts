@@ -9,7 +9,7 @@ export function wallBoxes(w: Wall, nodes: Record<string, Pt>): Box[] {
   if (L < 1) return []
   const ang = Math.atan2(by - ay, bx - ax)
   const ux = (bx - ax) / L, uy = (by - ay) / L
-  const ext = w.thick / 2 // extend to close corners
+  const ext = w.thick / 2 - 0.003 * PX_PER_M // extend to close corners, a hair short of the far face of the other wall, so that the two never flicker
   const mk = (s: number, e: number, y0: number, y1: number): Box => {
     const mid = (s + e) / 2
     return { cx: m(ax + ux * mid), cz: m(ay + uy * mid), len: m(e - s), thick: m(w.thick), ang, y0, y1, wall: w.id }
@@ -17,7 +17,9 @@ export function wallBoxes(w: Wall, nodes: Record<string, Pt>): Box[] {
   const ops = openingsOf(w, nodes).filter((o) => o.to - o.from > 10).sort((p, q) => p.from - q.from)
   const out: Box[] = []
   let cur = -ext
-  for (const o of ops) {
+  for (const q of ops) {
+    // an open side takes the corner of the wall with it, otherwise a post would stay there
+    const o = q.rail ? { ...q, from: q.from < 2 ? -ext : q.from, to: q.to > L - 2 ? L + ext : q.to } : q
     if (o.from > cur) out.push(mk(cur, o.from, 0, CEILING))
     if (o.sill > 0) out.push(mk(o.from, o.to, 0, o.sill))
     if (o.top < CEILING) out.push(mk(o.from, o.to, o.top, CEILING))

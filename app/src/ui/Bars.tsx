@@ -4,6 +4,7 @@ import { useUI, isTouch } from './uiStore'
 import { Icon } from './Icon'
 import { FLATS } from '../flats'
 import { resetTouchInput } from './touch'
+import { EDIT_MODES } from './Sidebar'
 
 export function takeScreenshot() {
   const c = document.querySelector('canvas')
@@ -41,6 +42,7 @@ export function ModeBar() {
       { id: '2d', label: '2D', icon: 'plan', active: view2d && mode === 'view', go: () => { exitLock(); setOn2d(true); if (mode === 'walk' || mode === 'fly') setMode('view') } },
       { id: 'walk', label: 'Walk', icon: 'walk', active: mode === 'walk', go: set('walk') },
       { id: 'fly', label: 'Fly', icon: 'fly', active: mode === 'fly', go: set('fly') },
+      { id: 'sun', label: 'Sun', icon: 'sun', active: mode === 'sun', go: () => { exitLock(); if (window.innerWidth >= 760 && window.innerWidth < 1200) setMenuOpen(false); setMode('sun') } }, // the time bar needs the room
     ] },
     { name: 'Edit', items: [
       { id: 'openings', label: 'Openings', icon: 'door', active: mode === 'openings', go: () => { exitLock(); setMode('openings') } }, // doors and windows (walls are set in the plan tracer)
@@ -52,7 +54,7 @@ export function ModeBar() {
     ] },
   ]
   return (
-    <nav className={'modebar' + (menuOpen ? ' shiftL' : '') + (toolsOpen && ['walls', 'furniture', 'move', 'rooms', 'style', 'openings', 'dims'].includes(mode) ? ' shiftR' : '')} aria-label="Modes">
+    <nav className={'modebar' + (menuOpen ? ' shiftL' : '') + (toolsOpen && EDIT_MODES.includes(mode) ? ' shiftR' : '')} aria-label="Modes">
       {groups.map((g) => (
         <div key={g.name} className="mgroup">
           {g.items.map((i) => (

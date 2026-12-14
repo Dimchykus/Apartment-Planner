@@ -7,7 +7,9 @@ import { useStore, useAllWalls, getAllWalls, CATALOG, type Furn } from './store'
 import { sizeOf, isWallMounted, partBoxes } from './catalog'
 import { useUI } from './ui/uiStore'
 import { misplaced, overflowZones, type OverflowZone } from './autofurnish'
-import { Model, FurnOpacity, FurnFinish } from './Models'
+import { Model } from './Models'
+import { FurnOpacity, FurnFinish, HostWall } from './modelKit'
+import { attach, shown, facesWall, wallBehind, wallOfItem } from './lib/cutaway'
 
 const UNIT_EDGES = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1))
 const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
@@ -26,7 +28,7 @@ function hitFurnIds(intersections: THREE.Intersection[]): string[] {
     let o: THREE.Object3D | null = hit.object
     while (o) {
       const id = o.userData?.furnId as string | undefined
-      if (id) { if (!ids.includes(id)) ids.push(id); break }
+      if (id) { if (shown(o) && !ids.includes(id)) ids.push(id); break }
       o = o.parent
     }
   }
@@ -440,10 +442,11 @@ const FurnItem = memo(function FurnItem({ q, on, hov, bad, editable, movable, on
     </lineSegments>
   ))
   return (
-    <group userData={{ furnId: q.id }} position={[q.x, q.y ?? 0, q.z]} rotation={[0, q.rot, 0]}
-      onPointerOver={editable ? (e) => { e.stopPropagation(); onHover(q.id) } : undefined}
+    <group ref={attach(on ? null : wallOfItem(q), 'on')} userData={{ furnId: q.id }} position={[q.x, q.y ?? 0, q.z]} rotation={[0, q.rot, 0]}
+      onPointerOver={editable ? (e) => { if (!shown(e.eventObject)) return; e.stopPropagation(); onHover(q.id) } : undefined}
       onPointerOut={editable ? (e) => { e.stopPropagation(); onUnhover(q.id) } : undefined}
       onPointerDown={editable ? (e) => {
+        if (!shown(e.eventObject)) return // hidden together with its wall (lib/cutaway.ts)
         e.stopPropagation()
         const st = useStore.getState()
         if (st.drag?.carry) { endCarry(false); return }
@@ -473,9 +476,11 @@ const FurnItem = memo(function FurnItem({ q, on, hov, bad, editable, movable, on
           }
         }
       } : undefined}>
-      <group scale={stretch as [number, number, number]}>
+      <group scale={stretch as [number, number, number]} rotation={[0, facesWall(q) ? Math.PI : 0, 0]}>
         <FurnFinish.Provider value={q.finish}>
+          <HostWall.Provider value={q.type === 'kitchen' || q.type === 'vanity' ? wallBehind(q) : null}>
           <Model type={q.type} color={q.color ?? c.color} w={q.w} h={q.h} low={q.low} style={q.style} />
+          </HostWall.Provider>
         </FurnFinish.Provider>
       </group>
       {bad && !on && outline(0.02, '#e5222b')}

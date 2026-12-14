@@ -1,12 +1,14 @@
 import { create } from 'zustand'
 import type { EnvId } from '../Outside'
+import type { WallsView } from '../lib/cutaway'
+import { PLACES, sunPosition, type Place } from '../lib/sun'
 
 export type Quality = 'low' | 'med' | 'high'
 export type Theme = 'light' | 'dark'
 export const isTouch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 
 const KEY = 'planner-ui-v1'
-type Saved = { rulesOnCriteria?: boolean; theme?: Theme; quality?: Quality; res?: number; fps?: number; mcp?: boolean; showFps?: boolean; cards?: Record<string, boolean>; helpSeen?: boolean; env?: EnvId; menuOpen?: boolean; floor?: number; totalFloors?: number; parking?: boolean; gfx?: number }
+type Saved = { rulesOnCriteria?: boolean; theme?: Theme; quality?: Quality; res?: number; fps?: number; mcp?: boolean; showFps?: boolean; cards?: Record<string, boolean>; helpSeen?: boolean; env?: EnvId; menuOpen?: boolean; floor?: number; totalFloors?: number; parking?: boolean; gfx?: number; look?: number; wallsView?: WallsView; sunPlace?: Place; sunRoof?: number }
 function load(): Saved { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') } catch { return {} } }
 const saved = load()
 // handy for links and testing: ?theme=light|dark  ?quality=low|med|high  ?menu=0|1  ?help=0
@@ -16,6 +18,7 @@ const prefersDark = typeof matchMedia !== 'undefined' && matchMedia('(prefers-co
 /** Phones and tablets get lighter graphics: no "Quality" mode, and "Balanced" without post-processing (see App.tsx).
  *  The desktop effects run a mobile GPU out of memory: the screen goes black, and stays black because the mode is saved. */
 const GFX = 2                            // phones with older saved settings start again from the current default (Balanced)
+const LOOK = 2                           // settings saved before the studio background existed start with it once
 const PROBE = 'planner-gfx-probe'        // present while a heavier mode has not yet proved it survives
 const store = typeof localStorage !== 'undefined' ? localStorage : null
 const crashed = isTouch && !!store?.getItem(PROBE)
@@ -62,6 +65,18 @@ type UI = {
   setFloor: (n: number) => void
   setTotalFloors: (n: number) => void
   setParking: (b: boolean) => void
+  // ---- sun simulation
+  sunOn: boolean                  // the light follows the clock below instead of the chosen background
+  sunHour: number                 // 0..24, clock time
+  sunDay: string                  // "MM-DD"
+  sunPlace: Place
+  sunRoof: number                 // how visible the ceiling is (0..1); it always keeps the sun out
+  sunPlay: boolean                // the day is running
+  simLights: Record<string, boolean> // lamps switched by hand since the last dusk or dawn
+  setSun: (p: Partial<Pick<UI, 'sunOn' | 'sunHour' | 'sunDay' | 'sunPlace' | 'sunRoof' | 'sunPlay'>>) => void
+  toggleSimLight: (key: string) => void
+  wallsView: WallsView            // 3D view: all walls, the near ones cut away, or all down
+  setWallsView: (v: WallsView) => void
   on2d: boolean
   overlay: boolean
   ceiling2d: boolean
@@ -104,6 +119,10 @@ type UI = {
   showToast: (t: string | null) => void
 }
 
+const today = () => { const d = new Date(); return String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
+/** Is it dark in the sun simulation? Lamps come on a little before the sun is gone, as they do at home. */
+export const simDark = (s: Pick<UI, 'sunPlace' | 'sunDay' | 'sunHour'>) => sunPosition({ place: s.sunPlace, day: s.sunDay, hour: s.sunHour }).alt < 1.5
+
 export const useUI = create<UI>((set, get) => ({
   menuOpen: qs.has('menu') ? qs.get('menu') !== '0' : saved.menuOpen ?? true,
   sheetFull: false,
@@ -120,13 +139,27 @@ export const useUI = create<UI>((set, get) => ({
   showFps: saved.showFps ?? false,
   res: Number(qs.get('res')) || (isTouch && saved.gfx !== GFX ? 0 : saved.res) || 0,
   quality: startQuality(),
-  env: saved.env ?? 'day',
+  env: (qs.get('env') as EnvId) || (saved.look === LOOK ? saved.env : undefined) || 'off',
   floor: saved.floor ?? 5,
   totalFloors: saved.totalFloors ?? 9,
   parking: saved.parking ?? true,
   setFloor: (n) => set((s) => { const floor = Math.max(1, Math.min(25, Math.round(n))); return { floor, totalFloors: Math.max(s.totalFloors, floor) } }),
   setTotalFloors: (n) => set((s) => { const totalFloors = Math.max(1, Math.min(25, Math.round(n))); return { totalFloors, floor: Math.min(s.floor, totalFloors) } }),
   setParking: (parking) => set({ parking }),
+  sunOn: qs.has('sun'),
+  sunHour: Number(qs.get('sun')) || 14,
+  sunDay: qs.get('day') || today(),
+  sunPlace: saved.sunPlace ?? PLACES[0],
+  sunRoof: saved.sunRoof ?? 0.05,
+  sunPlay: false,
+  simLights: {},
+  setSun: (p) => set((s) => {
+    const n = { ...s, ...p }
+    return simDark(n) !== simDark(s) || p.sunOn !== undefined ? { ...p, simLights: {} } : p // dusk and dawn put every lamp back on automatic
+  }),
+  toggleSimLight: (key) => set((s) => ({ simLights: { ...s.simLights, [key]: !(s.simLights[key] ?? simDark(s)) } })),
+  wallsView: (qs.get('walls') as WallsView) || saved.wallsView || 'cut',
+  setWallsView: (wallsView) => set({ wallsView }),
   on2d: false,
   overlay: false,
   ceiling2d: false,
@@ -170,7 +203,7 @@ export const useUI = create<UI>((set, get) => ({
 }))
 
 useUI.subscribe((s) => {
-  try { localStorage.setItem(KEY, JSON.stringify({ rulesOnCriteria: s.rulesOnCriteria, theme: s.theme, quality: s.quality, res: s.res, mcp: s.mcp, fps: s.fps, showFps: s.showFps, cards: s.cards, helpSeen: s.helpSeen, env: s.env, menuOpen: s.menuOpen, floor: s.floor, totalFloors: s.totalFloors, parking: s.parking, gfx: GFX } satisfies Saved)) } catch { /* ignore */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ rulesOnCriteria: s.rulesOnCriteria, theme: s.theme, quality: s.quality, res: s.res, mcp: s.mcp, fps: s.fps, showFps: s.showFps, cards: s.cards, helpSeen: s.helpSeen, env: s.env, menuOpen: s.menuOpen, floor: s.floor, totalFloors: s.totalFloors, parking: s.parking, gfx: GFX, look: LOOK, wallsView: s.wallsView, sunPlace: s.sunPlace, sunRoof: s.sunRoof } satisfies Saved)) } catch { /* ignore */ }
 })
 probe(useUI.getState().quality)
 if (crashed) setTimeout(() => useUI.setState({ toast: null }), 6000)

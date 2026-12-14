@@ -156,6 +156,28 @@ label.check { display: flex; align-items: center; gap: 6px; }
 .tr-nav { margin-top: auto; display: flex; justify-content: space-between; gap: 8px; padding-top: 6px; }
 
 /* ───────── phones / small windows ───────── */
+/* sun simulation */
+.sunbar { position: absolute; bottom: 92px; left: 50%; transform: translateX(-50%); z-index: 15; width: min(620px, calc(100vw - 24px)); display: flex; align-items: center; gap: 10px; background: var(--glass); backdrop-filter: blur(14px) saturate(1.3); border: 1px solid var(--line); border-radius: 16px; padding: 7px 8px; box-shadow: var(--shadow); transition: left .25s; }
+.sunbar.shiftL { left: calc(50% + 178px); width: min(620px, calc(100vw - 392px)); } .sunbar.shiftR { left: calc(50% - 178px); width: min(620px, calc(100vw - 392px)); } .sunbar.shiftL.shiftR { left: 50%; width: min(620px, calc(100vw - 748px)); }
+.sun-t { width: 118px; flex: none; line-height: 1.1; } .sun-t b { display: block; font-size: 21px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.3px; } .sun-t small { font-size: 11px; white-space: nowrap; }
+.sun-track { flex: 1; min-width: 90px; } .sun-marks { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 3px; padding: 0 4px; }
+.sun-track input { appearance: none; -webkit-appearance: none; height: 10px; border-radius: 10px; margin: 6px 0 0; display: block; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); touch-action: none; }
+.sun-track input::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; background: radial-gradient(circle, #ffd257 55%, #f2a531); border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .4); }
+.sun-track input::-moz-range-thumb { width: 19px; height: 19px; border-radius: 50%; background: #ffd257; border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .4); }
+.sun-dial { width: 100%; max-width: 250px; align-self: center; touch-action: none; cursor: grab; border-radius: 50%; } .sun-dial:active { cursor: grabbing; } .sun-dial:focus-visible { outline: 2px solid var(--accent); }
+.sun-dial .ring { fill: var(--card); stroke: var(--line); stroke-width: 2; } .sun-dial .room { fill: var(--accent-soft); stroke: var(--muted); stroke-width: 1.6; stroke-linejoin: round; } .sun-dial .loggia { fill: none; stroke-dasharray: 4 3; }
+.sun-dial .tick { stroke: var(--muted); stroke-width: 1.5; } .sun-dial .dir { fill: var(--muted); font: 700 13px system-ui; text-anchor: middle; dominant-baseline: central; } .sun-dial .dir.big { fill: #e5383b; font-size: 18px; } .sun-dial .n { fill: #e5383b; }
+.sun-dial .sun { fill: #ffd257; stroke: #f2a531; stroke-width: 2; } .sun-dial .ray { stroke: #f2a531; stroke-width: 1.5; stroke-dasharray: 3 4; opacity: .8; }
+.sun-first { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.side .sun-step { display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 0; min-height: 26px; text-align: left; justify-content: flex-start; } .sun-step b { flex: 1; } .sun-step span { color: var(--muted); font-size: 12.5px; } .sun-step svg { color: var(--muted); transition: transform .2s; } .sun-step[aria-expanded='true'] svg { transform: rotate(180deg); }
+.sun-own { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .sun-own label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); } .sun-own input { width: 100%; }
+input[type='date'] { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 5px 8px; min-height: 34px; color-scheme: light; } [data-theme='dark'] input[type='date'] { color-scheme: dark; }
+.sun-rooms { display: flex; flex-direction: column; gap: 5px; }
+.side .sun-room { display: grid; grid-template-columns: 1fr; gap: 3px; justify-content: stretch; text-align: left; padding: 7px 10px; } .sun-room span { display: flex; justify-content: space-between; gap: 8px; } .sun-room em { font-style: normal; color: var(--muted); font-size: 12px; } .sun-room:disabled { opacity: .62; cursor: default; }
+.sun-room i { position: relative; height: 6px; border-radius: 4px; background: var(--line); overflow: hidden; } .sun-room u { position: absolute; top: 0; bottom: 0; background: #f2b441; } .sun-room s { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); }
+.sun-room.lit { border-color: #f2b441 !important; box-shadow: inset 3px 0 0 #f2b441; }
+.sun-h { font: 600 11px system-ui; color: #7a4a00; background: rgba(255, 236, 196, .9); border-radius: 6px; padding: 1px 5px; white-space: nowrap; }
+
 @media (max-width: 760px) {
   .side { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 46vh; border-radius: 20px 20px 0 0; border-width: 1px 0 0; }
   .side.full { max-height: 88vh; } .side.closed { transform: translateY(calc(100% + 20px)); }
@@ -166,6 +188,7 @@ label.check { display: flex; align-items: center; gap: 6px; }
   .modebar { top: 58px; bottom: auto; left: 8px; right: 8px; transform: none; max-width: none; overflow-x: auto; gap: 4px; padding: 4px; border-radius: 14px; } .modebar.shifted { left: 8px; } .mgroup { flex: none; } .mbtn { min-width: 48px; padding: 5px 6px; }
   .topbar { top: 8px; right: 8px; gap: 4px; } .ibtn { width: 38px; height: 38px; }
   .toast { bottom: 24px; } .joy { bottom: calc(46vh + 20px); } .joy-ud { bottom: calc(46vh + 20px); }
+  .sunbar, .sunbar.shiftL, .sunbar.shiftR, .sunbar.shiftL.shiftR { left: 50%; bottom: 66px; width: calc(100vw - 16px); gap: 6px; padding: 5px 6px; } .side:not(.closed) ~ .sunbar { bottom: calc(46vh + 8px); } .side.full:not(.closed) ~ .sunbar { display: none; } .sun-t { width: 104px; } .sun-t b { font-size: 18px; } .sun-t small { font-size: 10px; }
   .steps3 { grid-template-columns: 1fr; } .modal-card { padding: 20px 16px 14px; }
   .tr-top { gap: 6px; } .tr-name { width: 100%; order: 2; } .tr-steps { order: 3; width: 100%; flex: none; } .tr-step span { display: none; } .tr-step.on span { display: inline; }
   .tr-main { flex-direction: column; } .tr-panel { width: auto; border-left: 0; border-top: 1px solid var(--line); max-height: 44vh; padding: 10px 12px; }
