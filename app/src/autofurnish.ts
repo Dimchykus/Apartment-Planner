@@ -211,7 +211,9 @@ function wallCands(ctx: Ctx, w: number, d: number): Cand[] {
 /** dining tables (rectangular or round): chairs tuck under them */
 const isTable = (t: FType) => t === 'diningTable' || t === 'roundTable'
 /** Lies under or behind other things: overlapping them is fine. */
-const THIN = new Set<FType>(['rug', 'wallPanel'])
+const THIN = new Set<FType>(['rug', 'wallPanel', 'curtains'])
+/** Soft things that never block a door. */
+const SOFT = new Set<FType>(['rug', 'curtains'])
 const isDesk = (t: FType) => t === 'desk' || t === 'gamingDesk' || t === 'cornerDesk'
 const under = (c: FType, t: FType) => (c === 'chair' && isTable(t)) || ((c === 'officeChair' || c === 'gamingChair') && isDesk(t))
 /** A chair pushed under its table or desk: the two may overlap. */
@@ -978,8 +980,8 @@ export function misplacedReason(f: Furn, nodes: Record<string, Pt>, customWalls:
   if (!fits) return 'sticks out of the room / into a wall'
   const z = zones([...baseWalls, ...customWalls], nodes)
   if (z.custom.some((q) => os.some((o) => overlaps(o, q)))) return 'goes through a wall you added'
-  if (y0 < 2.0 && f.type !== 'rug' && z.doors.some((q) => os.some((o) => overlaps(o, q)))) return 'blocks a door'
-  if (y0 + h > 1.2 && f.type !== 'shower' && f.type !== 'rug' && f.type !== 'curtains' && !(f.type === 'kitchen' && f.low) && z.windows.some((q) => os.some((o) => overlaps(o, q)))) return 'stands in front of a window'
+  if (y0 < 2.0 && !SOFT.has(f.type) && z.doors.some((q) => os.some((o) => overlaps(o, q)))) return 'blocks a door'
+  if (y0 + h > 1.2 && f.type !== 'shower' && !SOFT.has(f.type) && !(f.type === 'kitchen' && f.low) && z.windows.some((q) => os.some((o) => overlaps(o, q)))) return 'stands in front of a window'
   for (const g of others) {
     if (g.id === f.id) continue
     if (THIN.has(f.type) || THIN.has(g.type)) continue
@@ -1018,7 +1020,7 @@ export const misplaced = (f: Furn, nodes: Record<string, Pt>, customWalls: Wall[
 
 /** If an item blocks a door's swing zone, return that door's wall, opening, and state key. */
 export function blockingDoor(f: Furn, nodes: Record<string, Pt>, customWalls: Wall[]): { wall: Wall; opening: Opening; key: string } | null {
-  if ((f.y ?? 0) >= 2.0 || f.type === 'rug') return null
+  if ((f.y ?? 0) >= 2.0 || SOFT.has(f.type)) return null
   const os = obbsOf(f)
   for (const wall of [...baseWalls, ...customWalls]) {
     const A = toM(nodes[wall.a]), B = toM(nodes[wall.b]), L = dist(A, B)
@@ -1143,14 +1145,14 @@ export function overflowZones(f: Furn, nodes: Record<string, Pt>, customWalls: W
       const poly = clipOBB(cs, q)
       if (poly.length >= 3) out.push({ poly, kind: 'custom', label: 'added wall', y0, y1 })
     }
-    if (y0 < 2.0 && f.type !== 'rug') {
+    if (y0 < 2.0 && !SOFT.has(f.type)) {
       for (const q of z.doors) {
         if (!overlaps(o, q)) continue
         const poly = clipOBB(cs, q)
         if (poly.length >= 3) out.push({ poly, kind: 'door', label: 'blocks door', y0, y1: Math.min(y1, 2.05) })
       }
     }
-    if (y1 > 1.2 && f.type !== 'shower' && f.type !== 'rug' && !(f.type === 'kitchen' && f.low)) {
+    if (y1 > 1.2 && f.type !== 'shower' && !SOFT.has(f.type) && !(f.type === 'kitchen' && f.low)) {
       for (const q of z.windows) {
         if (!overlaps(o, q)) continue
         const poly = clipOBB(cs, q)
@@ -1315,6 +1317,7 @@ export function probePin(type: FType, pin: Pt, furn: Furn[], nodes: Record<strin
   const gone = new Set(furn.filter((f) => f.type === type).map((f) => f.id))
   const others = furn.filter((f) => !gone.has(f.id) && !(f.group && gone.has(f.group)))
   for (const g of others) {
+    if (g.type === 'curtains') continue // nothing has to make room for them
     const gs = sizeOf(g), o = mk(g.x, g.z, g.rot, gs.w, gs.d)
     if ((g.y ?? 0) > 0.3) ctx.shelves.push(o); else ctx.placed.push({ o, h: gs.h })
   }

@@ -232,6 +232,25 @@ try {
     assert.ok(overflowZones(tableOnChaise, st.getState().nodes, [], [sofa, tableOnChaise]).some((z) => z.kind === 'item'))
   })
 
+  test('Curtains have no hitbox: furniture may stand in them, and they may hang at windows and doors', () => {
+    reset()
+    const { nodes } = useStore.getState()
+    const at = { x: 4.2, z: 5.5, rot: 0 }
+    const curtains = { id: 'cu1', type: 'curtains', ...at, y: 0.02 }, bed = { id: 'bd1', type: 'bed', ...at }
+    const solid = { id: 'ds1', type: 'dresser', ...at }
+    for (const [f, g] of [[curtains, solid], [solid, curtains]]) {
+      assert.equal(misplacedReason(f, nodes, [], [f, g]), null)
+      assert.equal(overflowZones(f, nodes, [], [f, g]).length, 0)
+    }
+    assert.equal(misplacedReason(solid, nodes, [], [solid, bed]), 'overlaps ' + CATALOG.bed.label.toLowerCase(), 'other furniture still collides')
+    const m = (v) => v / planMod.PX_PER_M
+    for (const w of planMod.walls) for (const o of openingsOf(w, nodes)) {
+      const [a, b] = [nodes[w.a], nodes[w.b]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = (o.from + o.to) / 2 / L
+      const hung = { id: 'cu2', type: 'curtains', x: m(a[0] + (b[0] - a[0]) * t), z: m(a[1] + (b[1] - a[1]) * t), rot: 0, y: 0.02 }
+      assert.ok(overflowZones(hung, nodes, []).every((z) => z.kind === 'wall'), 'curtains never block a window or a door')
+    }
+  })
+
   const sunMod = await server.ssrLoadModule('/src/lib/sun.ts')
   const wallMod = await server.ssrLoadModule('/src/lib/wallGeom.ts')
   test('Sun: height, direction and sunrise match the almanac for Kyiv', () => {
