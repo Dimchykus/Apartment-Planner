@@ -14,6 +14,7 @@ import { SunPath, SunScene } from './Sun'
 import { SunBar } from './ui/SunPanel'
 import { RoomsLayer } from './Rooms'
 import { Electrics } from './Electrics'
+import { Utilities } from './Utilities'
 import { m, initialNodes } from './plan'
 import { useStore } from './store'
 import { useUI, isTouch, simDark } from './ui/uiStore'
@@ -95,7 +96,7 @@ function ViewShift() {
     if ((!open && !toolsShown) || walking) { (camera as THREE.PerspectiveCamera).clearViewOffset?.(); camera.updateProjectionMatrix(); return }
     const c = camera as THREE.PerspectiveCamera
     if (narrow) c.setViewOffset?.(size.width, size.height, 0, size.height * (full ? 0.3 : 0.17), size.width, size.height)
-    else c.setViewOffset?.(size.width, size.height, -176 + (toolsShown ? 176 : 0), 0, size.width, size.height)
+    else c.setViewOffset?.(size.width, size.height, (open ? -176 : 0) + (toolsShown ? 176 : 0), 0, size.width, size.height)
     c.updateProjectionMatrix()
     return () => { c.clearViewOffset?.(); c.updateProjectionMatrix() }
   }, [camera, size.width, size.height, open, full, mode, toolsShown])
@@ -103,6 +104,7 @@ function ViewShift() {
 }
 
 // the render window carries the whole Blender script, so it is loaded only when opened
+const PanelPage = lazy(() => import('./ui/PanelPage').then((x) => ({ default: x.PanelPage })))
 const RenderDialog = lazy(() => import('./ui/RenderDialog').then((x) => ({ default: x.RenderDialog })))
 
 /** ?debug exposes the scene for automated tests. */
@@ -242,16 +244,19 @@ export default function App() {
   const showFps = useUI((s) => s.showFps)
   const viewReset = useUI((s) => s.viewReset)
   const tracerOpen = !!tracer
+  const page = useUI((s) => s.page)
   const renderOpen = useUI((x) => x.renderOpen)
   const post = q !== 'low' && !isTouch // ambient occlusion, bloom and anti-aliasing passes: desktop only
   const fly = mode === 'fly'
   const walk = mode === 'walk'
   const wallView = !walk && !fly ? wallViewRaw : null
   const view2d = on2d && !walk && !fly && !wallView // flat top-down 2D view
-  const op = overlay ? flatOpacity : 1
+  const nets = mode === 'utilities' // wires and pipes: walls and furniture turn to glass
+  const solid = useUI((s) => s.net.solid)
+  const op = nets ? solid : overlay ? flatOpacity : 1
   const wallsView = useUI((s) => s.wallsView)
   const wallEdit = mode === 'walls' || mode === 'openings' // these modes need every wall in place
-  const cut: WallsView = walk || fly || wallView || wallEdit || view2d || overlay ? 'full' : wallsView
+  const cut: WallsView = walk || fly || wallView || wallEdit || view2d || overlay || nets ? 'full' : wallsView
   const scenery = !view2d && env !== 'off' && q !== 'low'
   const dark = theme === 'dark'
   const sim = useUI((s) => s.sunOn), roof = useUI((s) => s.sunRoof) // sun simulation: light by the clock, a ceiling that keeps the sun out
@@ -311,13 +316,14 @@ export default function App() {
           </>)}
           {sim && !walk && !fly && !wallView && <SunPath cx={cx} cz={cz} fw={fw} fh={fh} flat2d={view2d} />}
           <Flat ceiling={walk} roof={sim ? roof : undefined} opacity={op} />
-          <Electrics view2d={view2d && !sim} ceiling2d={ceiling2d} ceiling={walk || fly || !!wallView} pendants={cut !== 'down'} />
+          <Electrics view2d={view2d && !sim && !nets} ceiling2d={ceiling2d} ceiling={walk || fly || !!wallView} pendants={cut !== 'down'} />
           <Furniture editable={mode === 'furniture' || mode === 'move' || mode === 'dims'} movable={mode === 'move'} showBad={mode === 'furniture' || mode === 'move'} opacity={op} />
           {overlay && <PlanOverlay key={flatId} opacity={1 - flatOpacity} />}
           {mode === 'walls' && <WallHandles />}
           {mode === 'dims' && <Dimensions />}
           {(mode === 'furniture' || mode === 'move' || mode === 'dims') && <ItemWallDims />}
           {mode === 'rooms' && <RoomsLayer />}
+          {nets && <Utilities plan2d={view2d} />}
           <DragPlane />
           <Guides />
         </Suspense>
@@ -359,6 +365,7 @@ export default function App() {
       <Toast />
       <Help />
       <AiConnect />
+      {page === 'panel' && <Suspense fallback={null}><PanelPage /></Suspense>}
       {renderOpen && <Suspense fallback={null}><RenderDialog /></Suspense>}
       {tracerOpen && <Tracer key={tracer!.id ?? 'new'} />}
     </div>

@@ -1,11 +1,13 @@
 import { memo, useMemo } from 'react'
 import * as THREE from 'three'
 import { Line } from '@react-three/drei'
-import { rooms, insetRoom, m, PX_PER_M, CEILING } from './plan'
-import { useStore, useAllWalls } from './store'
+import { rooms, insetRoom, m, CEILING } from './plan'
+import { useStore } from './store'
 import { useUI, isTouch, simDark } from './ui/uiStore'
-import { lightKey, type Light } from './wiring'
+import { lightKey, type Light, type LightGroup } from './wiring'
 import { attach, shown, wallAt } from './lib/cutaway'
+import { useNets } from './useNets'
+import { Fittings } from './Fittings'
 import { TRIM } from './materials'
 import { Baked } from './modelKit'
 import { defaultKind } from './autofurnish'
@@ -82,16 +84,13 @@ function Fixture({ l, on, ceiling, kind }: { l: Light; on: boolean; ceiling: boo
 /** Ceiling lights (with real light when on), wall switches, and in the 2D view the lighting plan with switch wiring. */
 export const Electrics = memo(function Electrics({ view2d, ceiling2d, ceiling, pendants }: { view2d: boolean; ceiling2d: boolean; ceiling: boolean /* the lamps in the ceiling are drawn */; pendants: boolean }) {
   const lights = useStore((s) => s.lights)
-  const switches = useStore((s) => s.switches)
-  const nodes = useStore((s) => s.nodes)
-  const walls = useAllWalls()
+  const plan = useNets(), switches = plan.points.filter((q) => q.kind === 'switch') // the same ones as in the Utilities mode
   const mode = useStore((s) => s.mode)
   const q = useUI((s) => s.quality)
   const isOn = useLightOn()
   const roomKinds = useStore((s) => s.roomKinds)
   const kindOf = (id: string) => { const r = rooms.find((q) => q.id === id); return roomKinds[id] ?? (r ? defaultKind(r) : undefined) }
   const env = useUI((s) => s.env), dusk = useUI((s) => (s.sunOn ? simDark(s) : env === 'night' || env === 'sunset')) // by day a lamp only adds a little
-  const wallOf = useMemo(() => new Map(walls.map((w) => [w.id, w])), [walls])
 
   // one real light per room (the pendant / first spot): enough to light the room, cheap enough for phones
   const sources = useMemo(() => {
@@ -101,14 +100,7 @@ export const Electrics = memo(function Electrics({ view2d, ceiling2d, ceiling, p
   }, [lights])
   const maxSources = q === 'low' ? 0 : isTouch ? 3 : q === 'med' ? 6 : 12 // every real light makes every pixel dearer
 
-  const swPos = (s: (typeof switches)[number]) => {
-    const w = wallOf.get(s.wall)
-    if (!w) return null
-    const A = nodes[w.a], B = nodes[w.b], L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1
-    const ux = (B[0] - A[0]) / L, uy = (B[1] - A[1]) / L, nx = -uy * s.side, nz = ux * s.side, off = w.thick / PX_PER_M / 2 + 0.008
-    return { x: m(A[0] + ux * s.s) + nx * off, z: m(A[1] + uy * s.s) + nz * off, rot: Math.atan2(nx, nz), nx, nz }
-  }
-  const act = (e: { stopPropagation: () => void }, s: (typeof switches)[number]) => { e.stopPropagation(); for (const r of s.rooms) useStore.getState().toggleLight(r, s.group) }
+  const act = (e: { stopPropagation: () => void }, s: (typeof switches)[number]) => { e.stopPropagation(); for (const r of s.rooms ?? []) useStore.getState().toggleLight(r, s.group as LightGroup) }
   const clickable = mode === 'view' || mode === 'sun' || mode === 'walk' || mode === 'fly'
 
   return (
@@ -116,12 +108,11 @@ export const Electrics = memo(function Electrics({ view2d, ceiling2d, ceiling, p
       {lights.map((l) => (pendants || l.kind !== 'pendant') && <Fixture key={l.id} l={l} on={isOn(l.room, l.group)} ceiling={ceiling} kind={kindOf(l.room)} />)}
       {sources.slice(0, maxSources).map((l) => <pointLight key={l.id} position={[l.x, 2.3, l.z]} intensity={isOn(l.room, 'main') ? (dusk ? 5.5 : 1.8) : 0} distance={9} decay={2} color={dusk ? WARM : '#ffe8cb'} />)}
 
-      {switches.map((s) => {
-        const p = swPos(s)
-        if (!p) return null
-        const on = s.rooms.some((r) => isOn(r, s.group))
+      {mode !== 'utilities' && <Fittings plan={plan} />}
+      {mode !== 'utilities' && switches.map((s) => {
+        const on = !!s.rooms?.some((r) => isOn(r, s.group as LightGroup))
         return (
-          <group key={s.id} ref={attach(s.wall, 'on')} position={[p.x, s.y, p.z]} rotation={[0, p.rot, 0]} userData={{ interact: { type: 'switch', rooms: s.rooms, group: s.group } }}>
+          <group key={s.id} ref={attach(s.wall ?? null, 'on')} position={[s.x, s.y, s.z]} rotation={[0, Math.atan2(s.nx, s.nz), 0]} userData={{ interact: { type: 'switch', rooms: s.rooms, group: s.group } }}>
             <mesh castShadow onClick={clickable ? (e) => { if (shown(e.eventObject)) act(e, s) } : undefined} userData={{ interact: { type: 'switch', rooms: s.rooms, group: s.group } }}>
               <boxGeometry args={[0.085, 0.085, 0.01]} /><meshStandardMaterial color={TRIM} roughness={0.35} />
             </mesh>
@@ -140,18 +131,10 @@ export const Electrics = memo(function Electrics({ view2d, ceiling2d, ceiling, p
 /** 2D lighting plan: ceiling light symbols, switches on the walls and thin wires from each switch to the lights it controls. */
 function LightingPlan2D({ ceiling }: { ceiling: boolean }) {
   const lights = useStore((s) => s.lights)
-  const switches = useStore((s) => s.switches)
+  const plan = useNets(), switches = plan.points.filter((q) => q.kind === 'switch' && q.rooms?.length)
   const nodes = useStore((s) => s.nodes)
-  const walls = useAllWalls()
   const isOn = useLightOn()
   const Y = CEILING + 0.4
-  const wallOf = new Map(walls.map((w) => [w.id, w]))
-  const swXZ = (s: (typeof switches)[number]): [number, number] | null => {
-    const w = wallOf.get(s.wall)
-    if (!w) return null
-    const A = nodes[w.a], B = nodes[w.b], L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1
-    return [m(A[0] + ((B[0] - A[0]) / L) * s.s), m(A[1] + ((B[1] - A[1]) / L) * s.s)]
-  }
   return (
     <group>
       {ceiling && rooms.filter((r) => !r.skip).map((r) => {
@@ -159,10 +142,9 @@ function LightingPlan2D({ ceiling }: { ceiling: boolean }) {
         return <mesh key={r.id} rotation={[Math.PI / 2, 0, 0]} position={[0, CEILING + 0.05, 0]}><shapeGeometry args={[shape]} /><meshBasicMaterial color="#f4efe3" transparent opacity={0.72} side={THREE.DoubleSide} depthWrite={false} /></mesh>
       })}
       {switches.map((s) => {
-        const p = swXZ(s)
-        if (!p) return null
+        const p: [number, number] = [s.x, s.z]
         // wiring: switch -> nearest lamp -> next nearest ... (one run per room, like a real circuit)
-        const left = lights.filter((l) => s.rooms.includes(l.room) && l.group === s.group)
+        const left = lights.filter((l) => s.rooms!.includes(l.room) && l.group === s.group)
         const pts: [number, number, number][] = [[p[0], Y, p[1]]]
         let cur: [number, number] = p
         while (left.length) {
@@ -183,10 +165,7 @@ function LightingPlan2D({ ceiling }: { ceiling: boolean }) {
           </group>
         )
       })}
-      {switches.map((s) => {
-        const p = swXZ(s)
-        return p ? <mesh key={s.id} position={[p[0], Y, p[1]]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.2, 0.2]} /><meshBasicMaterial color="#c0392b" depthTest={false} /></mesh> : null
-      })}
+      {switches.map((s) => <mesh key={s.id} position={[s.x, Y, s.z]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.2, 0.2]} /><meshBasicMaterial color="#c0392b" depthTest={false} /></mesh>)}
     </group>
   )
 }

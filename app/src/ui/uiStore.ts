@@ -42,7 +42,20 @@ function probe(q: Quality) {
 }
 if (isTouch && typeof addEventListener === 'function') addEventListener('pagehide', endProbe)
 
+/** What the Utilities mode (wires, panel, pipes) shows. Nothing of it is saved. */
+export type NetView = {
+  power: boolean; light: boolean; earth: boolean; feed: boolean; water: boolean; drain: boolean; vent: boolean // layers
+  cores: boolean                  // every cable as its L, N and PE wires
+  line: string | null             // circuit or pipe that stands out
+  point: string | null            // selected socket, switch, lamp …
+  place: { what: 'socket' | 'move' | 'panel' | 'inverter' | 'riser'; id?: string } | null // the next click on the floor puts this at the nearest wall
+  solid: number                   // how visible walls and furniture are (0..1)
+}
 type UI = {
+  net: NetView
+  setNet: (p: Partial<NetView>) => void
+  page: 'panel' | null            // full-screen page over the flat (?page=panel); the browser's Back closes it
+  setPage: (p: UI['page']) => void
   menuOpen: boolean
   toolsOpen: boolean              // the right-hand panel with the tools of the current mode
   sheetTab: 'general' | 'tools'   // phones: which part the bottom sheet shows
@@ -125,6 +138,15 @@ const today = () => { const d = new Date(); return String(d.getMonth() + 1).padS
 export const simDark = (s: Pick<UI, 'sunPlace' | 'sunDay' | 'sunHour'>) => sunPosition({ place: s.sunPlace, day: s.sunDay, hour: s.sunHour }).alt < 1.5
 
 export const useUI = create<UI>((set, get) => ({
+  net: { power: true, light: true, earth: true, feed: true, water: true, drain: true, vent: true, cores: false, line: null, point: null, place: null, solid: 0.2 },
+  setNet: (p) => set((s) => ({ net: { ...s.net, ...p } })),
+  page: qs.get('page') === 'panel' ? 'panel' : null,
+  setPage: (page) => {
+    if (page === get().page) return
+    set({ page })
+    const u = new URL(location.href)
+    if (page) { u.searchParams.set('page', page); history.pushState(null, '', u) } else { u.searchParams.delete('page'); history.replaceState(null, '', u) }
+  },
   menuOpen: qs.has('menu') ? qs.get('menu') !== '0' : saved.menuOpen ?? true,
   sheetFull: false,
   toolsOpen: true,
@@ -210,3 +232,4 @@ useUI.subscribe((s) => {
 probe(useUI.getState().quality)
 if (crashed) setTimeout(() => useUI.setState({ toast: null }), 6000)
 useUI.setState({}) // writes the settings once, so a rescued mode is saved even if nothing else changes
+if (typeof addEventListener === 'function') addEventListener('popstate', () => useUI.setState({ page: new URLSearchParams(location.search).get('page') === 'panel' ? 'panel' : null }))

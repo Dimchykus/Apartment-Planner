@@ -40,6 +40,9 @@ const P: Record<string, string> = {
   sparkles: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8zM5 3l.6 1.4L7 5l-1.4.6L5 7l-.6-1.4L3 5l1.4-.6z',
   play: 'M6 4l14 8-14 8z',
   pause: 'M8 4v16M16 4v16',
+  bolt: 'M13 2L3 14h8l-1 8 10-12h-8z',
+  drop: 'M12 2.7l5.7 5.7a8 8 0 1 1-11.4 0z',
+  battery: 'M3 7h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM23 11v2M6 10v4M10 10v4',
   palette: 'M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z',
 }
 export const Icon = ({ n, size = 18 }: { n: keyof typeof P | string; size?: number }) => (

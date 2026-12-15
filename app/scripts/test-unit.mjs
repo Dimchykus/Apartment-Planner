@@ -276,6 +276,194 @@ try {
     assert.ok(west.Loggia.total > west['Kitchen-living'].total, 'the open loggia gets more sun than the room behind it')
   })
 
+  // ── wires, panel and pipes
+  const netMod = await server.ssrLoadModule('/src/lib/nets.ts')
+  const panelMod = await server.ssrLoadModule('/src/lib/panel.ts')
+  const plan48 = (nets = {}) => { useStore.getState().switchFlat(FLATS[0].id); return netMod.planNets({ ...useStore.getState(), nets }) }
+  const problems = (p) => panelMod.checkPanel(p.panel, p.loads, p.inverter, p.unserved.map((q) => q.name)).filter((i) => i.level === 'bad').map((i) => i.text)
+
+  test('Utilities: the panel hangs to the right of the front door and every point gets a cable from it', () => {
+    const p = plan48()
+    const hall = planMod.rooms.find((r) => r.name === 'Hall').id
+    assert.equal(p.panelAt.room, hall)
+    assert.ok(p.panelAt.x > 14.5 && p.panelAt.z < 6.6, 'the front door of flat 48 is on the right of the plan: coming in, "right" is up')
+    for (const room of planMod.rooms) assert.ok(p.points.some((q) => q.kind === 'switch' && q.rooms.includes(room.id)), room.name + ' has a light switch')
+    assert.deepEqual(p.unserved, [])
+    const reached = new Set(p.runs.map((r) => r.to))
+    assert.deepEqual(p.points.filter((q) => !reached.has(q.id)).map((q) => q.name), [])
+    for (const l of p.lines) assert.ok(Number.isFinite(l.len) && l.len > l.load.len * 0.9 && l.load.len < 60, l.dev.label + ' has a sane length')
+    assert.deepEqual(problems(p), [])
+  })
+  test('Utilities: cables and pipes never run at an angle, and stay out of windows and doors', () => {
+    for (const nets of [{}, { run: 'floor', pipes: 'tee' }]) for (const r of plan48(nets).runs) for (let i = 1; i < r.pts.length; i++) {
+      const [a, b] = [r.pts[i - 1], r.pts[i]], up = Math.abs(a[1] - b[1]), flat = Math.hypot(a[0] - b[0], a[2] - b[2])
+      if (r.layer !== 'drain') assert.ok(up < 0.02 || flat < 0.02, `${r.line}: ${a.map((v) => v.toFixed(2))} to ${b.map((v) => v.toFixed(2))}`) // drains have their slope
+      if (up < 0.3) continue
+      for (const w of planMod.walls) for (const o of openingsOf(w, useStore.getState().nodes)) { // an upright piece inside the wall of an opening
+        const [A, B] = [w.a, w.b].map((k) => useStore.getState().nodes[k].map((v) => planMod.m(v))), L = Math.hypot(B[0] - A[0], B[1] - A[1]), s = ((a[0] - A[0]) * (B[0] - A[0]) + (a[2] - A[1]) * (B[1] - A[1])) / L
+        const off = Math.abs((a[0] - A[0]) * (B[1] - A[1]) - (a[2] - A[1]) * (B[0] - A[0])) / L
+        assert.ok(off > 0.05 || s < planMod.m(o.from) || s > planMod.m(o.to) || Math.max(a[1], b[1]) <= o.sill + 0.01 || Math.min(a[1], b[1]) >= o.top - 0.01, `${r.line} goes through a ${o.kind} in ${w.id}`)
+      }
+    }
+  })
+  test('Utilities: every tap and drain is connected to a riser, hot water only where it is used', () => {
+    const p = plan48(), of = (k) => p.wet.filter((q) => q.kind === k).map((q) => q.name).sort()
+    assert.deepEqual(of('hot'), ['Kitchen sink', 'Shower', 'Washbasin'])
+    assert.deepEqual(of('cold'), ['Dishwasher', 'Kitchen sink', 'Shower', 'Toilet', 'Washbasin', 'Washing machine'])
+    assert.ok(p.pipes.some((b) => b.size === 'Ø110') && p.pipes.every((b) => b.len > 0 && b.len < 60))
+    assert.ok(p.runs.filter((r) => r.layer === 'hot' || r.layer === 'cold').every((r) => r.len < 25))
+    const water = (q) => q.pipes.filter((b) => b.what !== 'Drain').reduce((s, b) => s + b.len, 0)
+    assert.ok(water(plan48({ pipes: 'tee' })) < water(p), 'branches take less pipe than a manifold')
+  })
+  test('Utilities: every socket knows its cable back to the panel and how many sockets stand in its frame', () => {
+    for (const split of ['use', 'room']) {
+      const p = plan48({ split })
+      for (const q of p.points.filter((t) => t.kind !== 'bond')) {
+        let sum = 0, id = q.id
+        for (let k = 0; id && k < 60; k++) { const r = p.runs.find((t) => t.to === id && t.layer !== 'earth'); for (let i = 1; i < r.pts.length; i++) sum += Math.hypot(...[0, 1, 2].map((d) => r.pts[i][d] - r.pts[i - 1][d])); id = p.ways.get(id).via }
+        assert.equal(id, null, q.name + ' leads to the panel'); assert.ok(Math.abs(sum - p.ways.get(q.id).len) < 0.01, q.name)
+      }
+      for (const l of p.lines) assert.ok(Math.abs(Math.max(...l.points.map((q) => p.ways.get(q.id).len)) - l.load.len) < 0.01)
+    }
+    const one = plan48(), desk = one.points.find((q) => q.name === 'Work desk'), four = plan48({ count: { [desk.id]: 4 } }), d4 = four.points.find((q) => q.id === desk.id)
+    assert.equal(desk.n, undefined); assert.equal(d4.n, 4); assert.equal(d4.watts, desk.watts + 600)
+    const own = plan48({ add: [{ id: 'own1', x: 11.8, z: 7.6, y: 0.3, name: 'Socket' }], count: { own1: 3 } }).points.find((q) => q.id === 'own1') // in the corner, right beside a door
+    const w = planMod.walls.find((q) => q.id === own.wall), [A, B] = [w.a, w.b].map((k) => useStore.getState().nodes[k].map((v) => planMod.m(v))), L = Math.hypot(B[0] - A[0], B[1] - A[1]), s = ((own.x - A[0]) * (B[0] - A[0]) + (own.z - A[1]) * (B[1] - A[1])) / L
+    assert.ok(openingsOf(w, useStore.getState().nodes).every((o) => s + 0.11 < planMod.m(o.from) || s - 0.11 > planMod.m(o.to) || o.sill > 0.35), 'the whole frame stays clear of the door')
+    assert.ok(s > 0.15 && s < L - 0.15, 'and out of the corner')
+  })
+  test('Utilities: only cold water comes in; cold and hot leave from the water heater over the washing machine', () => {
+    for (const pipes of ['manifold', 'tee']) {
+      const p = plan48({ pipes }), f = useStore.getState().furniture, h = f.find((q) => q.type === 'boiler'), w = f.find((q) => q.type === 'washer')
+      assert.ok(Math.hypot(h.x - w.x, h.z - w.z) < 0.15 && h.y > 1.2)
+      assert.equal(misplacedReason(h, useStore.getState().nodes, [], f), null)
+      const main = p.risers.find((r) => r.id === p.water.main), near = (q, x, z) => Math.hypot(q[0] - x, q[2] - z) < 0.25
+      const ends = (k) => p.runs.filter((r) => r.layer === k).flatMap((r) => [r.pts[0], r.pts.at(-1)])
+      assert.equal(main.id, 'riser-bath')
+      assert.ok(ends('cold').some((q) => near(q, main.x, main.z)), 'cold comes from the riser')
+      for (const r of p.risers) assert.ok(!ends('hot').some((q) => Math.hypot(q[0] - r.x, q[2] - r.z) < 0.05), 'no hot water from a riser')
+      const tank = [h.x - 0.2255 * Math.sin(h.rot), h.z - 0.2255 * Math.cos(h.rot)]
+      for (const k of ['cold', 'hot']) assert.ok(ends(k).some((q) => near(q, ...tank) && q[1] > 1.2), k + ' at the tank')
+      for (const t of p.wet.filter((q) => q.kind !== 'drain')) assert.ok(ends(t.kind).some((q) => Math.hypot(q[0] - t.x, q[1] - t.y, q[2] - t.z) < 0.03), t.name + ' ' + t.kind)
+      const line = p.lines.find((l) => l.dev.keys.includes('boiler'))
+      assert.equal(line.dev.amps, 16); assert.equal(panelMod.wiringOf(p.panel).get(line.dev.id).rcd.ma, 30)
+    }
+  })
+  test('Utilities: a fan in the ventilation of the kitchen and the bathroom, on a line of its own from the panel', () => {
+    const p = plan48(), fans = p.points.filter((q) => q.kind === 'fan')
+    assert.deepEqual(fans.map((q) => q.name).sort(), ['Fan: Bathroom', 'Fan: Kitchen-living'])
+    for (const f of fans) {
+      assert.ok(f.y > 2.3 && f.wall, 'high on a wall')
+      const sw = p.points.filter((q) => q.kind === 'switch' && q.key === 'vent' && q.group === f.group)
+      assert.equal(sw.length, 1, f.name + ' has a switch')
+      assert.ok(p.runs.some((r) => r.to === f.id))
+    }
+    const line = p.lines.find((l) => l.dev.keys.includes('vent'))
+    assert.equal(line.points.length, 4)
+    assert.equal(panelMod.wiringOf(p.panel).get(line.dev.id).rcd.ma, 30)
+  })
+  test('Utilities: the sewer falls towards the riser all the way, and a fixture that is too far is reported', () => {
+    const p = plan48(), pipes = p.runs.filter((r) => r.layer === 'drain')
+    assert.ok(pipes.length > 10)
+    for (const r of pipes) for (let i = 1; i < r.pts.length; i++) { // from the riser outwards a pipe only goes up; the last drop to a low tray is what the note is about
+      const [a, b] = [r.pts[i - 1], r.pts[i]], flat = Math.hypot(a[0] - b[0], a[2] - b[2])
+      if (flat > 0.15) assert.ok(b[1] > a[1], 'a flat piece of sewer')
+    }
+    assert.ok(p.notes.some((n) => n.about === 'pipes' && n.text.startsWith('Shower')))
+    const near = plan48({ risers: [...p.risers, { id: 'own', x: 11.9, z: 9.4 }] })
+    assert.ok(!near.notes.some((n) => n.text.startsWith('Shower')), 'a riser next to the shower solves it')
+  })
+  test('Panel: an inverter gets its own section, for automatic and hand-made panels, and leaves without a trace', () => {
+    const inverter = netMod.DEFAULT_INVERTER, own = plan48().panel
+    for (const p of [plan48({ inverter }), plan48({ inverter, panel: panelMod.withInverter(own, inverter) })]) {
+      assert.deepEqual(problems(p), [])
+      const by = (key) => p.lines.find((l) => l.dev.keys.some((k) => k.startsWith(key)))
+      assert.ok(by('light:').backup && by('fridge').backup && by('net').backup)
+      assert.ok(!by('hob').backup && !by('washer').backup && !by('inverter').backup)
+    }
+    const mixed = panelMod.withInverter(own, inverter), used = panelMod.wiringOf(mixed)
+    for (const d of panelMod.allDevices(mixed).filter((q) => q.kind === 'rcd')) assert.ok([...used.values()].some((q) => q.rcd === d), d.label + ' still protects something')
+    const back = panelMod.withoutInverter(panelMod.withInverter(own, inverter))
+    assert.ok(!panelMod.allDevices(back).some((d) => d.kind === 'changeover' || d.keys?.includes('inverter')))
+    const moved = panelMod.setBackup(plan48({ inverter }).panel, 'c-washer', true)
+    assert.ok(panelMod.wiringOf(moved).get('c-washer').backup)
+    assert.ok(!panelMod.wiringOf(panelMod.setBackup(moved, 'c-washer', false)).get('c-washer').backup)
+  })
+  test('Utilities: the inverter hangs in the wardrobe beside the panel, 3×6 to it and 2×6 back', () => {
+    const p = plan48({ inverter: netMod.DEFAULT_INVERTER }), q = p.inverterAt, box = useStore.getState().furniture.find((f) => f.id === 'hallwd2'), { w, d } = catMod.sizeOf(box)
+    assert.ok(Math.abs(q.x - box.x) < w / 2 - 0.15 && Math.abs(q.z - box.z) < d / 2 + 0.02, `inverter at ${q.x.toFixed(2)}, ${q.z.toFixed(2)}`)
+    assert.ok(Math.hypot(q.x - p.panelAt.x, q.z - p.panelAt.z) < 0.7)
+    const inv = panelMod.inverterUnit(p.inverter), bat = panelMod.batteryUnit(p.inverter)
+    assert.deepEqual([bat.w, bat.h, bat.d, inv.w, inv.h, inv.d], [0.42, 0.68, 0.16, 0.33, 0.58, 0.232])
+    assert.ok(q.x - bat.w / 2 > box.x - w / 2 && q.x + bat.w / 2 < box.x + w / 2, 'the battery fits into the wardrobe')
+    assert.ok(q.y - inv.h / 2 > bat.h + 0.2 && q.y + inv.h / 2 < 2.4, 'the inverter hangs clear of the battery')
+    assert.ok(q.x + inv.w / 2 < p.panelAt.x - 0.1, 'and does not touch the panel')
+    const to = p.runs.find((r) => r.to === 'inverter'), back = p.runs.find((r) => r.line === 'inv-out')
+    assert.deepEqual([to.size, back.size], ['3×6', '2×6'])
+    for (const r of [to, back]) assert.ok(r.len < 3.2, 'straight round the corner, not over the ceiling: ' + r.len.toFixed(1))
+    assert.ok(p.cables.some((b) => b.size === '2×6' && b.what.includes('L, N)')))
+  })
+  test('Panel: one breaker per room behind the inverter / 0 / grid switch, a voltage relay before the inverter', () => {
+    const p = plan48({ split: 'room', inverter: netMod.DEFAULT_INVERTER }), all = panelMod.allDevices(p.panel), w = panelMod.wiringOf(p.panel)
+    const rooms = p.lines.filter((l) => l.dev.keys.some(panelMod.isRoomKey))
+    assert.deepEqual(rooms.map((l) => l.dev.label).sort(), ['Bathroom', 'Bedroom, Dressing room', 'Hall', 'Kitchen-living, Loggia'])
+    assert.deepEqual(p.lines.filter((l) => !rooms.includes(l)).map((l) => l.dev.label).sort(), ['Hob', 'Oven', 'To the inverter', 'Water heater'])
+    assert.ok(rooms.every((l) => l.backup && w.get(l.dev.id).rcd.ma === 30), 'every room can live on the inverter')
+    assert.ok(p.lines.filter((l) => ['Hob', 'Oven', 'Water heater'].includes(l.dev.label)).every((l) => !l.backup))
+    const at = (id) => all.findIndex((d) => d.id === id)
+    assert.ok(at('c-inverter') < at('relay-inv') && at('relay-inv') < at('ats'))
+    assert.ok(rooms.every((l) => all.indexOf(l.dev) > at('ats')))
+    assert.deepEqual(p.unserved, []); assert.deepEqual(problems(p), [])
+    for (const l of rooms) { // everything in the room hangs on one cable from the panel
+      const start = p.runs.filter((r) => r.line === l.dev.id && Math.hypot(r.pts[0][0] - p.panelAt.x, r.pts[0][1] - p.panelAt.y, r.pts[0][2] - p.panelAt.z) < 0.01)
+      assert.equal(start.length, 1, l.dev.label)
+    }
+    const bath = rooms.find((l) => l.dev.label === 'Bathroom').points.map((q) => q.name)
+    for (const n of ['Washing machine', 'Fan: Bathroom', 'Switch: Bathroom', 'Towel dryer']) assert.ok(bath.includes(n), n)
+    for (const f of EXAMPLE_FLATS) { useStore.getState().switchFlat(f.id); const q = netMod.planNets({ ...useStore.getState(), nets: { split: 'room' } }); assert.deepEqual(q.unserved, [], f.name); assert.deepEqual(problems(q).filter((t) => !/load is about|voltage is lost/.test(t)), [], f.name) }
+  })
+  test('Panel: order decides which RCD protects a breaker; dangerous panels are reported', () => {
+    const p = plan48().panel, { patchDevice, placeDevice, stepDevice, wiringOf, allDevices, removeDevice, setKeys } = panelMod
+    const washer = allDevices(p).find((d) => d.id === 'c-washer'), check = (q) => problems(plan48({ panel: q })).join(' ')
+    assert.equal(wiringOf(p).get('c-washer').rcd.id, 'rcd-wet')
+    const first = placeDevice(p, washer, 0, 1)
+    assert.equal(wiringOf(first).get('c-washer').rcd, null)
+    assert.match(check(first), /Washing machine.*RCD/)
+    assert.equal(allDevices(first).length, allDevices(p).length)
+    assert.match(check(patchDevice(p, 'c-washer', { amps: 32 })), /does not protect/)
+    assert.match(check(patchDevice(p, 'c-hob', { amps: 16, mm2: 2.5 })), /load is about/)
+    assert.match(check(removeDevice(p, 'c-fridge')), /Not connected.*Fridge/)
+    assert.match(check({ ...p, slots: 8 }), /Row 1 needs/)
+    const there = stepDevice(p, 'c-washer', 1)
+    assert.deepEqual(allDevices(stepDevice(there, 'c-washer', -1)).map((d) => d.id), allDevices(p).map((d) => d.id))
+    for (const slots of [12, 14]) { // a panel made before the flat had fans: full rows get an RCBO, others a breaker behind the same RCD
+      const old = { ...removeDevice(removeDevice(p, 'c-vent'), 'c-fridge'), slots }, again = panelMod.connectNeeds(old, plan48().needs)
+      assert.equal(allDevices(again).length, allDevices(old).length + 2)
+      assert.equal(check(again), '')
+    }
+    const both = setKeys(p, 'c-washer', ['washer', 'fridge'])
+    assert.deepEqual(allDevices(both).filter((d) => d.keys?.includes('fridge')).map((d) => d.id), ['c-washer'], 'a thing hangs on one breaker only')
+  })
+  test('Utilities: changes are saved with the flat, undoable, and work on every example flat', () => {
+    useStore.getState().switchFlat(FLATS[0].id)
+    useStore.getState().setNets({ inverter: netMod.DEFAULT_INVERTER })
+    useStore.getState().undo()
+    assert.deepEqual(useStore.getState().nets, {})
+    useStore.getState().redo()
+    assert.equal(useStore.getState().nets.inverter.kw, 5)
+    for (const f of EXAMPLE_FLATS) {
+      useStore.getState().switchFlat(f.id)
+      assert.deepEqual(useStore.getState().nets, {}, 'every flat has its own')
+      const p = netMod.planNets({ ...useStore.getState(), nets: { inverter: netMod.DEFAULT_INVERTER } })
+      assert.deepEqual(problems(p), [], f.name)
+      assert.ok(p.runs.every((r) => r.pts.every((q) => q.every(Number.isFinite)) && r.len < 80), f.name)
+      assert.ok(netMod.netsCsv(p, f.name).split('\n').length > 20)
+    }
+    useStore.getState().switchFlat(FLATS[0].id)
+    assert.equal(useStore.getState().nets.inverter.kw, 5)
+    useStore.getState().setNets({ inverter: undefined })
+  })
+
   test('Catalog includes UREVO Foldi 3S and new furniture models', () => {
     assert.equal(CATALOG.treadmill.label, 'UREVO Foldi 3S')
     assert.equal(CATALOG.treadmill.w, 0.65)

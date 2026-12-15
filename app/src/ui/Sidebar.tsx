@@ -15,6 +15,7 @@ import { CriteriaPanel, SpaceSummary, RoomsPanel, FurnPanel } from './Panels'
 import { StylePanel, OpeningsPanel, DoorLightControls } from './StylePanels'
 import { AiPanel } from './AiPanel'
 import { DimsPanel } from './DimsPanel'
+import { UtilitiesPanel } from './UtilitiesPanel'
 import { useAI } from '../ai/aiStore'
 import { StageBanner, VersionsPanel } from './VersionsCard'
 import { startCarry } from '../Editor'
@@ -37,7 +38,7 @@ export function Card({ id, title, icon, dflt = true, badge, children }: { id: st
 
 const MODE_TITLES: Record<string, [string, string]> = {
   view: ['Look around', 'orbit'], walk: ['Walk through', 'walk'], fly: ['Free flight', 'fly'], walls: ['Doors & windows', 'door'], furniture: ['Furniture', 'box'],
-  move: ['Move items', 'move'], rooms: ['Rooms & zones', 'rooms'], dims: ['Dimensions', 'ruler'], style: ['Walls & floors', 'palette'], openings: ['Doors & windows', 'door'], sun: ['Sun & light', 'sun'],
+  move: ['Move items', 'move'], rooms: ['Rooms & zones', 'rooms'], dims: ['Dimensions', 'ruler'], style: ['Walls & floors', 'palette'], openings: ['Doors & windows', 'door'], sun: ['Sun & light', 'sun'], utilities: ['Utilities', 'bolt'],
 }
 
 /** Perspective / orthographic camera for the Orbit view. */
@@ -98,6 +99,7 @@ function ModePanel() {
   if (mode === 'rooms') return <RoomsPanel />
   if (mode === 'style') return <StylePanel />
   if (mode === 'sun') return <SunPanel />
+  if (mode === 'utilities') return <UtilitiesPanel />
   if (mode === 'openings') return (<><OpeningsPanel /><ViewTools /></>)
   if (mode === 'move') return (<>
     <div className="sel">
@@ -281,7 +283,7 @@ function Share() {
   </>)
 }
 
-export const EDIT_MODES = ['sun', 'walls', 'furniture', 'move', 'rooms', 'style', 'openings', 'dims']
+export const EDIT_MODES = ['sun', 'walls', 'furniture', 'move', 'rooms', 'style', 'openings', 'dims', 'utilities']
 const narrow = () => typeof window !== 'undefined' && window.innerWidth < 760
 
 /** The part of the menu that is the same in every mode: flat, overview, scene, my flats, share. */

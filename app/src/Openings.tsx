@@ -181,6 +181,7 @@ export function Openings() {
               {o.rail ? <Baked deps={[width]}><Railing w={width} /></Baked>
                 : o.kind === 'window'
                 ? <Baked deps={[width, o.sill, o.top, thick, fancy]}><WindowMesh w={width} sill={o.sill} top={o.top} thick={thick} fancy={fancy} /></Baked>
+                : mode === 'utilities' ? null /* a door leaf would hide the wires and the panel behind it */
                 : <DoorMesh w={width} top={o.top} thick={thick} state={state} hinge={hinge} swing={swing} glass={o.glass} slide={cfg?.slide} keyId={key} fancy={fancy} interactive={mode === 'view' || mode === 'sun'} entrance={!o.glass && (w.thick / PX_PER_M >= 0.21 || !sides[w.id]?.[0] || !sides[w.id]?.[1])} />}
               {editing && ((hi: number) => (
                 <>

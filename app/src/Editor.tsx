@@ -617,6 +617,11 @@ export function Keys() {
         }
         return
       }
+      if (s.mode === 'utilities') { // wires and pipes
+        const u = useUI.getState()
+        if (e.key === 'Escape' && !u.page) u.setNet(u.net.place ? { place: null } : { point: null, line: null })
+        return
+      }
       if (s.mode === 'openings' && !typing && (e.key === 'Delete' || e.key === 'Backspace') && s.selOpening) {
         s.removeOpening(s.selOpening.wall, s.selOpening.i)
         return

@@ -43,6 +43,7 @@ export function ModeBar() {
       { id: 'walk', label: 'Walk', icon: 'walk', active: mode === 'walk', go: set('walk') },
       { id: 'fly', label: 'Fly', icon: 'fly', active: mode === 'fly', go: set('fly') },
       { id: 'sun', label: 'Sun', icon: 'sun', active: mode === 'sun', go: () => { exitLock(); if (window.innerWidth >= 760 && window.innerWidth < 1200) setMenuOpen(false); setMode('sun') } }, // the time bar needs the room
+      { id: 'utilities', label: 'Utilities', icon: 'bolt', active: mode === 'utilities', go: () => { exitLock(); setMode('utilities') } }, // wires, the electrical panel, pipes
     ] },
     { name: 'Edit', items: [
       { id: 'openings', label: 'Openings', icon: 'door', active: mode === 'openings', go: () => { exitLock(); setMode('openings') } }, // doors and windows (walls are set in the plan tracer)
@@ -88,7 +89,7 @@ export function TopBar() {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
       if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return
-      if (useUI.getState().tracer) return
+      if (useUI.getState().tracer || useUI.getState().page) return
       if (e.code === 'KeyH' && !e.ctrlKey && !e.metaKey) setMenuOpen(!useUI.getState().menuOpen)
       if (e.key === '?') setHelp(true)
       if (e.key === '0' && !e.ctrlKey && !e.metaKey && !e.altKey) useUI.getState().resetView()

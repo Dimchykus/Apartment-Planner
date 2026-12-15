@@ -5,7 +5,7 @@ import { isWallMounted, sizeOf, type Furn } from '../catalog'
 import type { FlatDef, Opening } from '../plan'
 import type { RoomStyle } from '../store'
 
-export const LOOK = 5
+export const LOOK = 6
 type Save = { furniture?: Furn[]; versions?: { furniture: Furn[] }[]; openings?: Record<string, Opening[]>; roomStyle?: Record<string, RoomStyle>; look?: number }
 
 /** The ergonomic chair of a work desk, pushed under the top. */
@@ -61,12 +61,22 @@ function wallToilet(fs: Furn[]): Furn[] {
 const DRYER: Furn = { id: 'lkTowel', type: 'towelWarmer', x: 14.435, z: 8.68, rot: -1.5427, y: 0.9 }
 const towelDryer = (fs: Furn[]): Furn[] => (fs.some((q) => q.id === DRYER.id || (q.type === DRYER.type && near(q, DRYER, 3))) ? fs : [...fs, { ...DRYER }]) // one anywhere in the bathroom is enough
 
+/** Step 6, bathroom: only cold water comes into the flat, so a water heater hangs over the washing machine. */
+function waterHeater(fs: Furn[]): Furn[] {
+  if (fs.some((q) => q.type === 'boiler')) return fs
+  const w = fs.find((q) => q.type === 'washer' && q.x > BATH.x0 && q.x < BATH.x1 && Math.abs(q.z - 8.7) < 0.95)
+  if (!w) return fs
+  const k = sizeOf(w).d / 2 - 0.451 / 2 // its back goes to the same wall as the back of the washing machine
+  return [...fs, { id: 'lkBoil', type: 'boiler', x: w.x - Math.sin(w.rot) * k, z: w.z - Math.cos(w.rot) * k, rot: w.rot, y: 1.35 }]
+}
+
 function furnish(list: Furn[], look: number): Furn[] {
   let fs = list
   if (look < 2) fs = furnishRooms(fs, look)
   if (look < 3) fs = wideVanity(fs)
   if (look < 4) fs = wallToilet(fs)
-  return towelDryer(fs)
+  if (look < 5) fs = towelDryer(fs)
+  return waterHeater(fs)
 }
 function furnishRooms(list: Furn[], look: number): Furn[] {
   let fs = list

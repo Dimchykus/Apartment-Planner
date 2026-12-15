@@ -1,5 +1,6 @@
 import { useContext } from 'react'
 import type { FType } from './store'
+import { kitchenPlan } from './catalog'
 import { MoreModel } from './ModelsMore'
 import { foliage, monstera, rng } from './lib/geo'
 import { screenMap, artMap, goldArt, rugMap } from './lib/surfaces'
@@ -592,13 +593,6 @@ function Tv({ color }: P) {
 
 /* ---------- kitchen ---------- */
 
-/** Cabinet grid of a kitchen of width w: which unit has the sink and which the hob. */
-function kitchenPlan(w: number) {
-  const n = Math.max(2, Math.round(w / 0.6)), dw = w / n, at = (i: number) => -w / 2 + dw * (i + 0.5)
-  const col = (x: number) => Math.max(0, Math.min(n - 1, Math.floor((x + w / 2) / dw)))
-  const iSink = col(-w * 0.2), iHob = Math.max(iSink + 1, col(w * 0.28)), xs = at(iSink), xh = at(Math.min(n - 1, iHob))
-  return { n, dw, at, iSink, iHob: Math.min(n - 1, iHob), xs, xh }
-}
 /** Doors, drawers, an oven under the hob, sink with tap: all sized from the real width. */
 function Kitchen({ color: own, w = 2.9, style }: PS & { w?: number }) {
   const wal = style === 'walnut', color = wal ? WALNUT : own, stone = wal ? 'marble' as const : 'plain' as const
@@ -845,6 +839,18 @@ function TowelWarmer({ color, style }: PS) {
   </>)
 }
 
+/** Upright electric water heater: domed tank on the wall, thermostat underneath, cold (blue) in and hot (red) out. */
+function WaterHeater({ color }: P) {
+  const R = 0.2165, z = 0.009, ring = (y: number, r: number) => ({ y, x: r, z: r, e: 2 })
+  return (<>
+    <Loft p={[0, 0, z]} rings={[ring(0, 0.001), ring(0, 0.15), ring(0.012, 0.19), ring(0.04, 0.212), ring(0.07, R), ring(0.79, R), ring(0.82, 0.212), ring(0.847, 0.19), ring(0.859, 0.15), ring(0.859, 0.001)]} c={color} rough={0.28} />
+    {[0.2, 0.66].map((y) => <Bx key={y} p={[0, y, -0.2]} s={[0.3, 0.05, 0.05]} {...STEEL} />)}
+    <Cy p={[0, -0.012, z + 0.02]} r={0.07} h={0.026} c="#3a3f46" rough={0.5} /><Cy p={[0, 0.1, z + R + 0.002]} rot={[X, 0, 0]} r={0.012} h={0.006} c="#2fc56d" glow="#2fc56d" gi={1.2} />
+    {[[-0.05, '#2f7de1'], [0.05, '#e2483d']].map(([x, c]) => <group key={c as string}><Cy p={[x as number, -0.03, -0.1]} r={0.011} h={0.07} {...CHROME} /><Cy p={[x as number, -0.006, -0.1]} r={0.016} h={0.014} c={c as string} rough={0.5} /></group>)}
+    <Bx p={[0, 0.5, z + R]} s={[0.1, 0.016, 0.003]} c="#5a6472" rough={0.4} />
+  </>)
+}
+
 /* ---------- the rest ---------- */
 
 /** UREVO Foldi 3S foldable smart treadmill (65 × 131 × 120 cm unfolded, 17 cm folded). Front motor hood is at -z. */
@@ -1002,6 +1008,7 @@ function Parts({ type, color, w, h, style }: ModelProps) {
     case 'tv': return <Tv color={color} />
     case 'mirror': return <Mirror color={color} style={style} />
     case 'ac': return <Ac color={color} />
+    case 'boiler': return <WaterHeater color={color} />
     case 'towelWarmer': return <TowelWarmer color={color} style={style} />
     case 'bookcase': return <Bookcase color={color} style={style} />
     case 'dresser': return <Dresser color={color} />

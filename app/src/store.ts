@@ -10,18 +10,19 @@ import type { FloorId, WallFinish } from './materials'
 import { autoElectrics, lightKey, type Light, type Switch, type LightGroup } from './wiring'
 import { OPENING_PRESETS, fitOpening, type PresetId } from './openingTools'
 import { useUI } from './ui/uiStore'
+import type { Nets } from './lib/nets'
 
 export { CATALOG }
 export type { FType, Furn }
 
-export type Mode = 'view' | 'sun' | 'walk' | 'fly' | 'walls' | 'furniture' | 'move' | 'dims' | 'rooms' | 'style' | 'openings'
+export type Mode = 'view' | 'sun' | 'walk' | 'fly' | 'walls' | 'furniture' | 'move' | 'dims' | 'rooms' | 'style' | 'openings' | 'utilities'
 export type DoorSt = { state: 0 | 1 | 2; hinge?: 'a' | 'b'; swing?: 1 | -1; slide?: boolean } // 0 closed, 1 half open, 2 open
 export type RoomStyle = { wall?: string; floor?: FloorId; finish?: WallFinish }
 export type Tool = 'move' | 'add'
 
 const f = (id: string, type: FType, x: number, z: number, rot = 0): Furn => ({ id, type, x, z, rot })
 /** Everything Ctrl+Z can bring back. */
-export type Snap = { nodes: Record<string, Pt>; customWalls: Wall[]; furniture: Furn[]; roomKinds: Record<string, RoomKind>; hintOv: Partial<Record<FType, Pt>>; criteria: Criteria; openings: Record<string, Opening[]>; doorState: Record<string, DoorSt>; roomStyle: Record<string, RoomStyle> }
+export type Snap = { nodes: Record<string, Pt>; customWalls: Wall[]; furniture: Furn[]; roomKinds: Record<string, RoomKind>; hintOv: Partial<Record<FType, Pt>>; criteria: Criteria; openings: Record<string, Opening[]>; doorState: Record<string, DoorSt>; roomStyle: Record<string, RoomStyle>; nets: Nets }
 
 export type Ver = { id: string; name: string; furniture: Furn[]; created: number }
 type State = {
@@ -37,6 +38,8 @@ type State = {
   openings: Record<string, Opening[]>            // openings the user changed, per wall id
   doorState: Record<string, DoorSt>              // key: wallId:index
   roomStyle: Record<string, RoomStyle>           // per room id; 'outside' = exterior walls
+  nets: Nets                                    // wires, pipes and the electrical panel: only what the user changed (lib/nets.ts works out the rest)
+  setNets: (p: Partial<Nets>) => void
   lights: Light[]
   switches: Switch[]
   north: number | null                          // direction of north, degrees clockwise from "up" on the plan (null = not set yet)
@@ -121,7 +124,7 @@ type State = {
 }
 
 const KEY = 'planner-v2'
-type FlatSave = { nodes?: Record<string, Pt>; furniture?: Furn[]; customWalls?: Wall[]; roomKinds?: Record<string, RoomKind>; hintOv?: Partial<Record<FType, Pt>>; criteria?: Criteria; openings?: Record<string, Opening[]>; doorState?: Record<string, DoorSt>; roomStyle?: Record<string, RoomStyle>; lightOv?: Record<string, boolean>; north?: number | null; versions?: Ver[]; activeVer?: string; stage?: 'setup' | 'design'; look?: number /* which steps of lib/defaultLook.ts the default flat has had */ }
+type FlatSave = { nodes?: Record<string, Pt>; furniture?: Furn[]; customWalls?: Wall[]; roomKinds?: Record<string, RoomKind>; hintOv?: Partial<Record<FType, Pt>>; criteria?: Criteria; openings?: Record<string, Opening[]>; doorState?: Record<string, DoorSt>; roomStyle?: Record<string, RoomStyle>; lightOv?: Record<string, boolean>; nets?: Nets; north?: number | null; versions?: Ver[]; activeVer?: string; stage?: 'setup' | 'design'; look?: number /* which steps of lib/defaultLook.ts the default flat has had */ }
 type Save = { current?: string; flats?: Record<string, FlatSave> }
 
 function loadSave(): Save {
@@ -156,7 +159,7 @@ function flatState(id: string) {
   const versions: Ver[] = sv.versions?.length ? sv.versions : [{ id: 'v1', name: 'Layout 1', furniture, created: Date.now() }]
   const activeVer = sv.activeVer && versions.some((v) => v.id === sv.activeVer) ? sv.activeVer : versions[0].id
   const stage = sv.stage ?? (BUILTIN_IDS.has(def.id) ? 'design' : 'setup')
-  return { versions, activeVer, stage, flatId: def.id, nodes, customWalls, roomKinds, hintOv, criteria, furniture, openings, doorState, roomStyle, lightOv, north: sv.north ?? null, lights: el.lights, switches: el.switches, selOpening: null as { wall: string; i: number } | null }
+  return { versions, activeVer, stage, flatId: def.id, nodes, customWalls, roomKinds, hintOv, criteria, furniture, openings, doorState, roomStyle, lightOv, nets: sv.nets ?? {}, north: sv.north ?? null, lights: el.lights, switches: el.switches, selOpening: null as { wall: string; i: number } | null }
 }
 const start = flatState(save.current ?? FLATS[0].id)
 
@@ -240,6 +243,7 @@ export const useStore = create<State>((set) => ({
     set({ openings: nextOpenings, selOpening: null })
     useStore.getState().regenElectrics()
   },
+  setNets: (p) => set((s) => ({ nets: { ...s.nets, ...p } })),
   setNorth: (deg) => set({ north: ((Math.round(deg) % 360) + 360) % 360 }),
   toggleLight: (room, group) => set((s) => {
     const ui = useUI.getState()
@@ -272,7 +276,7 @@ export const useStore = create<State>((set) => ({
   },
   switchFlat: (id) => {
     const s0 = useStore.getState()
-    if (s0.flatId !== id) save.flats![s0.flatId] = { nodes: s0.nodes, furniture: s0.furniture, customWalls: s0.customWalls, roomKinds: s0.roomKinds, hintOv: s0.hintOv, criteria: s0.criteria, openings: s0.openings, doorState: s0.doorState, roomStyle: s0.roomStyle, lightOv: s0.lightOv, north: s0.north, versions: s0.versions.map((v) => (v.id === s0.activeVer ? { ...v, furniture: s0.furniture } : v)), activeVer: s0.activeVer, stage: s0.stage, look: LOOK }
+    if (s0.flatId !== id) save.flats![s0.flatId] = { nodes: s0.nodes, furniture: s0.furniture, customWalls: s0.customWalls, roomKinds: s0.roomKinds, hintOv: s0.hintOv, criteria: s0.criteria, openings: s0.openings, doorState: s0.doorState, roomStyle: s0.roomStyle, lightOv: s0.lightOv, nets: s0.nets, north: s0.north, versions: s0.versions.map((v) => (v.id === s0.activeVer ? { ...v, furniture: s0.furniture } : v)), activeVer: s0.activeVer, stage: s0.stage, look: LOOK }
     applying = true
     set({ ...flatState(id), past: [], future: [], mode: 'view', selected: null, selOpening: null, selRoom: null, placing: null, tool: 'move', drawStart: null, drag: null, guide: null })
     applying = false; lastPush = 0; lastPushKey = ''; dragPending = false
@@ -477,8 +481,8 @@ useStore.subscribe((s, prev) => {
 
 // Undo history: every change to walls / furniture / rooms / criteria is recorded automatically.
 // A whole drag counts as one step, and a burst of slider changes on one item/opening is merged.
-const SNAP_KEYS = ['nodes', 'customWalls', 'furniture', 'roomKinds', 'hintOv', 'criteria', 'openings', 'doorState', 'roomStyle'] as const
-function snapOf(s: State): Snap { return { nodes: s.nodes, customWalls: s.customWalls, furniture: s.furniture, roomKinds: s.roomKinds, hintOv: s.hintOv, criteria: s.criteria, openings: s.openings, doorState: s.doorState, roomStyle: s.roomStyle } }
+const SNAP_KEYS = ['nodes', 'customWalls', 'furniture', 'roomKinds', 'hintOv', 'criteria', 'openings', 'doorState', 'roomStyle', 'nets'] as const
+function snapOf(s: State): Snap { return { nodes: s.nodes, customWalls: s.customWalls, furniture: s.furniture, roomKinds: s.roomKinds, hintOv: s.hintOv, criteria: s.criteria, openings: s.openings, doorState: s.doorState, roomStyle: s.roomStyle, nets: s.nets } }
 let applying = false, dragPending = false, lastPush = 0, lastPushKey = ''
 useStore.subscribe((s, prev) => {
   if (applying) return
@@ -489,31 +493,32 @@ useStore.subscribe((s, prev) => {
   if (!changed.length) return
   const key = changed.length === 1 ? changed[0] : ''
   const mergeFurn = key === 'furniture' && s.furniture.length === prev.furniture.length
+  const mergeNets = key === 'nets' && s.nets.panel?.rows.flat().length === prev.nets.panel?.rows.flat().length // typing a label, dragging a slider
   const mergeOpen = key === 'openings' && Object.values(s.openings).reduce((a, b) => a + b.length, 0) === Object.values(prev.openings).reduce((a, b) => a + b.length, 0)
   if (s.drag) {
     if (!dragPending) return
     dragPending = false
   } else {
     const now = Date.now()
-    if ((mergeFurn || mergeOpen) && lastPushKey === key && now - lastPush < 400) {
+    if ((mergeFurn || mergeOpen || mergeNets) && lastPushKey === key && now - lastPush < 400) {
       lastPush = now
       return
     }
   }
   lastPush = Date.now()
-  lastPushKey = !s.drag && (mergeFurn || mergeOpen) ? key : ''
+  lastPushKey = !s.drag && (mergeFurn || mergeOpen || mergeNets) ? key : ''
   applying = true
   useStore.setState((st) => ({ past: [...st.past.slice(-99), snapOf(prev)], future: [] }))
   applying = false
 })
 
-const SAVE_KEYS = ['flatId', 'nodes', 'furniture', 'customWalls', 'roomKinds', 'hintOv', 'criteria', 'openings', 'doorState', 'roomStyle', 'lightOv', 'north', 'versions', 'activeVer', 'stage'] as const
+const SAVE_KEYS = ['flatId', 'nodes', 'furniture', 'customWalls', 'roomKinds', 'hintOv', 'criteria', 'openings', 'doorState', 'roomStyle', 'lightOv', 'nets', 'north', 'versions', 'activeVer', 'stage'] as const
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 function flushSave() {
   clearTimeout(saveTimer)
   saveTimer = undefined
   const s = useStore.getState()
-  save.flats![s.flatId] = { nodes: s.nodes, furniture: s.furniture, customWalls: s.customWalls, roomKinds: s.roomKinds, hintOv: s.hintOv, criteria: s.criteria, openings: s.openings, doorState: s.doorState, roomStyle: s.roomStyle, lightOv: s.lightOv, north: s.north, versions: s.versions.map((v) => (v.id === s.activeVer ? { ...v, furniture: s.furniture } : v)), activeVer: s.activeVer, stage: s.stage, look: LOOK }
+  save.flats![s.flatId] = { nodes: s.nodes, furniture: s.furniture, customWalls: s.customWalls, roomKinds: s.roomKinds, hintOv: s.hintOv, criteria: s.criteria, openings: s.openings, doorState: s.doorState, roomStyle: s.roomStyle, lightOv: s.lightOv, nets: s.nets, north: s.north, versions: s.versions.map((v) => (v.id === s.activeVer ? { ...v, furniture: s.furniture } : v)), activeVer: s.activeVer, stage: s.stage, look: LOOK }
   try { localStorage.setItem(KEY, JSON.stringify({ current: s.flatId, flats: save.flats })) } catch { /* ignore */ }
 }
 useStore.subscribe((s, prev) => {
@@ -529,8 +534,8 @@ if (import.meta.hot) {
 }
 
 export function shareLink() {
-  const { flatId, nodes, furniture, customWalls, roomKinds, hintOv, criteria, openings, doorState, roomStyle, lightOv, north } = get()
-  return location.origin + location.pathname + '#s=' + btoa(encodeURIComponent(JSON.stringify({ flatId, nodes, furniture, customWalls, roomKinds, hintOv, criteria, openings, doorState, roomStyle, lightOv, north, look: LOOK })))
+  const { flatId, nodes, furniture, customWalls, roomKinds, hintOv, criteria, openings, doorState, roomStyle, lightOv, nets, north } = get()
+  return location.origin + location.pathname + '#s=' + btoa(encodeURIComponent(JSON.stringify({ flatId, nodes, furniture, customWalls, roomKinds, hintOv, criteria, openings, doorState, roomStyle, lightOv, nets, north, look: LOOK })))
 }
 const get = useStore.getState
 

@@ -98,3 +98,16 @@ App lives in `app/`. Run: `cd app && npm run dev` → http://localhost:5173
 - [x] New flats start in "Setup" (walls, windows & doors, rooms); Furniture / Move are locked until "Finish setup"; "Edit flat setup" reopens it. Example flats start in design stage
 - [x] Furniture layouts (versions) per flat: copy / empty / rename / delete / switch; the active one saves automatically; an AI variant can be kept as a layout. Walls, windows, rooms, styles are shared by all layouts
 - [ ] Not yet: custom room names, layouts for the lights, comparing two layouts side by side
+
+## Utilities: wires, electrical panel, pipes (done)
+- [x] "Utilities" mode (3D and 2D): panel to the right of the front door, a cable to every socket, switch and lamp, earthing, water and drain pipes of the bathroom and kitchen; click a circuit to see it alone with the length of each piece; walls and furniture turn to glass
+- [x] Cross-section and length per circuit, list of cables and pipes to buy with a reserve, CSV table; cables along the ceiling or in the floor, manifold or tees
+- [x] Panel editor on its own page: any number of rows, drag to reorder, cables in and out, breakers, RCDs, RCBOs, relay … with checks (cable too thin, no RCD, overload, voltage loss, nothing connected)
+- [x] Inverter with batteries: its own section of the panel, choice of circuits, hours without the grid
+- [x] Automatic panel by purpose or one breaker per room, with an inverter / 0 / grid switch before the rooms and a voltage relay before the inverter
+- [x] Inverter and battery in their real size (Deye SUN-5K-SG03LP1, RW-L5.1), in the wardrobe beside the panel when the panel is in one; 3 wires to the inverter, 2 back
+- [x] Ventilation: a fan in the opening under the ceiling of the kitchen and of every bathroom, with its own switch and a line from the panel; sewer pipes in real size with slope and direction, and a warning when a fixture is too far from the riser
+- [x] Sockets, wall switches and fans are on the walls in every mode
+- [x] Water heater (50 / 80 / 100 L) as an item on the wall: cold water goes to it, cold and hot leave from it, with a breaker of its own
+- [x] Click a socket: length of cable back to the panel with its way highlighted, 1 to 6 sockets in one frame
+- [ ] Not yet: three-phase load balance, heating pipes, internet and TV cables

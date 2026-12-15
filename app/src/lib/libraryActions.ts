@@ -52,8 +52,16 @@ function migrateSave(oldDef: FlatDef, sv: FlatSave, newDef: FlatDef): FlatSave {
     for (const n of newPts) { const d = Math.hypot(n.p[0] - o.p[0], n.p[1] - o.p[1]); if (n.kind === o.kind && d < bd) { bd = d; best = n } }
     if (best) doorState[best.key] = st
   }
+  // wires and pipes are placed in metres; only what is named after a room ("sockets:r4") has to follow the new room ids
+  const key = (k: string) => { const [a, b] = k.split(':'); return (a === 'light' || a === 'sockets' || a === 'room') && b ? (room(b) ? a + ':' + room(b) : null) : k }
+  const n = sv.nets, nets: FlatSave['nets'] = n && {
+    ...n,
+    panel: n.panel && { ...n.panel, rows: n.panel.rows.map((r) => r.map((d) => (d.keys ? { ...d, keys: d.keys.flatMap((k) => key(k) ?? []) } : d))) },
+    add: n.add?.map((q) => ({ ...q, key: q.key && (key(q.key) ?? undefined) })),
+    assign: n.assign && Object.fromEntries(Object.entries(n.assign).flatMap(([id, k]) => { const q = key(k); return q ? [[id, q]] : [] })),
+  }
   return {
-    furniture: sv.furniture, versions: sv.versions, activeVer: sv.activeVer, hintOv: sv.hintOv, criteria: sv.criteria, stage: sv.stage,
+    nets, furniture: sv.furniture, versions: sv.versions, activeVer: sv.activeVer, hintOv: sv.hintOv, criteria: sv.criteria, stage: sv.stage,
     roomKinds: remap(sv.roomKinds), roomStyle: remap(sv.roomStyle), doorState,
     north: sv.north, look: sv.look, lightOv: Object.fromEntries(Object.entries(sv.lightOv ?? {}).flatMap(([k, v]) => { const [r, g] = k.split(':'); const n = room(r); return n ? [[n + ':' + g, v]] : [] })),
   }

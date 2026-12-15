@@ -6,7 +6,7 @@ export type FType =
   | 'sideTable' | 'consoleTable' | 'sideboard' | 'bench' | 'beanBag' | 'loungeChair' | 'piano' | 'fireplace' | 'speaker' | 'barCart'
   | 'trashBin' | 'dryer' | 'bunkBed' | 'crib' | 'dressingTable' | 'clothesRack' | 'cubeShelf' | 'coatRack' | 'laundryBasket' | 'drawerUnit'
   | 'bathCabinet' | 'exerciseBike' | 'yogaMat' | 'toyBox' | 'petBed' | 'catTree' | 'tableLamp' | 'pendantLight' | 'wallLamp' | 'wallClock'
-  | 'curtains' | 'radiator' | 'floorMirror' | 'floorVase' | 'decor' | 'fan' | 'gallery' | 'bistroSet' | 'floatingConsole' | 'closetShelves' | 'closetRail' | 'closetTop' | 'wallPanel'
+  | 'curtains' | 'radiator' | 'floorMirror' | 'floorVase' | 'decor' | 'fan' | 'gallery' | 'bistroSet' | 'floatingConsole' | 'boiler' | 'closetShelves' | 'closetRail' | 'closetTop' | 'wallPanel'
 
 /** w / d override the catalog size (metres); the model is stretched to fit. */
 export type Finish = 'matte' | 'satin' | 'gloss'
@@ -31,6 +31,7 @@ export const CATALOG: Record<FType, { label: string; w: number; d: number; h: nu
   mirror: { label: 'Wall mirror', w: 0.7, d: 0.05, h: 1.4, color: '#d8e4ea', wallMounted: true },
   ac: { label: 'Air conditioner', w: 0.9, d: 0.22, h: 0.3, color: '#f2f3f5', wallMounted: true },
   towelWarmer: { label: 'Electric towel warmer', w: 0.5, d: 0.1, h: 0.9, color: '#2b2d32', wallMounted: true },
+  boiler: { label: 'Water heater (boiler)', w: 0.433, d: 0.451, h: 0.859, color: '#f4f5f6', wallMounted: true, mountAt: 1.35 }, // Atlantic 80 L, upright; hot water of the whole flat comes from it (lib/nets.ts)
   bookcase: { label: 'Bookcase / tall cabinet', w: 0.8, d: 0.3, h: 2.0, color: '#c9b79c' },
   dresser: { label: 'Chest of drawers', w: 1.0, d: 0.45, h: 0.85, color: '#d8d2c6' },
   shoeCabinet: { label: 'Shoe cabinet', w: 0.9, d: 0.3, h: 1.2, color: '#e6e2da' },
@@ -125,6 +126,14 @@ export function partBoxes(q: Furn): { lx: number; lz: number; w: number; d: numb
   return [{ lx: 0, lz: 0, w, d }]
 }
 
+/** Cabinet grid of a kitchen of width w: which unit has the sink and which the hob. */
+export function kitchenPlan(w: number) {
+  const n = Math.max(2, Math.round(w / 0.6)), dw = w / n, at = (i: number) => -w / 2 + dw * (i + 0.5)
+  const col = (x: number) => Math.max(0, Math.min(n - 1, Math.floor((x + w / 2) / dw)))
+  const iSink = col(-w * 0.2), iHob = Math.max(iSink + 1, col(w * 0.28)), xs = at(iSink), xh = at(Math.min(n - 1, iHob))
+  return { n, dw, at, iSink, iHob: Math.min(n - 1, iHob), xs, xh }
+}
+
 export type Preset = { label: string; w: number; d: number; h?: number }
 const P = (label: string, w: number, d: number, h?: number): Preset => ({ label, w, d, h })
 /** Named size variants per item type (metres). */
@@ -158,6 +167,7 @@ export const PRESETS: Partial<Record<FType, Preset[]>> = {
   mirror: [P('Bathroom 60×90', 0.6, 0.05, 0.9), P('Full length 70×140', 0.7, 0.05, 1.4), P('Wide 100×80', 1.0, 0.05, 0.8)],
   ac: [P('Standard 90 cm', 0.9, 0.22, 0.3), P('Wide 110 cm', 1.1, 0.24, 0.32)],
   towelWarmer: [P('Compact 40×70', 0.4, 0.1, 0.7), P('Standard 50×90', 0.5, 0.1, 0.9), P('Tall 50×120', 0.5, 0.1, 1.2)],
+  boiler: [P('50 L', 0.433, 0.451, 0.576), P('80 L', 0.433, 0.451, 0.859), P('100 L', 0.433, 0.451, 1.02)],
   bookcase: [P('40 cm', 0.4, 0.3), P('60 cm', 0.6, 0.3), P('80 cm', 0.8, 0.3), P('120 cm', 1.2, 0.35)],
   dresser: [P('80 cm', 0.8, 0.4), P('100 cm', 1.0, 0.45), P('120 cm', 1.2, 0.45)],
   shoeCabinet: [P('70 cm', 0.7, 0.3), P('90 cm', 0.9, 0.3), P('120 cm', 1.2, 0.35)],
