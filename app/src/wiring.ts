@@ -2,10 +2,12 @@
 // placed the way an electrician would: next to the door on the latch side, bathroom switch outside the bathroom, bedside switches by the bed.
 import { rooms, walls as baseWalls, insetRoom, openingsOf, PX_PER_M, type Pt, type Wall, type Room } from './plan'
 import { defaultKind, type RoomKind } from './autofurnish'
-import { sizeOf, type Furn } from './catalog'
+import { CATALOG, sizeOf, type Furn } from './catalog'
 
-export type LightGroup = 'main' | 'bed'
-export type Light = { id: string; room: string; kind: 'pendant' | 'spot' | 'sconce'; x: number; z: number; y: number; group: LightGroup }
+/** Lamps of a room that have a switch of their own: 'counter' = under the wall cabinets of the kitchen, 'kitchen' = the downlights on the ceiling over it. */
+export type LightGroup = 'main' | 'bed' | 'counter' | 'kitchen'
+export const GROUP_LABEL: Record<LightGroup, string> = { main: '', bed: 'bedside', counter: 'worktop', kitchen: 'kitchen ceiling' }
+export type Light = { id: string; room: string; kind: 'pendant' | 'spot' | 'sconce' | 'strip' /* LED profile, `w` long, runs along `rot` */ | 'down' /* small cylinder on the ceiling that shines straight down */; x: number; z: number; y: number; group: LightGroup; w?: number; rot?: number }
 export type Switch = { id: string; wall: string; s: number; side: 1 | -1; y: number; rooms: string[]; group: LightGroup; door?: string }
 export type DoorCfg = { hinge?: 'a' | 'b'; swing?: 1 | -1 }
 
@@ -62,15 +64,20 @@ export function autoElectrics(nodes: Record<string, Pt>, customWalls: Wall[], fu
     const c = pole(x.poly)
     const big = x.area >= 7.5 && ['open', 'living', 'bedroom', 'office', 'kitchen'].includes(x.kind)
     lights.push({ id: 'L' + ++n, room: x.r.id, kind: big ? 'pendant' : 'spot', x: c[0], z: c[1], y: big ? 2.5 : 2.69, group: 'main' })
+    for (const k of mine.filter((f) => f.type === 'kitchen')) {
+      const s = sizeOf(k), at = (lx: number, lz: number): V => [k.x + Math.cos(k.rot) * lx + Math.sin(k.rot) * lz, k.z - Math.sin(k.rot) * lx + Math.cos(k.rot) * lz]
+      if (!k.low) { // an LED strip along the whole worktop, at the back of the underside of the wall cabinets
+        const p = at(0, -0.4 * s.d)
+        lights.push({ id: 'L' + ++n, room: x.r.id, kind: 'strip', x: p[0], z: p[1], y: (k.y ?? 0) + 1.393 * (s.h / CATALOG.kitchen.h), group: 'counter', w: s.w - 0.06, rot: k.rot })
+      }
+      const row = Math.max(2, Math.round(s.w / 0.75)) // simple downlights in a row over the front edge of the worktop
+      for (let i = 0; i < row; i++) { const p = at(-s.w / 2 + (s.w * (i + 0.5)) / row, s.d / 2 + 0.1); if (inPoly(p, x.poly)) lights.push({ id: 'L' + ++n, room: x.r.id, kind: 'down', x: p[0], z: p[1], y: 2.64, group: 'kitchen' }) }
+    }
     if (x.area > 16) {
       const xs = x.poly.map((p) => p[0]), zs = x.poly.map((p) => p[1]); let k = 0
       for (let px = Math.min(...xs) + 0.9; px <= Math.max(...xs) && k < 6; px += 1.9) for (let pz = Math.min(...zs) + 0.9; pz <= Math.max(...zs) && k < 6; pz += 1.9) {
-        if (inPoly([px, pz], x.poly) && distToPoly([px, pz], x.poly) >= 0.7 && dist([px, pz], c) >= 1.3) { lights.push({ id: 'L' + ++n, room: x.r.id, kind: 'spot', x: px, z: pz, y: 2.69, group: 'main' }); k++ }
+        if (inPoly([px, pz], x.poly) && distToPoly([px, pz], x.poly) >= 0.7 && dist([px, pz], c) >= 1.3 && !lights.some((l) => l.kind === 'down' && dist([px, pz], [l.x, l.z]) < 0.9)) { lights.push({ id: 'L' + ++n, room: x.r.id, kind: 'spot', x: px, z: pz, y: 2.69, group: 'main' }); k++ }
       }
-    }
-    for (const k of mine.filter((f) => f.type === 'kitchen')) { // spots over the work surface
-      const s = sizeOf(k), fx = Math.sin(k.rot), fz = Math.cos(k.rot), ax = Math.cos(k.rot), az = -Math.sin(k.rot)
-      for (const o of s.w > 1.5 ? [-s.w / 3, 0, s.w / 3] : [0]) lights.push({ id: 'L' + ++n, room: x.r.id, kind: 'spot', x: k.x + fx * (s.d / 2 + 0.35) + ax * o, z: k.z + fz * (s.d / 2 + 0.35) + az * o, y: 2.69, group: 'main' })
     }
     for (const v of mine.filter((f) => f.type === 'vanity')) { const s = sizeOf(v); lights.push({ id: 'L' + ++n, room: x.r.id, kind: 'spot', x: v.x + Math.sin(v.rot) * (s.d / 2 + 0.4), z: v.z + Math.cos(v.rot) * (s.d / 2 + 0.4), y: 2.69, group: 'main' }) }
     if (x.kind === 'bedroom') for (const ns of mine.filter((f) => f.type === 'nightstand')) { // wall lamp above each bedside table

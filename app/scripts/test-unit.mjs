@@ -464,6 +464,25 @@ try {
     useStore.getState().setNets({ inverter: undefined })
   })
 
+  test('Kitchen light: a strip along the whole worktop and downlights over it, each with a switch of its own on the lighting circuit', () => {
+    const p = plan48(), { lights, furniture } = useStore.getState(), k = furniture.find((f) => f.type === 'kitchen'), strip = lights.filter((l) => l.kind === 'strip'), downs = lights.filter((l) => l.kind === 'down')
+    assert.equal(strip.length, 1); assert.ok(strip[0].w > catMod.sizeOf(k).w - 0.1 && strip[0].y > 1.3 && strip[0].y < 1.4, 'as long as the cabinets, right under them')
+    assert.ok(downs.length >= 3 && downs.every((l) => l.y > 2.5 && Math.hypot(l.x - k.x, l.z - k.z) < catMod.sizeOf(k).w / 2 + 0.2))
+    const sw = p.points.filter((q) => q.kind === 'switch')
+    for (const g of ['counter', 'kitchen']) {
+      const mine = sw.filter((q) => q.group === g); assert.equal(mine.length, 1, g)
+      const line = p.lines.find((l) => l.points.includes(mine[0])); assert.ok(line.dev.keys.includes('light:' + strip[0].room), 'on the breaker of the lights')
+      for (const l of g === 'counter' ? strip : downs) { const q = p.points.find((x) => x.id === 'lamp:' + l.id); assert.ok(line.points.includes(q) && p.ways.get(q.id).len > 1, 'a cable comes from the panel') }
+    }
+    for (const a of sw) for (const b of p.points) if (a !== b && b.kind !== 'light' && Math.abs(a.y - b.y) < 0.08) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 0.08, a.name + ' is on ' + b.name)
+    assert.deepEqual(problems(p), [])
+    const { room } = strip[0], on = (g) => useStore.getState().lightOv[room + ':' + g]
+    useStore.getState().toggleLight(room, 'counter'); assert.equal(on('counter'), true); assert.equal(on('kitchen'), undefined); assert.equal(on('main'), undefined)
+    useStore.getState().setLightsAll(undefined)
+    useStore.setState({ furniture: furniture.map((f) => (f === k ? { ...f, low: true } : f)) }); useStore.getState().regenElectrics()
+    assert.ok(!useStore.getState().lights.some((l) => l.kind === 'strip'), 'no cabinets, nothing to hang it under')
+  })
+
   // ── floor heating
   const fh = await server.ssrLoadModule('/src/lib/floorHeat.ts')
   const lenOf = (l) => l.slice(1).reduce((t, q, i) => t + Math.hypot(q[0] - l[i][0], q[1] - l[i][1]), 0)

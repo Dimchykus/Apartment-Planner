@@ -644,7 +644,7 @@ const Splash = ({ w = 2.9, style }: { w?: number; style?: string }) => style ===
     {Array.from({ length: 4 }, (_, i) => <Bx key={i} p={[0, 0.98 + i * 0.1, -0.2915]} s={[w, 0.003, 0.002]} c="#cfcac0" rough={0.8} tex="plain" />)}
     {Array.from({ length: Math.floor(w / 0.2) }, (_, i) => <Bx key={'v' + i} p={[-w / 2 + (i + 0.5) * 0.2, 1.15, -0.2915]} s={[0.003, 0.5, 0.002]} c="#cfcac0" rough={0.8} tex="plain" />)}
 </>)
-/** Wall cabinets with the extractor and light below them. */
+/** Wall cabinets with the extractor below them. The light under them is a lamp with a switch (wiring.ts, Electrics.tsx). */
 function KitchenUpper({ color, w = 2.9, style }: PS & { w?: number }) {
   const { n, dw, at, iHob, xh } = kitchenPlan(w)
   return (<>
@@ -657,7 +657,6 @@ function KitchenUpper({ color, w = 2.9, style }: PS & { w?: number }) {
     })}
     <Bx p={[xh, 1.43, -0.1]} s={[dw - 0.02, 0.05, 0.32]} {...STEEL} />
     <Bx p={[xh, 1.404, -0.1]} s={[dw - 0.1, 0.004, 0.2]} c="#55585c" metal={0.7} rough={0.5} />
-    <Bx p={[0, 1.395, -0.24]} s={[w - 0.06, 0.007, 0.02]} c="#fff3dc" glow="#ffe2b4" gi={1.5} />
   </>)
 }
 function KitchenIsland({ color }: P) {

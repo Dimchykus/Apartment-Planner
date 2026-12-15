@@ -1488,6 +1488,20 @@ def build_fixtures(data, coll, lights_coll, lamps):
             add_lathe('sconce', sphere_profile(0.06, 0, math.pi / 2), T(x, y, z), white, coll, seg=32)
             if on:
                 point_light('sconce', B(x, y - 0.04, z), 9, 3300, 0.04, lights_coll)
+        elif l['kind'] == 'strip':
+            mx = T(x, y, z) @ Ry(l.get('rot', 0))
+            add_box('strip', (l.get('w', 1), 0.012, 0.03), 0.001, mx, white, coll)
+            add_box('strip_glow', (l.get('w', 1) - 0.01, 0.004, 0.022), 0.001, mx @ T(0, -0.008, 0), glow, coll)
+            if on:
+                n_l = max(2, round(l.get('w', 1) / 0.5))
+                for i in range(n_l):
+                    o = ((i + 0.5) / n_l - 0.5) * l.get('w', 1)
+                    point_light('strip', B(x + math.cos(l.get('rot', 0)) * o, y - 0.03, z - math.sin(l.get('rot', 0)) * o), 2.5, 3300, 0.02, lights_coll)
+        elif l['kind'] == 'down':
+            add_lathe('down', [(0, 0), (0.04, 0), (0.04, 0.1), (0, 0.1)], T(x, H - 0.1, z), M('lacquer', '#26282c', 0.45), coll, seg=32)
+            add_lathe('down_glow', [(0, 0), (0.031, 0), (0.031, 0.003), (0, 0.003)], T(x, H - 0.103, z), glow, coll, seg=24)
+            if on:
+                area_light('down', B(x, H - 0.11, z), (0, 0, -1), 0.06, 0.06, 18, kelvin(3600), lights_coll, disk=True)
         else:
             add_lathe('spot_ring', [(0.046, 0), (0.062, 0.002), (0.062, 0.012), (0.046, 0.012), (0.046, 0)], T(x, H - 0.012, z), white, coll, seg=32)
             add_lathe('spot_glow', [(0, 0), (0.046, 0), (0.046, 0.004), (0, 0.004)], T(x, H - 0.008, z), glow, coll, seg=32)

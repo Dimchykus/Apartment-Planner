@@ -21,7 +21,7 @@ export function useLightOn() {
   const sim = useUI((s) => s.sunOn), dark = useUI((s) => s.sunOn && simDark(s)), simLights = useUI((s) => s.simLights)
   const auto = env === 'night' || env === 'sunset'
   // the sun simulation switches every lamp by daylight; what is saved with the flat is left alone
-  return (room: string, group: 'main' | 'bed') => (sim ? simLights[lightKey(room, group)] ?? dark : lightOv[lightKey(room, group)] ?? auto)
+  return (room: string, group: LightGroup) => (sim ? simLights[lightKey(room, group)] ?? dark : lightOv[lightKey(room, group)] ?? auto)
 }
 
 function Fixture({ l, on, ceiling, kind }: { l: Light; on: boolean; ceiling: boolean; kind?: string /* what the room is used for: living rooms and bedrooms get their own lamp */ }) {
@@ -72,6 +72,18 @@ function Fixture({ l, on, ceiling, kind }: { l: Light; on: boolean; ceiling: boo
       <mesh position={[0, -0.08, 0]}><cylinderGeometry args={[0.012, 0.012, 0.05, 12]} />{brass}</mesh>
     </group>
   )
+  if (l.kind === 'strip') return ( // aluminium profile with a frosted cover under the wall cabinets; it goes down with the wall they hang on
+    <group ref={attach(wallAt(l.x, l.z, 0.4), 'on')} position={[l.x, l.y, l.z]} rotation={[0, l.rot ?? 0, 0]}>
+      <mesh><boxGeometry args={[l.w ?? 1, 0.012, 0.03]} /><meshStandardMaterial color="#c9ccd0" metalness={0.7} roughness={0.35} /></mesh>
+      <mesh position={[0, -0.007, 0.002]}><boxGeometry args={[(l.w ?? 1) - 0.01, 0.004, 0.022]} /><meshStandardMaterial color="#fffaf0" {...glow} /></mesh>
+    </group>
+  )
+  if (l.kind === 'down') return (
+    <group position={[l.x, CEILING, l.z]}>
+      <mesh position={[0, -0.05, 0]}>{/* no shadow: seen from above without the ceiling it would be a blot on the cabinets */}<cylinderGeometry args={[0.04, 0.04, 0.1, 28]} /><meshStandardMaterial color="#26282c" roughness={0.5} metalness={0.2} /></mesh>
+      <mesh position={[0, -0.1005, 0]}><cylinderGeometry args={[0.031, 0.031, 0.002, 24]} /><meshStandardMaterial color="#fffaf0" {...glow} /></mesh>
+    </group>
+  )
   if (!ceiling) return null // a spot without the ceiling it sits in is only a disc in the air
   return (
     <group position={[l.x, l.y, l.z]}>
@@ -79,6 +91,22 @@ function Fixture({ l, on, ceiling, kind }: { l: Light; on: boolean; ceiling: boo
       <mesh><cylinderGeometry args={[0.045, 0.045, 0.006, 24]} /><meshStandardMaterial color="#f7f5f0" {...glow} /></mesh>
     </group>
   )
+}
+
+/** Real light of the kitchen lamps: pools under the downlights, an even glow along the worktop. Only while they are on, and fewer where the graphics are weak. */
+function KitchenLight({ lights, dusk, few }: { lights: Light[]; dusk: boolean; few: boolean }) {
+  const strips = lights.filter((l) => l.kind === 'strip'), downs = lights.filter((l) => l.kind === 'down').filter((_, i) => !few || i % 2 === 0), n = few ? 3 : 5
+  return (<>
+    {strips.flatMap((l) => Array.from({ length: n }, (_, i) => {
+      const o = ((i + 0.5) / n - 0.5) * (l.w ?? 1), r = l.rot ?? 0, f = 0.2 // in front of the strip: an even glow on the tiles instead of bright spots
+      return <pointLight key={l.id + i} position={[l.x + Math.cos(r) * o + Math.sin(r) * f, l.y - 0.06, l.z - Math.sin(r) * o + Math.cos(r) * f]} intensity={(dusk ? 1.1 : 1.6) / n} distance={1.7} decay={2} color={WARM} />
+    }))}
+    {downs.map((l) => <Down key={l.id} l={l} power={(dusk ? 5 : 4) * (few ? 1.7 : 1)} />)}
+  </>)
+}
+function Down({ l, power }: { l: Light; power: number }) {
+  const target = useMemo(() => { const o = new THREE.Object3D(); o.position.set(l.x, 0, l.z); o.updateMatrixWorld(); return o }, [l.x, l.z])
+  return <><primitive object={target} /><spotLight position={[l.x, CEILING - 0.11, l.z]} target={target} angle={0.52} penumbra={0.75} intensity={power} distance={4.5} decay={2} color="#ffe6c2" /></>
 }
 
 /** Ceiling lights (with real light when on), wall switches, and in the 2D view the lighting plan with switch wiring. */
@@ -105,8 +133,10 @@ export const Electrics = memo(function Electrics({ view2d, ceiling2d, ceiling, p
 
   return (
     <group>
-      {lights.map((l) => (pendants || l.kind !== 'pendant') && <Fixture key={l.id} l={l} on={isOn(l.room, l.group)} ceiling={ceiling} kind={kindOf(l.room)} />)}
+      {lights.map((l) => (pendants || (l.kind !== 'pendant' && l.kind !== 'down')) && <Fixture key={l.id} l={l} on={isOn(l.room, l.group)} ceiling={ceiling} kind={kindOf(l.room)} />)}
       {sources.slice(0, maxSources).map((l) => <pointLight key={l.id} position={[l.x, 2.3, l.z]} intensity={isOn(l.room, 'main') ? (dusk ? 5.5 : 1.8) : 0} distance={9} decay={2} color={dusk ? WARM : '#ffe8cb'} />)}
+
+      {q !== 'low' && <KitchenLight lights={lights.filter((l) => (l.group === 'counter' || l.group === 'kitchen') && isOn(l.room, l.group))} dusk={dusk} few={isTouch || q === 'med'} />}
 
       {mode !== 'utilities' && <Fittings plan={plan} />}
       {mode !== 'utilities' && switches.map((s) => {
@@ -157,6 +187,7 @@ function LightingPlan2D({ ceiling }: { ceiling: boolean }) {
       })}
       {lights.map((l) => {
         const on = isOn(l.room, l.group), r = l.kind === 'pendant' ? 0.2 : l.kind === 'sconce' ? 0.09 : 0.1
+        if (l.kind === 'strip') return <mesh key={l.id} position={[l.x, Y, l.z]} rotation={[-Math.PI / 2, 0, l.rot ?? 0]}><planeGeometry args={[l.w ?? 1, 0.06]} /><meshBasicMaterial color={on ? '#d98a00' : '#777'} depthTest={false} /></mesh>
         return (
           <group key={l.id} position={[l.x, Y, l.z]} rotation={[-Math.PI / 2, 0, 0]}>
             <mesh><ringGeometry args={[r * 0.8, r, 24]} /><meshBasicMaterial color={on ? '#d98a00' : '#444'} depthTest={false} /></mesh>

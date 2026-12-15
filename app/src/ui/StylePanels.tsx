@@ -6,6 +6,7 @@ import { rooms as planRooms, openingsOf, PX_PER_M, walls as baseWalls, doorSwing
 import { FLOORS, WALL_COLORS, WALL_FINISHES, defaultFloor, wallFinish, DEFAULT_WALL, type FloorId, type WallFinish } from '../materials'
 import { OPENING_PRESETS } from '../openingTools'
 import { doorKey } from '../wiring'
+import { useLightOn } from '../Electrics'
 import { kindInfo } from '../roomkinds'
 import { defaultKind } from '../autofurnish'
 
@@ -27,6 +28,7 @@ export function DoorLightControls() {
   const s = useStore()
   const states = (() => { const out = new Set<number>(); for (const w of [...baseWalls, ...s.customWalls]) for (const o of openingsOf(w, s.nodes)) if (o.kind === 'door') out.add(s.doorState[doorKey(w.id, o.i ?? 0)]?.state ?? (w.thick / PX_PER_M >= 0.21 ? 0 : 1)); return out })()
   const all = (states.size === 1 ? [...states][0] : -1) as number
+  const isOn = useLightOn(), kitchens = planRooms.filter((r) => s.lights.some((l) => l.room === r.id && (l.group === 'kitchen' || l.group === 'counter')))
   const ov = Object.values(s.lightOv)
   const lightMode = ov.length === 0 ? 'auto' : ov.every((v) => v) ? 'on' : ov.every((v) => !v) ? 'off' : 'mixed'
   return (<>
@@ -40,6 +42,11 @@ export function DoorLightControls() {
       <button className={lightMode === 'on' ? 'on' : ''} onClick={() => s.setLightsAll(true)}>All on</button>
       <button className={lightMode === 'off' ? 'on' : ''} onClick={() => s.setLightsAll(false)}>All off</button>
     </div>
+    {kitchens.map((r) => (
+      <div key={r.id} className="chips">{(['kitchen', 'counter'] as const).filter((g) => s.lights.some((l) => l.room === r.id && l.group === g)).map((g) => (
+        <button key={g} className={isOn(r.id, g) ? 'on' : ''} aria-pressed={isOn(r.id, g)} onClick={() => s.toggleLight(r.id, g)}>{g === 'counter' ? 'Worktop light' : 'Kitchen ceiling'}{kitchens.length > 1 ? ', ' + r.name : ''}</button>
+      ))}</div>
+    ))}
     <small className="muted">Click a switch or door in the 3D view (<kbd>E</kbd> when walking).</small>
   </>)
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { useStore } from './store'
+import type { LightGroup } from './wiring'
 
 const rc = new THREE.Raycaster()
 /** "Press E": use the door or wall switch you are looking at (within about 2.5 m, nothing solid in between). */
@@ -8,7 +9,7 @@ export function interactAhead(camera: THREE.Camera, scene: THREE.Scene): boolean
   rc.far = 2.5
   for (const h of rc.intersectObjects(scene.children, true)) {
     if (!(h.object as THREE.Mesh).isMesh) continue
-    let o: THREE.Object3D | null = h.object, data: { type: string; key?: string; rooms?: string[]; group?: 'main' | 'bed' } | undefined
+    let o: THREE.Object3D | null = h.object, data: { type: string; key?: string; rooms?: string[]; group?: LightGroup } | undefined
     while (o && !data) { data = o.userData?.interact; o = o.parent }
     if (!data) { if ((h.object as THREE.Mesh).material && ((h.object as THREE.Mesh).material as THREE.Material).transparent) continue; return false } // something solid is in the way
     const s = useStore.getState()

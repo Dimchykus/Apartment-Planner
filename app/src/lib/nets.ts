@@ -5,7 +5,7 @@ import { CEILING, PX_PER_M, insetRoom, openingsOf, rooms, walls as baseWalls, fl
 import { kitchenPlan, sizeOf, CATALOG, type FType, type Furn } from '../catalog'
 import { defaultKind, type RoomKind } from '../autofurnish'
 import { kindInfo } from '../roomkinds'
-import type { Light, Switch } from '../wiring'
+import { GROUP_LABEL, type Light, type LightGroup, type Switch } from '../wiring'
 import { THERMO_W, layHeat, type HeatLayout, type HeatZone } from './floorHeat'
 import { allDevices, autoPanel, connectNeeds, isHeatKey, ownLine, coresOf, inverterBack, isBreaker, wiringOf, type Device, type Inverter, type Load, type Need, type Panel, type RoomLine, demand } from './panel'
 
@@ -342,17 +342,52 @@ export function planNets({ nodes, customWalls, furniture, roomKinds, lights, swi
     put(f.id, 'socket', ap.name, ap.key ?? null, ap.w, a, y, [f.x, f.z])
   }
   // lamps, wall switches, and a switch where a room has none yet
-  lights.forEach((l) => put('lamp:' + l.id, 'light', l.kind === 'pendant' ? 'Ceiling lamp' : l.kind === 'sconce' ? 'Bedside lamp' : 'Spot', 'light:' + l.room, l.kind === 'pendant' ? 40 : 8, l.kind === 'sconce' ? nearest(ws, [l.x, l.z]) : null, l.kind === 'sconce' ? l.y : RUN_CEIL, [l.x, l.z], { room: l.room, group: l.group }))
+  lights.forEach((l) => put('lamp:' + l.id, 'light', l.kind === 'pendant' ? 'Ceiling lamp' : l.kind === 'sconce' ? 'Bedside lamp' : l.kind === 'strip' ? 'Worktop light' : l.kind === 'down' ? 'Kitchen ceiling lamp' : 'Spot', 'light:' + l.room, l.kind === 'pendant' ? 40 : l.kind === 'strip' ? Math.round(12 * (l.w ?? 1)) /* W per metre of strip */ : 8, l.kind === 'sconce' || l.kind === 'strip' ? nearest(ws, [l.x, l.z]) : null, l.kind === 'sconce' || l.kind === 'strip' ? l.y : RUN_CEIL, [l.x, l.z], { room: l.room, group: l.group }))
   const wallById = new Map(ws.map((w) => [w.id, w]))
   switches.forEach((s) => { const w = wallById.get(s.wall); if (w) put('sw:' + s.id, 'switch', 'Switch: ' + s.rooms.map(roomName).join(', ') + (s.group === 'bed' ? ' bedside' : ''), 'light:' + s.rooms[0], 0, { w, s: s.s / PX_PER_M, side: s.side }, s.y, undefined, { rooms: s.rooms, group: s.group }) })
+  // the switch of the worktop light is on the tiles over the worktop, clear of the sink, the hob and the sockets, at the end nearer to the panel
+  for (const l of lights.filter((q) => q.group === 'counter')) {
+    const k = furniture.find((f) => f.type === 'kitchen' && !f.low && covers(f, [l.x, l.z], 0.02)), id = 'sw:light:' + l.room + '|counter'
+    if (!k || points.some((q) => q.id === id)) continue
+    const s = sizeOf(k), { dw, xs, xh } = kitchenPlan(s.w), y = 1.1, sock = points.filter((q) => q.id.startsWith(k.id + ':top')), ok: { x: number; p: V; room: number }[] = []
+    for (let x = -s.w / 2 + 0.1; x <= s.w / 2 - 0.1; x += 0.05) {
+      const p = local(k, x, -0.47 * s.d), room = Math.min(...sock.map((q) => dist([q.x, q.z], p) - (((q.n ?? 1) - 1) * SOCKET_STEP) / 2))
+      if (Math.abs(x - xs) > 0.3 && Math.abs(x - xh) > dw / 2 + 0.05 && room > 0.12) ok.push({ x, p, room })
+    }
+    const best = ok.reduce<(typeof ok)[number] | null>((b, q) => (!b || dist(q.p, pv) < dist(b.p, pv) ? q : b), null), a = best && behind(k, best.x)
+    if (best && a) put(id, 'switch', 'Switch: worktop light', 'light:' + l.room, 0, a, y, undefined, { rooms: [l.room], group: 'counter', x: best.p[0], z: best.p[1] })
+  }
   const groups = new Map<string, NetPoint[]>()
   for (const l of points.filter((q) => q.kind === 'light')) { const k = l.key + '|' + l.group; groups.set(k, [...(groups.get(k) ?? []), l]) }
-  for (const [k, ls] of groups) {
+  const switchFor = (k: string, ls: NetPoint[]) => {
     const [key, group] = k.split('|')
-    if (points.some((q) => q.kind === 'switch' && q.key === key && q.group === group)) continue
+    if (points.some((q) => q.kind === 'switch' && q.key === key && q.group === group)) return
     const room = ls[0].room ?? '', a = closest(free(room, 1.05), pv) ?? nearest(ws, [ls[0].x, ls[0].z])
-    if (a) put('sw:' + k, 'switch', 'Switch: ' + roomName(room), key, 0, a, 1.05, undefined, { rooms: [room], group })
+    if (a) put('sw:' + k, 'switch', 'Switch: ' + [roomName(room), GROUP_LABEL[group as LightGroup]].filter(Boolean).join(', '), key, 0, a, 1.05, undefined, { rooms: [room], group })
   }
+  for (const [k, ls] of groups) if (!k.endsWith('|kitchen')) switchFor(k, ls)
+  /** A free place for one more switch next to this one. */
+  const beside = (sw: NetPoint): Att | null => {
+    const w = nearest(ws, [sw.x, sw.z], [sw.nx, sw.nz])
+    if (!w) return null
+    for (const d of [0.09, -0.09, 0.18, -0.18]) {
+      const a = { w: w.w, s: w.s + d, side: w.side }, p = face(a)
+      if (a.s > 0.06 && a.s < w.w.L - 0.06 && Math.abs(clear(w.w, a.s, 1, 1.1, 0.06) - a.s) < 0.001 && !points.some((q) => Math.abs(q.y - sw.y) < 0.1 && dist([q.x, q.z], p) < 0.085)) return a
+    }
+    return null
+  }
+  // the one of the kitchen ceiling is in a frame with the room's light switch
+  for (const id of new Set(lights.filter((q) => q.group === 'kitchen').map((q) => q.room))) {
+    const ks = lights.filter((q) => q.room === id && q.group === 'kitchen'), mid: V = [ks.reduce((t, q) => t + q.x, 0) / ks.length, ks.reduce((t, q) => t + q.z, 0) / ks.length]
+    const main = points.filter((q) => q.kind === 'switch' && q.group === 'main' && q.rooms?.includes(id)).sort((a, b) => dist([a.x, a.z], mid) - dist([b.x, b.z], mid))
+    for (const sw of main) {
+      const a = beside(sw)
+      if (!a) continue
+      put('sw:light:' + id + '|kitchen', 'switch', 'Switch: kitchen ceiling', 'light:' + id, 0, a, sw.y, undefined, { rooms: [id], group: 'kitchen' })
+      break
+    }
+  }
+  for (const [k, ls] of groups) switchFor(k, ls) // no light switch to stand next to
   // a fan in the ventilation opening of the kitchen and of every bathroom: high on the wall next to the pipes, with a switch beside the one for the light
   const kitchens = new Set(furniture.filter((f) => f.type === 'kitchen').map((f) => roomAt([f.x, f.z])))
   for (const { r, kind, poly } of info) {
@@ -363,9 +398,7 @@ export function planNets({ nodes, customWalls, furniture, roomKinds, lights, swi
     const a = closest(free(r.id, FAN_Y).filter((q) => q.s > 0.2 && q.s < q.w.L - 0.2), pipe)
     if (!a) continue
     put('fan:' + r.id, 'fan', 'Fan: ' + roomName(r.id), 'vent', 20, a, FAN_Y, undefined, { group: r.id })
-    const sw = points.find((q) => q.kind === 'switch' && q.group === 'main' && q.rooms?.includes(r.id)), w = sw && nearest(ws, [sw.x, sw.z], [sw.nx, sw.nz])
-    const side = w && [0.09, -0.09].map((d) => w.s + d).find((v) => Math.abs(clear(w.w, v, 1, 1.1, 0.06) - v) < 0.001)
-    const at: Att | null = w && typeof side === 'number' ? { w: w.w, s: side, side: w.side } : closest(free(r.id, 1.05), pv)
+    const sw = points.find((q) => q.kind === 'switch' && q.group === 'main' && q.rooms?.includes(r.id)), at: Att | null = (sw && beside(sw)) ?? closest(free(r.id, 1.05), pv)
     if (at) put('sw:fan:' + r.id, 'switch', 'Switch: fan, ' + roomName(r.id), 'vent', 0, at, 1.05, undefined, { rooms: [], group: r.id })
   }
   // a socket by the way in of every dry room, one more at the far end of a big room, and one for the router

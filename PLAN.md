@@ -124,3 +124,6 @@ App lives in `app/`. Run: `cd app && npm run dev` → http://localhost:5173
 - [x] The cable goes round furniture that stands flat on the floor and keeps off the walls; power per m², heating cable length, separate mats
 - [x] One thermostat per room on its wall (movable, also seen in the ordinary view), a breaker of its own in the panel behind a 30 mA RCD, also in a panel you built yourself; in the list to buy and the CSV
 - [ ] Not yet: water floor heating, two thermostats in one room
+
+## Kitchen light (done)
+- [x] LED strip along the whole worktop under the wall cabinets and a row of downlights on the ceiling over it; each has a switch of its own (on the tiles; next to the light switch of the room) on the lighting circuit of the panel, with its own buttons next to "Lights" in the Scene card
