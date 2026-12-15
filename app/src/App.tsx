@@ -15,6 +15,7 @@ import { SunBar } from './ui/SunPanel'
 import { RoomsLayer } from './Rooms'
 import { Electrics } from './Electrics'
 import { Utilities } from './Utilities'
+import { WifiView } from './Wifi'
 import { m, initialNodes } from './plan'
 import { useStore } from './store'
 import { useUI, isTouch, simDark } from './ui/uiStore'
@@ -253,10 +254,11 @@ export default function App() {
   const view2d = on2d && !walk && !fly && !wallView // flat top-down 2D view
   const nets = mode === 'utilities' // wires and pipes: walls and furniture turn to glass
   const solid = useUI((s) => s.net.solid)
-  const op = nets ? solid : overlay ? flatOpacity : 1
+  const wifi = mode === 'wifi', wifiSolid = useUI((s) => s.wifi.solid), wavesMove = useUI((s) => s.wifi.waves && s.wifi.play) && wifi
+  const op = nets ? solid : wifi ? wifiSolid : overlay ? flatOpacity : 1
   const wallsView = useUI((s) => s.wallsView)
   const wallEdit = mode === 'walls' || mode === 'openings' // these modes need every wall in place
-  const cut: WallsView = walk || fly || wallView || wallEdit || view2d || overlay || nets ? 'full' : wallsView
+  const cut: WallsView = walk || fly || wallView || wallEdit || view2d || overlay || nets || wifi ? 'full' : wallsView
   const scenery = !view2d && env !== 'off' && q !== 'low'
   const dark = theme === 'dark'
   const sim = useUI((s) => s.sunOn), roof = useUI((s) => s.sunRoof) // sun simulation: light by the clock, a ceiling that keeps the sun out
@@ -294,7 +296,7 @@ export default function App() {
         <Tone low={!post} shadows={q !== 'low' || sim} />
         <ContextGuard />
         <FreezeShadows />
-        {fps > 0 && <FpsLimiter fps={fps} always={walk || fly} />}
+        {fps > 0 && <FpsLimiter fps={fps} always={walk || fly || wavesMove} />}
         {showFps && <FpsMeter />}
         <DebugHook />
         <Suspense fallback={null}>
@@ -316,7 +318,7 @@ export default function App() {
           </>)}
           {sim && !walk && !fly && !wallView && <SunPath cx={cx} cz={cz} fw={fw} fh={fh} flat2d={view2d} />}
           <Flat ceiling={walk} roof={sim ? roof : undefined} opacity={op} />
-          <Electrics view2d={view2d && !sim && !nets} ceiling2d={ceiling2d} ceiling={walk || fly || !!wallView} pendants={cut !== 'down'} />
+          <Electrics view2d={view2d && !sim && !nets && !wifi} ceiling2d={ceiling2d} ceiling={walk || fly || !!wallView} pendants={cut !== 'down'} />
           <Furniture editable={mode === 'furniture' || mode === 'move' || mode === 'dims'} movable={mode === 'move'} showBad={mode === 'furniture' || mode === 'move'} opacity={op} />
           {overlay && <PlanOverlay key={flatId} opacity={1 - flatOpacity} />}
           {mode === 'walls' && <WallHandles />}
@@ -324,6 +326,7 @@ export default function App() {
           {(mode === 'furniture' || mode === 'move' || mode === 'dims') && <ItemWallDims />}
           {mode === 'rooms' && <RoomsLayer />}
           {nets && <Utilities plan2d={view2d} />}
+          {wifi && <WifiView plan2d={view2d} dark={dark} />}
           <DragPlane />
           <Guides />
         </Suspense>

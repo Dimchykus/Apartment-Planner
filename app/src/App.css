@@ -343,3 +343,25 @@ a.btn { text-decoration: none; margin-top: 7px; }
 .pp-issues { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 12.5px; } .pp-issues li { border-radius: 8px; padding: 6px 9px; background: var(--card-2); border: 1px solid var(--line); } .pp-issues li.bad { border-color: var(--danger); } .pp-issues button { all: unset; cursor: pointer; } .pp-issues button:focus-visible { outline: 2px solid var(--accent); }
 .pp-ok { display: flex; gap: 7px; align-items: flex-start; margin: 0; font-size: 12.5px; color: var(--ok); } .pp-ok svg { flex: none; }
 @media (max-width: 980px) { .pp-box { --mod: 54px; } .pp-body { grid-template-columns: minmax(0, 1fr); padding: 12px; } .pp-side { position: static; } .pp-stats label { margin-left: 0; } }
+
+/* ───────── the list of extra modes ───────── */
+.mbtn span { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+.mods { position: fixed; z-index: 40; width: min(300px, calc(100vw - 16px)); display: grid; gap: 4px; padding: 7px; background: var(--panel); backdrop-filter: blur(16px) saturate(1.3); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+.mods button { display: grid; grid-template-columns: 38px 1fr; align-items: center; gap: 10px; text-align: left; border: 1px solid transparent; background: none; color: var(--text); border-radius: 11px; padding: 7px 9px; min-height: 50px; }
+.mods button:hover, .mods button:focus-visible { background: var(--card-2); } .mods button.on { background: var(--accent-soft); border-color: var(--accent); }
+.mods i { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--card-2); color: var(--accent); } .mods button.on i { background: var(--accent); color: var(--on-accent); }
+.mods b, .mods small { display: block; } .mods b { font-size: 13.5px; } .mods small { font-size: 12px; color: var(--muted); line-height: 1.3; }
+
+/* ───────── Wi-Fi ───────── */
+.lbl.wifi-tip { display: grid; text-align: left; white-space: nowrap; font-size: 11.5px; } .lbl.wifi-tip span { font-weight: 500; opacity: .85; }
+.wifi-pin { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; background: var(--accent); color: var(--on-accent); font: 700 13px system-ui; box-shadow: 0 2px 8px #0006; padding: 0; } .wifi-pin:hover, .wifi-pin:focus-visible { transform: scale(1.15); }
+.wifi-row { display: flex; gap: 6px; align-items: center; } .wifi-row .seg { flex: 1; flex-wrap: nowrap; }
+.wifi-legend i { display: block; height: 12px; border-radius: 6px; } .wifi-legend div { position: relative; height: 16px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); } .wifi-legend div span { position: absolute; transform: translateX(-50%); } .wifi-legend p { display: flex; justify-content: space-between; margin: 0; font-size: 12px; }
+.wifi-score { font-weight: 600; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.wifi-rooms { display: grid; gap: 10px; } .wifi-rooms > div > span { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; } .wifi-rooms b { font-weight: 600; } .wifi-rooms em { font-style: normal; font-weight: 600; } .wifi-rooms i { position: relative; display: block; height: 8px; border-radius: 4px; background: var(--line); margin: 4px 0 3px; } .wifi-rooms u { position: absolute; top: 0; bottom: 0; border-radius: 4px; min-width: 6px; } .wifi-rooms small { font-size: 11.5px; }
+.wifi-front { width: 100%; height: 92px; } .wifi-front line { stroke: var(--text); stroke-width: 6; stroke-linecap: round; } .wifi-front rect { fill: var(--text); } .wifi-front circle { fill: var(--ok); }
+.wifi-l { font-size: 12.5px; } .wifi-each { font-size: 12.5px; } .wifi-each summary { cursor: pointer; padding: 3px 0; } .wifi-each label { margin-top: 5px; }
+
+/* ───────── floor heating ───────── */
+.lbl.net.heat { background: #a6330be6; } .heat-view { flex: none; } .heat-view button { min-width: 42px; } .heat-tools { flex-wrap: nowrap; } .heat-tools button { font-size: 12.5px; padding: 4px 5px; }
+.tools .side-body > .seg { flex: none; }

@@ -464,6 +464,139 @@ try {
     useStore.getState().setNets({ inverter: undefined })
   })
 
+  // ── floor heating
+  const fh = await server.ssrLoadModule('/src/lib/floorHeat.ts')
+  const lenOf = (l) => l.slice(1).reduce((t, q, i) => t + Math.hypot(q[0] - l[i][0], q[1] - l[i][1]), 0)
+  const zoneIn = (name, w = 150) => { const r = plan48().heatRooms.find((q) => q.name === name); return { id: 'z-' + name, pts: r.poly, w } }
+
+  test('Floor heating: the cable stays in its room, off the walls and out from under the furniture', () => {
+    const heat = ['Bedroom', 'Hall', 'Bathroom', 'Kitchen-living', 'Loggia', 'Dressing room'].map((n) => zoneIn(n)), p = plan48({ heat }), furn = useStore.getState().furniture.filter(fh.blocksHeat)
+    assert.equal(p.heat.filter((h) => h.watts > 0).length, 6)
+    for (const h of p.heat) {
+      const room = p.heatRooms.find((r) => r.id === h.room), full = fh.areaOf(room.poly)
+      assert.ok(h.area > 0.8 && h.area < full, h.name); assert.ok(Math.abs(h.watts - h.area * 150) <= 3, h.name)
+      for (const l of h.loops) for (const [x, z] of l) {
+        assert.ok(fh.inside(x, z, room.poly), h.name)
+        for (const f of furn) { const q = catMod.sizeOf(f), dx = x - f.x, dz = z - f.z; assert.ok(Math.abs(dx * Math.cos(f.rot) - dz * Math.sin(f.rot)) > q.w / 2 - 0.06 || Math.abs(dx * Math.sin(f.rot) + dz * Math.cos(f.rot)) > q.d / 2 - 0.06, `${h.name}: the cable is under the ${f.type}`) }
+      }
+      const drawn = h.loops.reduce((t, l) => t + lenOf(l), 0)
+      assert.ok(Math.abs(drawn - h.cable) < h.cable * 0.15, `${h.name}: ${drawn.toFixed(1)} m drawn, ${h.cable.toFixed(1)} m to buy`)
+    }
+    const bed = zoneIn('Bedroom'); assert.ok(plan48({ heat: [{ ...bed, under: true }] }).heat[0].area > plan48({ heat: [bed] }).heat[0].area + 2)
+  })
+  test('Floor heating: every room gets one thermostat on its wall, on a breaker of its own behind a 30 mA RCD', () => {
+    const b = zoneIn('Bathroom'), k = zoneIn('Kitchen-living'), half = { ...k, id: 'k2', pts: k.pts }, heat = [b, k, half]
+    for (const extra of [{}, { split: 'room' }, { inverter: netMod.DEFAULT_INVERTER }, { run: 'floor' }]) {
+      const p = plan48({ heat, ...extra }), t = p.points.filter((q) => q.kind === 'thermo'), w = panelMod.wiringOf(p.panel)
+      assert.deepEqual(t.map((q) => q.room).sort(), [b, k].map((z) => p.heat.find((h) => h.zone.id === z.id).room).sort())
+      assert.deepEqual(problems(p), []); assert.deepEqual(p.unserved, [])
+      for (const q of t) {
+        const l = p.lines.find((x) => x.points.includes(q))
+        assert.ok(q.wall && p.ways.get(q.id).len > 0.5 && p.runs.some((r) => r.to === q.id && r.layer === 'heat'), 'a cable comes from the panel')
+        assert.deepEqual(l.dev.keys, ['heat:' + q.room]); assert.equal(w.get(l.dev.id).rcd.ma, 30); assert.ok(!l.backup && l.load.watts === q.watts)
+      }
+      assert.equal(p.heat[2].watts, 0, 'two areas never heat the same floor twice')
+      const bath = t.find((q) => q.name.includes('Bathroom')), shower = useStore.getState().furniture.find((f) => f.type === 'shower')
+      assert.ok(Math.hypot(bath.x - shower.x, bath.z - shower.z) > 0.9, 'out of the splashes')
+      assert.ok(Math.hypot(bath.x - 13.2, bath.z - 7.75) < 1, 'by the door of the bathroom: ' + [bath.x, bath.z])
+      for (const q of t) for (const o of p.points) if (o !== q && o.wall === q.wall && Math.abs(o.y - q.y) < 0.08) assert.ok(Math.hypot(o.x - q.x, o.z - q.z) > 0.08, q.name + ' is not on ' + o.name)
+    }
+    assert.match(plan48({ heat: [{ ...k, w: 300, under: true }] }).notes.map((n) => n.text).join(), /more than a thermostat can switch/)
+    assert.match(netMod.netsCsv(plan48({ heat }), 'x'), /Floor heating,"Area|Floor heating,Area/)
+  })
+  test('Floor heating: a panel of your own gets the breaker with the area and loses it with the area, each in one step of undo', () => {
+    const bath = zoneIn('Bathroom'), hall = zoneIn('Hall'), own = plan48().panel, s = useStore.getState
+    const heating = () => panelMod.allDevices(s().nets.panel).filter((d) => d.keys?.some((k) => k.startsWith('heat:'))).length, save = (heat) => s().setNets(netMod.changeHeat(s(), heat))
+    const step = (f) => { const t = Date.now; Date.now = () => t() + 1e6 * ++tick; f(); Date.now = t }; let tick = 0
+    useStore.setState({ nets: {} }) // an earlier test left an inverter in the save
+    step(() => s().setNets({ panel: own })); step(() => save([bath])); assert.equal(heating(), 1)
+    const p = netMod.planNets(s()); assert.deepEqual(p.unserved, []); assert.deepEqual(problems(p), [])
+    step(() => save([bath, hall])); assert.equal(heating(), 2)
+    step(() => save([hall])); assert.equal(heating(), 1)
+    s().undo(); assert.equal(heating(), 2); assert.equal(s().nets.heat.length, 2)
+    s().undo(); s().undo(); assert.equal(heating(), 0); assert.equal(s().nets.heat, undefined)
+    s().setNets({ panel: undefined, heat: undefined })
+  })
+  test('Floor heating: shapes keep their right angles, and impossible ones are refused', () => {
+    const r = fh.rect([1, 1], [3.02, 2.49])
+    assert.deepEqual(r, [[1, 1], [3, 1], [3, 2.5], [1, 2.5]])
+    assert.deepEqual(fh.moveCorner(r, 2, 3.5, 3), [[1, 1], [3.5, 1], [3.5, 3], [1, 3]])
+    assert.deepEqual(fh.moveSide(r, 1, 0.5, 0.7).map((p) => p.map((v) => +v.toFixed(2))), [[1, 1], [3.5, 1], [3.5, 2.5], [1, 2.5]], 'a side only moves square to itself')
+    assert.equal(fh.moveCorner(r, 2, 1, 1), r, 'nothing left of it')
+    assert.ok(!fh.valid([[0, 0], [2, 2], [2, 0], [0, 2]]), 'sides that cross')
+    assert.equal(fh.roomOfZone([[0, 0], [1, 0], [1, 1]], plan48().heatRooms), null)
+  })
+
+  // ── Wi-Fi
+  const wf = await server.ssrLoadModule('/src/lib/wifi.ts')
+  const scene48 = (wifi = {}, p = {}) => { useStore.getState().switchFlat(FLATS[0].id); return wf.wifiScene({ ...useStore.getState(), ...p, wifi }) }
+  const HALL = { x: 14.3, z: 7, rot: 0 }, router = (w = {}) => wf.withDefaults(w, HALL)
+  const mean = (sc, r, band) => { const q = wf.byRoom(sc, wf.field(sc, r, band, 0.3)); return q.reduce((s, x) => s + x.mean, 0) / q.length }
+
+  test('Wi-Fi: a wall stops more when it is thicker, of concrete, at 5 GHz or crossed at an angle', () => {
+    const { wallLoss } = wf
+    for (const band of ['2.4', '5']) {
+      for (const { id } of wf.MATERIALS) if (id !== 'drywall') assert.ok(wallLoss(id, 0.3, band) > wallLoss(id, 0.12, band) + 1, id)
+      assert.ok(wallLoss('concrete', 0.2, band) > wallLoss('brick', 0.2, band) && wallLoss('brick', 0.12, band) > wallLoss('drywall', 0.12, band))
+      assert.ok(wallLoss('brick', 0.12, band, 0.4) > wallLoss('brick', 0.12, band))
+    }
+    for (const { id } of wf.MATERIALS) assert.ok(wallLoss(id, 0.2, '5') > wallLoss(id, 0.2, '2.4'), id)
+    assert.ok(Math.abs(wf.slabLoss('concrete', 0.2, '2.4', 1, 0) - 13.3) < 0.5, '20 cm of concrete absorb about 13 dB at 2.4 GHz (ITU-R P.2040)')
+  })
+  test('Wi-Fi: the signal falls with distance as in free space, and the flat gets less of it behind walls', () => {
+    const none = { segs: [], boxes: [], gaps: [] }, at = wf.signal(none, router({ ants: [], x: 0, z: 0, y: 1 }), '5')
+    assert.ok(Math.abs(at(2, 0) - at(4, 0) - 6.02) < 0.01, 'twice as far = 6 dB less')
+    const p24 = wf.signal(none, router({ ants: [], x: 0, z: 0, y: 1 }), '2.4')(1, 0)
+    assert.ok(p24 > -27 && p24 < -20, '100 mW heard by a phone one metre away: ' + p24)
+    const sc = scene48(), f = wf.byRoom(sc, wf.field(sc, router(), '5', 0.2)), of = (n) => f.find((q) => q.name === n).mean
+    assert.ok(of('Hall') > of('Bedroom') && of('Bedroom') > of('Loggia'))
+    for (const q of f) assert.ok(q.low <= q.mean && q.mean < -15 && q.low > -110, q.name)
+  })
+  test('Wi-Fi: walls, doors, glass and power change the picture the right way', () => {
+    const r = router(), base = mean(scene48(), r, '5'), doors = (state) => Object.fromEntries(planMod.walls.flatMap((w) => [0, 1].map((i) => [w.id + ':' + i, { state }])))
+    assert.ok(mean(scene48({ inner: 'concrete' }), r, '5') < base - 2)
+    assert.ok(mean(scene48({ inner: 'drywall' }), r, '5') > base)
+    const behind = (state) => { const sc = scene48({}, { doorState: { ...doors(state), 'w9:0': { state: 0 } } }); return wf.byRoom(sc, wf.field(sc, r, '5', 0.3)).filter((q) => ['Bedroom', 'Bathroom'].includes(q.name)) } // the steel front door (w9) stays shut: it throws the signal back into the flat
+    behind(2).forEach((q, i) => assert.ok(q.mean > behind(0)[i].mean + 0.3, q.name + ': an open door lets more through'))
+    assert.ok(Math.abs(mean(scene48(), router({ power: 50 }), '5') - base + 3.01) < 0.05, 'half the power = 3 dB less')
+  })
+  test('Wi-Fi: an antenna sends across its length, not along it; more antennas and a wider channel are faster', () => {
+    const none = { segs: [], boxes: [], gaps: [] }, at = (ants, x, z, rot = 0) => wf.signal(none, router({ ants, x: 0, z: 0, y: 1, rot }), '5')(x, z)
+    assert.ok(Math.abs(at([0], 3, 0) - at([0], 0, 3)) < 0.01, 'upright: the same all around')
+    assert.ok(at([90], 0, 3) > at([90], 3, 0) + 8, 'lying: weak to its sides')
+    assert.ok(at([90], 3, 0, Math.PI / 2) > at([90], 0, 3, Math.PI / 2) + 8, 'and it turns with the router')
+    assert.ok(at([0, 0, 0, 0], 3, 0) > at([0], 3, 0))
+    const sp = (ants, w, dbm = -50) => wf.speed(dbm, { ants, width: { '2.4': 20, '5': w } }, '5')
+    assert.ok(sp([0, 0], 80) > sp([0], 80) && sp([0, 0], 160) > sp([0, 0], 80) && sp([0, 0], 80, -80) < sp([0, 0], 80, -60) && sp([0, 0], 80, -99) === 0)
+  })
+  test('Wi-Fi: the best place beats every other one, and is dry, free and inside the flat', () => {
+    for (const goal of ['both', '5']) {
+      const sc = scene48(), r = router(), it = wf.findBest(sc, r, goal); let q = it.next(), last = 0
+      while (!q.done) { assert.ok(q.value > last && q.value <= 1); last = q.value; q = it.next() }
+      const [best, ...rest] = q.value, all = wf.spots(sc)
+      assert.ok(all.length > 10 && rest.every((b) => b.score <= best.score))
+      for (const s of all) { const room = wf.roomAt(sc, s.x, s.z); assert.ok(room && room.kind !== 'bath' && !room.loggia && s.y > 0 && s.y < 2.6, s.on) }
+      for (const s of all.filter((_, i) => i % 4 === 0)) assert.ok(wf.rateRouter(sc, { ...r, ...s }, goal).score <= best.score + 1e-6, s.on)
+      assert.ok(wf.rateRouter(sc, r, goal).score < best.score)
+    }
+  })
+  test('Wi-Fi: the router is saved with the flat, undoable, and the map works on every example flat', () => {
+    useStore.getState().switchFlat(FLATS[0].id)
+    useStore.getState().setWifi({ x: 9, z: 4 }); useStore.getState().undo()
+    assert.deepEqual(useStore.getState().wifi, {})
+    useStore.getState().redo(); assert.equal(useStore.getState().wifi.x, 9)
+    assert.ok(JSON.parse(decodeURIComponent(atob(storeMod.shareLink().split('#s=')[1]))).wifi.x === 9, 'it is in the share link')
+    for (const f of EXAMPLE_FLATS) {
+      useStore.getState().switchFlat(f.id)
+      assert.deepEqual(useStore.getState().wifi, {}, 'every flat has its own')
+      const sc = wf.wifiScene({ ...useStore.getState() }), s = wf.spots(sc)[0]
+      assert.ok(s, f.name + ' has a place for a router')
+      for (const band of ['2.4', '5']) { const m = wf.field(sc, { ...router(), ...s }, band, 0.3); assert.ok(m.dbm.every(Number.isFinite), f.name); assert.equal(wf.byRoom(sc, m).length, sc.rooms.length, f.name) }
+    }
+    useStore.getState().switchFlat(FLATS[0].id); assert.equal(useStore.getState().wifi.x, 9)
+    useStore.getState().setWifi({ x: undefined, z: undefined })
+  })
+
   test('Catalog includes UREVO Foldi 3S and new furniture models', () => {
     assert.equal(CATALOG.treadmill.label, 'UREVO Foldi 3S')
     assert.equal(CATALOG.treadmill.w, 0.65)

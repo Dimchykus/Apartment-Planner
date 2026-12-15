@@ -6,7 +6,8 @@ import { kitchenPlan, sizeOf, CATALOG, type FType, type Furn } from '../catalog'
 import { defaultKind, type RoomKind } from '../autofurnish'
 import { kindInfo } from '../roomkinds'
 import type { Light, Switch } from '../wiring'
-import { allDevices, autoPanel, coresOf, inverterBack, isBreaker, wiringOf, type Device, type Inverter, type Load, type Need, type Panel, type RoomLine, OWN_LINE, demand } from './panel'
+import { THERMO_W, layHeat, type HeatLayout, type HeatZone } from './floorHeat'
+import { allDevices, autoPanel, connectNeeds, isHeatKey, ownLine, coresOf, inverterBack, isBreaker, wiringOf, type Device, type Inverter, type Load, type Need, type Panel, type RoomLine, demand } from './panel'
 
 export type V3 = [number, number, number]
 export type Spot = { x: number; z: number; y?: number }
@@ -25,21 +26,25 @@ export type Nets = {
   off?: string[]                    // automatic points that are not wanted
   move?: Record<string, Spot>       // points moved by hand
   count?: Record<string, number>    // sockets in one frame, when there is more than one
+  heat?: HeatZone[]                 // electric floor heating: the areas the user drew. One thermostat per room switches all of them in it
   assign?: Record<string, string>   // point id -> what it belongs to, when the user chose another circuit ("sockets:r4", "fridge" …)
 }
-export type PointKind = 'socket' | 'outlet' /* cable end for a fixed appliance */ | 'light' | 'switch' | 'fan' /* in the ventilation opening, under the ceiling */ | 'bond' /* metal that is earthed */
+export type PointKind = 'socket' | 'outlet' /* cable end for a fixed appliance */ | 'light' | 'switch' | 'fan' /* in the ventilation opening, under the ceiling */ | 'thermo' /* thermostat of the floor heating */ | 'bond' /* metal that is earthed */
 export type NetPoint = { id: string; kind: PointKind; name: string; room: string | null; x: number; y: number; z: number; nx: number; nz: number; wall?: string; key: string; watts: number; rooms?: string[]; group?: string; own?: boolean; n?: number /* sockets side by side */ }
 export type PipeKind = 'cold' | 'hot' | 'drain'
 export type WetPoint = { id: string; kind: PipeKind; name: string; room: string | null; x: number; y: number; z: number; dn: number }
-export type Layer = 'power' | 'light' | 'earth' | 'feed' | 'vent' /* cables of the fans */ | PipeKind
+export type Layer = 'power' | 'light' | 'earth' | 'feed' | 'vent' /* cables of the fans */ | 'heat' | PipeKind
 export type Run = { id: string; layer: Layer; line: string /* device id of the breaker, or 'mains' | 'inv-in' | 'inv-out' | 'battery' | 'bond' | 'cold' | 'hot' | 'drain' */; pts: V3[]; len: number; size: string; color: string; to?: string }
 export type Line = { dev: Device; no: number; color: string; size: string; points: NetPoint[]; len: number; load: Load; backup: boolean }
 export type Bom = { size: string; what: string; len: number; color: string }
+/** One area of floor heating as it is laid. `leads`: from the thermostat down the wall and over the floor to each mat. */
+export type HeatPlan = HeatLayout & { zone: HeatZone; name: string; leads: V3[][]; sensor: V3 | null }
 export type NetPlan = {
+  heat: HeatPlan[]; heatRooms: { id: string; name: string; poly: [number, number][] }[]
   panel: Panel; inverter: Inverter | null; panelAt: NetPoint; inverterAt: NetPoint | null; risers: Riser[]
   ways: Map<string, { len: number; via: string | null /* the point before it, null = the panel */ }> // cable from a point back to the panel
   points: NetPoint[]; wet: WetPoint[]; runs: Run[]; lines: Line[]; loads: Map<string, Load>; needs: Need[]; rooms: RoomLine[]; water: { main: string | null /* riser the cold water comes from; null = every riser has cold and hot */ }; unserved: NetPoint[]
-  cables: Bom[]; pipes: Bom[]; notes: { about: 'panel' | 'pipes'; text: string }[]
+  cables: Bom[]; pipes: Bom[]; notes: { about: 'panel' | 'pipes' | 'heat'; text: string }[]
 }
 
 /** Sockets of one frame stand 71 mm apart. */
@@ -47,9 +52,9 @@ export const SOCKET_STEP = 0.071
 export const RUN_CEIL = CEILING - 0.04, RUN_FLOOR = -0.03
 /** Drains fall 2.5 cm per metre towards the riser: between the 3 cm a Ø50 pipe wants and the 2 cm of a Ø110. */
 export const SLOPE = 0.025
-const FAN_Y = CEILING - 0.25
+const FAN_Y = CEILING - 0.25, THERMO_Y = 1.05 // as high as the light switches
 const RESERVE_PANEL = 0.8, RESERVE_BOX = 0.15 // cable left hanging in the panel and in every box
-export const COLORS = { cold: '#2f7de1', hot: '#e2483d', drain: '#b0692c', vent: '#14b8c4', bond: '#7fae1b', mains: '#d81e5b', inverter: '#12a150', battery: '#0f766e', backup: '#f59f00' }
+export const COLORS = { cold: '#2f7de1', hot: '#e2483d', drain: '#b0692c', vent: '#14b8c4', heat: '#ff5a1f', bond: '#7fae1b', mains: '#d81e5b', inverter: '#12a150', battery: '#0f766e', backup: '#f59f00' }
 const PALETTE = ['#f08c00', '#7048e8', '#1c7ed6', '#d6336c', '#2b8a3e', '#0c8599', '#a0522d', '#e8590c', '#364fc7', '#82a80d', '#ae3ec9', '#c92a2a', '#087f5b', '#5c6f82', '#e67700', '#1098ad'] // neighbours differ as much as possible
 export const DEFAULT_INVERTER: Inverter = { kw: 5, batteries: 1, kwh: 5.1, avgW: 350 }
 
@@ -375,6 +380,21 @@ export function planNets({ nodes, customWalls, furniture, roomKinds, lights, swi
     const far = spots.reduce((b, q) => (gap(q) > gap(b) ? q : b), a)
     if (gap(far) > 1.8) put('room2:' + r.id, 'socket', 'Free socket', null, 300, far, 0.3)
   }
+  // floor heating: a thermostat in every room that has some, next to the light switch if that is in the room too, otherwise by its door; out of the splashes in a bathroom
+  const heatRooms = info.map(({ r, poly }) => ({ id: r.id, name: roomName(r.id), poly })), zones = (nets.heat ?? []).map((zone, i, all) => { const others = all.slice(0, i).map((q) => q.pts); return { zone, others, lay: layHeat(zone, heatRooms, furniture, undefined, others) } })
+  for (const { r, kind, poly } of info) {
+    const watts = zones.filter((q) => q.lay.room === r.id).reduce((s, q) => s + q.lay.watts, 0)
+    if (!watts) continue
+    const sw = points.find((q) => q.kind === 'switch' && q.room === r.id && q.group === 'main'), used = points.filter((q) => Math.abs(q.y - THERMO_Y) < 0.2 && q.room === r.id)
+    const wall = free(r.id, THERMO_Y).filter((a) => { const p = face(a); return used.every((q) => dist([q.x, q.z], p) > 0.09 + (((q.n ?? 1) - 1) * SOCKET_STEP) / 2) })
+    const dry = kind === 'bath' ? wall.filter((a) => !furniture.some((f) => (f.type === 'shower' || f.type === 'bathtub') && covers(f, face(a), 0.6))) : wall
+    const doors = ws.flatMap((w) => w.ops.filter((o) => o.door).map((o) => on(w, (o.from + o.to) / 2)).filter((c) => [1, -1].some((d) => roomAt([c[0] + w.n[0] * d * (w.t / 2 + 0.2), c[1] + w.n[1] * d * (w.t / 2 + 0.2)]) === r.id)))
+    const by: V = sw ? [sw.x, sw.z] : doors.reduce<V | null>((b, c) => (!b || dist(c, pv) < dist(b, pv) ? c : b), null) ?? pv
+    const a = closest(dry.length ? dry : wall, by) ?? nearest(ws, poly[0])
+    put('thermo:' + r.id, 'thermo', 'Floor heating: ' + roomName(r.id), 'heat:' + r.id, watts, a, THERMO_Y, undefined, { room: r.id })
+    if (watts > THERMO_W) notes.push({ about: 'heat', text: `${roomName(r.id)}: ${(watts / 1000).toFixed(1)} kW is more than a thermostat can switch (${(THERMO_W / 1000).toFixed(1)} kW). Make the area smaller, or have it work through a contactor.` })
+    if (kind === 'bath') notes.push({ about: 'heat', text: `${roomName(r.id)}: keep the thermostat at least 60 cm from the shower or bath. Electricians often put it in the hall, next to the light switch.` })
+  }
   const net = closest(free(panelAt.room ?? '', 0.5).filter((a) => dist(face(a), pv) > 0.3), pv)
   put('net', 'socket', 'Router, intercom', 'net', 60, net ?? nearest(ws, pv), net ? 0.5 : 0.9)
   for (const q of nets.add ?? []) { const n = nOf(q.id), p = placed(q, q.y, n); points.push({ id: q.id, kind: 'socket', name: q.name, watts: 500 + EXTRA * (n - 1), ...(n > 1 ? { n } : {}), ...p, key: q.key ?? (kindOf(p.room) === 'bath' ? 'bath' : 'sockets:' + p.room), own: true }) }
@@ -386,13 +406,22 @@ export function planNets({ nodes, customWalls, furniture, roomKinds, lights, swi
     return { ...q, ...p, id: q.id, ...(as ? { key: as } : mv && q.kind === 'socket' && q.key.startsWith('sockets:') ? { key: 'sockets:' + (roomAt([mv.x, mv.z]) ?? q.room) } : {}) }
   })
   if (inverterAt) list.push(inverterAt)
+  const heat: HeatPlan[] = zones.map(({ zone, others, lay }) => {
+    const t = list.find((q) => q.kind === 'thermo' && q.id === 'thermo:' + lay.room), name = lay.room ? roomName(lay.room) : 'Outside the rooms'
+    if (!t) return { ...lay, zone, name, leads: [], sensor: null }
+    const l = layHeat(zone, heatRooms, furniture, [t.x, t.z], others), y = 0.02, leads = l.starts.map((s): V3[] => [[t.x, t.y, t.z], [t.x, y, t.z], [s[0], y, s[1]]]), far = Math.max(0, ...leads.map(lenOf))
+    if (far > 4) notes.push({ about: 'heat', text: `${name}: the mat starts ${far.toFixed(1)} m from its thermostat. The cold lead of a mat is usually 3 to 4 m long: order a longer one, or move the thermostat.` })
+    const [a, b] = l.loops[0] ?? [], k = a && b ? Math.min(0.5, dist(a, b) / 2) / (dist(a, b) || 1) : 0 // the sensor lies between two loops, half a metre in
+    const next = l.loops[0]?.[2], half: V = a && b && next ? [(next[0] - b[0]) / 2, (next[1] - b[1]) / 2] : [0, 0], across: V = Math.abs(half[0]) < Math.abs(half[1]) ? [0, Math.sign(half[1]) * l.step / 2] : [Math.sign(half[0]) * l.step / 2, 0]
+    return { ...l, zone, name, leads, sensor: a && b ? [a[0] + (b[0] - a[0]) * k + across[0], y, a[1] + (b[1] - a[1]) * k + across[1]] : null }
+  })
 
   // ── what needs a line, and the panel
   const keys = [...new Set(list.map((q) => q.key))]
-  const rank = (k: string) => (k.startsWith('light:') ? 0 : k.startsWith('sockets:') ? 100 : 200 + ORDER.indexOf(k)) + info.findIndex((q) => k.endsWith(':' + q.r.id))
+  const rank = (k: string) => (k.startsWith('light:') ? 0 : k.startsWith('sockets:') ? 100 : isHeatKey(k) ? 300 : 200 + ORDER.indexOf(k)) + info.findIndex((q) => k.endsWith(':' + q.r.id))
   const needs: Need[] = keys.filter((k) => k !== 'inverter').sort((a, b) => rank(a) - rank(b)).map((key) => {
     const room = key.split(':')[1], n = list.filter((q) => q.key === key && q.kind !== 'switch').length
-    return { key, label: room ? roomName(room) : KEY_LABEL[key] ?? key, points: n, small: key.startsWith('sockets:') && n <= 2, calm: key.startsWith('light:') && CALM.includes(kindOf(room) ?? 'none') }
+    return { key, label: isHeatKey(key) ? 'Floor heating: ' + roomName(room) : room ? roomName(room) : KEY_LABEL[key] ?? key, points: n, small: key.startsWith('sockets:') && n <= 2, calm: key.startsWith('light:') && CALM.includes(kindOf(room) ?? 'none') }
   })
   /** The room a point belongs to for its wiring: the switch of the bathroom is outside it, a fan's switch may be too. */
   const roomOf = (q: NetPoint) => {
@@ -414,13 +443,13 @@ export function planNets({ nodes, customWalls, furniture, roomKinds, lights, swi
   }
   const roomLines: RoomLine[] = info.filter(({ r }) => host(r.id) === r.id).map(({ r, kind }) => {
     const ids = [r.id, ...info.filter((q) => q.r.id !== r.id && host(q.r.id) === r.id).map((q) => q.r.id)]
-    return { ids, label: ids.map(roomName).join(', '), bath: kind === 'bath', watts: demand(list.filter((q) => ids.includes(roomOf(q)) && q.key !== 'inverter' && !OWN_LINE.includes(q.key)).map((q) => q.watts)) }
+    return { ids, label: ids.map(roomName).join(', '), bath: kind === 'bath', watts: demand(list.filter((q) => ids.includes(roomOf(q)) && q.key !== 'inverter' && !ownLine(q.key)).map((q) => q.watts)) }
   }).filter((l) => list.some((q) => l.ids.includes(roomOf(q))))
   const panel = nets.panel ?? autoPanel(needs, nets.inverter ?? null, nets.split === 'room' ? roomLines : null), wiring = wiringOf(panel)
   const devOf = new Map<string, Device>()
   for (const d of allDevices(panel)) if (isBreaker(d)) for (const k of d.keys ?? []) if (!devOf.has(k)) devOf.set(k, d)
 
-  const feeder = (q: NetPoint) => devOf.get(q.key) ?? (q.key === 'inverter' ? undefined : devOf.get('room:' + roomOf(q)))
+  const feeder = (q: NetPoint) => devOf.get(q.key) ?? (q.key === 'inverter' || isHeatKey(q.key) /* never on the sockets of the room */ ? undefined : devOf.get('room:' + roomOf(q)))
 
   // ── ways
   type Term = { p: V3; att: Att | null; ceil: boolean; room: string | null; hi: number; lo: number }
@@ -499,10 +528,10 @@ export function planNets({ nodes, customWalls, furniture, roomKinds, lights, swi
     if (!isBreaker(d) || !d.keys?.length) continue
     const mine = list.filter((q) => feeder(q) === d), no = wiring.get(d.id)!.no, color = d.keys.includes('inverter') ? COLORS.inverter : PALETTE[lines.length % PALETTE.length], size = `${coresOf(d)}×${d.mm2 ?? 2.5}`
     let len = 0, far = 0, first = true
-    const kindOfId = (id: string): Layer => { const q = mine.find((m) => m.id === id); return q?.key === 'vent' ? 'vent' : q?.kind === 'socket' || q?.kind === 'outlet' ? 'power' : 'light' }
+    const kindOfId = (id: string): Layer => { const q = mine.find((m) => m.id === id); return q?.kind === 'thermo' ? 'heat' : q?.key === 'vent' ? 'vent' : q?.kind === 'socket' || q?.kind === 'outlet' ? 'power' : 'light' }
     const emit = () => (pts: V3[], id: string) => { len += run(kindOfId(id), d.id, pts, size, color, first ? RESERVE_PANEL + RESERVE_BOX : 2 * RESERVE_BOX, id); first = false }
     const reach = (m: Map<string, number>) => { far = Math.max(far, ...m.values()) }
-    const sock = mine.filter((q) => q.kind === 'socket' || q.kind === 'outlet'), sw = mine.filter((q) => q.kind === 'switch'), lamps = mine.filter((q) => q.kind === 'light' || q.kind === 'fan')
+    const sock = mine.filter((q) => q.kind === 'socket' || q.kind === 'outlet' || q.kind === 'thermo'), sw = mine.filter((q) => q.kind === 'switch'), lamps = mine.filter((q) => q.kind === 'light' || q.kind === 'fan')
     if (d.keys.includes('inverter') && inverterAt) { const pts = way(panelT, termOf(inverterAt), high); len += run('feed', d.id, pts, size, COLORS.inverter, 2 * RESERVE_PANEL, 'inverter'); far = lenOf(pts); ways.set('inverter', { len: far, via: null }) }
     else { // one cable leaves the panel and visits sockets and switches; from each switch it goes on to its lamps
       const byGroup = new Map<string, NetPoint[]>()
@@ -584,7 +613,15 @@ export function planNets({ nodes, customWalls, furniture, roomKinds, lights, swi
   const cables = sum((r) => !isPipe(r), (r) => (r.line === 'bond' ? 'Earthing of metal parts' : r.line === 'mains' ? 'Mains, from the front door' : r.size.startsWith('2×') ? 'Copper cable (L, N)' : 'Copper cable (L, N, PE)')).sort((a, b) => a.what.localeCompare(b.what) || parseFloat(a.size.split('×')[1]) - parseFloat(b.size.split('×')[1]))
   if (nets.inverter) cables.push({ size: `1×${nets.inverter.kw > 4 ? 35 : 25} DC`, what: 'Inverter to battery', len: 3, color: COLORS.battery })
   const pipes = sum(isPipe, (r) => (r.layer === 'cold' ? 'Cold water' : r.layer === 'hot' ? 'Hot water' : 'Drain'))
-  return { panel, inverter: nets.inverter ?? null, panelAt, inverterAt, risers, ways, points: list, wet, runs, lines, loads, needs, rooms: roomLines, water: { main: mainRiser === null ? null : risers[mainRiser].id }, unserved, cables, pipes, notes }
+  return { heat, heatRooms, panel, inverter: nets.inverter ?? null, panelAt, inverterAt, risers, ways, points: list, wet, runs, lines, loads, needs, rooms: roomLines, water: { main: mainRiser === null ? null : risers[mainRiser].id }, unserved, cables, pipes, notes }
+}
+
+/** What has to be saved when the floor heating changes: the areas, and in a panel of the user's own a breaker for every room that gets heating (and none for a room that lost it). */
+export function changeHeat(input: NetInput, heat: HeatZone[]): Partial<Nets> {
+  if (!input.nets.panel) return { heat }
+  const p = planNets({ ...input, nets: { ...input.nets, heat } }), alive = new Set(p.needs.map((n) => n.key))
+  const left = { ...p.panel, rows: p.panel.rows.map((r) => r.filter((d) => !(d.keys?.length && d.keys.every((k) => isHeatKey(k) && !alive.has(k)))).map((d) => (d.keys?.some((k) => isHeatKey(k) && !alive.has(k)) ? { ...d, keys: d.keys.filter((k) => !isHeatKey(k) || alive.has(k)) } : d))) }
+  return { heat, panel: connectNeeds(left, p.needs.filter((n) => isHeatKey(n.key))) }
 }
 
 /** Distance of a run as shown to people. */
@@ -598,6 +635,7 @@ export function netsCsv(p: NetPlan, name: string): string {
     ...p.lines.map((l) => row(l.no, l.dev.label, (l.dev.curve ?? '') + l.dev.amps + ' A', l.size, l.len.toFixed(1), l.load.points, Math.round(l.load.watts), l.backup ? 'inverter' : 'grid')),
     '', row('Cable', 'Use', 'To buy, m (with reserve)'), ...p.cables.map((b) => row(b.size, b.what, Math.ceil(b.len))),
     '', row('Pipe', 'Use', 'To buy, m (with reserve)'), ...p.pipes.map((b) => row(b.size, b.what, Math.ceil(b.len))),
+    ...(p.heat.some((h) => h.watts) ? ['', row('Floor heating', 'Area, m2', 'Power, W', 'W per m2', 'Heating cable, m', 'Mats'), ...p.heat.filter((h) => h.watts).map((h) => row(h.name, h.area.toFixed(1), h.watts, h.zone.w ?? 150, Math.round(h.cable), h.starts.length))] : []),
     '', row('Point', 'Room side', 'Sockets', 'Height, cm', 'Cable to the panel, m', 'Feeds from'), ...p.points.map((t) => row(t.name, t.room ?? '', t.kind === 'socket' ? t.n ?? 1 : '', Math.round(t.y * 100), p.ways.get(t.id)?.len.toFixed(1) ?? '', p.lines.find((l) => l.points.includes(t))?.no ?? '-')),
   ].join('\n')
 }

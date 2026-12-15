@@ -28,16 +28,22 @@ const FAN = painted([
   ...Array.from({ length: 5 }, (_, i) => [new THREE.BoxGeometry(0.024, 0.05, 0.002).rotateY(0.5).translate(0, 0.034, 0.0165).rotateZ((i * Math.PI * 2) / 5), '#aeb5bb'] as [THREE.BufferGeometry, string]), [cyl(0.014, 0.012, 0, 0, 0.018, 20), '#dfe3e6'],
   [new THREE.TorusGeometry(0.0645, 0.004, 8, 40).translate(0, 0, 0.014), '#e6e9ea'], ...[-0.042, -0.021, 0, 0.021, 0.042].map((y) => [box(2 * Math.sqrt(0.064 ** 2 - y ** 2), 0.004, 0.003, 0, y, 0.026), '#f4f5f5'] as [THREE.BufferGeometry, string]),
 ])
+/** Thermostat of the floor heating, 86 × 86 mm: dark glass with the temperature ring. */
+const THERMO = painted([
+  [roundedBox([0.086, 0.086, 0.014], 0.005).clone().translate(0, 0, -0.003), '#f4f2ec'], [roundedBox([0.07, 0.07, 0.004], 0.0015).clone().translate(0, 0, 0.005), '#1d2126'],
+  [new THREE.TorusGeometry(0.022, 0.0016, 8, 36, Math.PI * 1.5).rotateZ(-Math.PI / 4).translate(0, 0.002, 0.0072), '#ff7a33'], ...[-0.006, 0.006].map((x) => [box(0.007, 0.013, 0.001, x, 0.002, 0.0075), '#e9edf2'] as [THREE.BufferGeometry, string]),
+])
 const MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 }), FAINT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, transparent: true, opacity: 0.15 })
 
+export const Thermostat = ({ dim = false }: { dim?: boolean }) => <mesh geometry={THERMO} material={dim ? FAINT : MAT} renderOrder={10} />
 export const FanGrille = ({ dim = false }: { dim?: boolean }) => <mesh geometry={FAN} material={dim ? FAINT : MAT} renderOrder={10} />
 
-/** Sockets and fans as they look on the wall, in every mode except Utilities, which has its own marks for them. Wall switches are in Electrics.tsx. */
+/** Sockets, fans and thermostats as they look on the wall, in every mode except Utilities, which has its own marks for them. Wall switches are in Electrics.tsx. */
 export const Fittings = memo(function Fittings({ plan }: { plan: NetPlan }) {
   return (<>
-    {plan.points.filter((q) => q.kind === 'socket' || q.kind === 'fan').map((q) => (
+    {plan.points.filter((q) => q.kind === 'socket' || q.kind === 'fan' || q.kind === 'thermo').map((q) => (
       <group key={q.id} ref={attach(q.wall ?? null, 'on')} position={[q.x, q.y, q.z]} rotation={[0, Math.atan2(q.nx, q.nz), 0]}>
-        {q.kind === 'fan' ? <mesh geometry={FAN} material={MAT} receiveShadow />
+        {q.kind !== 'socket' ? <mesh geometry={q.kind === 'fan' ? FAN : THERMO} material={MAT} receiveShadow />
           : Array.from({ length: q.n ?? 1 }, (_, i) => <mesh key={i} geometry={SOCKET} material={MAT} position={[(i - ((q.n ?? 1) - 1) / 2) * SOCKET_STEP, 0, i * 0.0001]} receiveShadow />)}
       </group>
     ))}

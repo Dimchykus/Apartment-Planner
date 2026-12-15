@@ -1,3 +1,4 @@
+import type { Band, Goal, Rated } from '../lib/wifi'
 import { create } from 'zustand'
 import type { EnvId } from '../Outside'
 import type { WallsView } from '../lib/cutaway'
@@ -44,14 +45,31 @@ if (isTouch && typeof addEventListener === 'function') addEventListener('pagehid
 
 /** What the Utilities mode (wires, panel, pipes) shows. Nothing of it is saved. */
 export type NetView = {
-  power: boolean; light: boolean; earth: boolean; feed: boolean; water: boolean; drain: boolean; vent: boolean // layers
+  power: boolean; light: boolean; earth: boolean; feed: boolean; water: boolean; drain: boolean; vent: boolean; heat: boolean // layers
   cores: boolean                  // every cable as its L, N and PE wires
   line: string | null             // circuit or pipe that stands out
   point: string | null            // selected socket, switch, lamp …
   place: { what: 'socket' | 'move' | 'panel' | 'inverter' | 'riser'; id?: string } | null // the next click on the floor puts this at the nearest wall
   solid: number                   // how visible walls and furniture are (0..1)
+  edit: HeatTool | null           // the floor heating is being edited, with this tool; null = wires and pipes
+  zone: string | null             // selected area of floor heating
+}
+export type HeatTool = 'select' | 'rect' | 'shape' | 'room'
+/** What the Wi-Fi mode shows. Nothing of it is saved. */
+export type WifiView = {
+  band: Band
+  goal: Goal                      // what the best place is looked for
+  play: boolean                   // the waves move
+  waves: boolean
+  solid: number                   // how visible walls and furniture are (0..1)
+  place: boolean                  // the next click on the floor puts the router there
+  drag: { x: number; z: number } | null // the router while it is being dragged
+  busy: number | null             // share of the search that is done
+  best: { list: Rated[]; goal: Goal; key: unknown[] /* what it was worked out from */ } | null
 }
 type UI = {
+  wifi: WifiView
+  setWifiView: (p: Partial<WifiView>) => void
   net: NetView
   setNet: (p: Partial<NetView>) => void
   page: 'panel' | null            // full-screen page over the flat (?page=panel); the browser's Back closes it
@@ -138,8 +156,10 @@ const today = () => { const d = new Date(); return String(d.getMonth() + 1).padS
 export const simDark = (s: Pick<UI, 'sunPlace' | 'sunDay' | 'sunHour'>) => sunPosition({ place: s.sunPlace, day: s.sunDay, hour: s.sunHour }).alt < 1.5
 
 export const useUI = create<UI>((set, get) => ({
-  net: { power: true, light: true, earth: true, feed: true, water: true, drain: true, vent: true, cores: false, line: null, point: null, place: null, solid: 0.2 },
+  net: { power: true, light: true, earth: true, feed: true, water: true, drain: true, vent: true, heat: true, cores: false, line: null, point: null, place: null, solid: 0.2, edit: null, zone: null },
   setNet: (p) => set((s) => ({ net: { ...s.net, ...p } })),
+  wifi: { band: '5', goal: 'both', play: !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches), waves: true, solid: 0.15, place: false, drag: null, busy: null, best: null },
+  setWifiView: (p) => set((s) => ({ wifi: { ...s.wifi, ...p } })),
   page: qs.get('page') === 'panel' ? 'panel' : null,
   setPage: (page) => {
     if (page === get().page) return

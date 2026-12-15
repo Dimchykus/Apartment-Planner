@@ -111,3 +111,16 @@ App lives in `app/`. Run: `cd app && npm run dev` → http://localhost:5173
 - [x] Water heater (50 / 80 / 100 L) as an item on the wall: cold water goes to it, cold and hot leave from it, with a breaker of its own
 - [x] Click a socket: length of cable back to the panel with its way highlighted, 1 to 6 sockets in one frame
 - [ ] Not yet: three-phase load balance, heating pipes, internet and TV cables
+
+## Wi-Fi simulation (done)
+- [x] "Wi-Fi" mode in 3D and 2D: signal map for 2.4 and 5 GHz, moving waves that weaken behind walls, signal and speed under the pointer and per room
+- [x] Counts wall thickness and material, angle, doors (open / closed), energy-saving glass, bounces off walls, big metal things, number and tilt of the antennas, height, power, channel width
+- [x] Best place: tries furniture and free walls, shows the three best with a score; the router can also be dragged or put with a click
+- [x] Sun, Utilities and Wi-Fi share one "Mods" button with a popup, so the bottom bar stays short
+- [ ] Not yet: a second router or mesh, neighbours' networks, a material of its own for each wall
+
+## Floor heating (done)
+- [x] "Floor heating" side of Utilities with its own editor, in 2D and 3D: draw a rectangle or any shape, or take a whole room; drag areas, corners and sides; Delete removes
+- [x] The cable goes round furniture that stands flat on the floor and keeps off the walls; power per m², heating cable length, separate mats
+- [x] One thermostat per room on its wall (movable, also seen in the ordinary view), a breaker of its own in the panel behind a 30 mA RCD, also in a panel you built yourself; in the list to buy and the CSV
+- [ ] Not yet: water floor heating, two thermostats in one room

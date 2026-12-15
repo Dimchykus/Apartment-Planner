@@ -3,12 +3,13 @@ import { useUI, type NetView } from './uiStore'
 import { useNets } from '../useNets'
 import { Icon } from './Icon'
 import { FLATS } from '../flats'
+import { FloorHeatPanel } from './FloorHeatPanel'
 import { allDevices, checkPanel, connectNeeds } from '../lib/panel'
 import { COLORS, DEFAULT_INVERTER, SLOPE, metres, netsCsv, type NetPlan } from '../lib/nets'
 
 const LAYERS: { id: keyof NetView; label: string; color: string }[] = [
   { id: 'power', label: 'Sockets', color: '#e8590c' }, { id: 'light', label: 'Lighting', color: '#f2b705' }, { id: 'earth', label: 'Earthing', color: COLORS.bond },
-  { id: 'feed', label: 'Mains, inverter', color: COLORS.mains }, { id: 'water', label: 'Water', color: COLORS.cold }, { id: 'drain', label: 'Sewer', color: COLORS.drain }, { id: 'vent', label: 'Ventilation', color: COLORS.vent },
+  { id: 'feed', label: 'Mains, inverter', color: COLORS.mains }, { id: 'water', label: 'Water', color: COLORS.cold }, { id: 'drain', label: 'Sewer', color: COLORS.drain }, { id: 'vent', label: 'Ventilation', color: COLORS.vent }, { id: 'heat', label: 'Floor heating', color: COLORS.heat },
 ]
 export const issuesOf = (p: NetPlan) => checkPanel(p.panel, p.loads, p.inverter, [...new Set(p.unserved.map((q) => p.needs.find((n) => n.key === q.key)?.label ?? q.name))])
 
@@ -55,7 +56,17 @@ function PointCard({ plan }: { plan: NetPlan }) {
   )
 }
 
+/** Utilities has two sides: everything that is in the walls, and the editor of the floor heating. */
 export function UtilitiesPanel() {
+  const edit = useUI((s) => !!s.net.edit), setNet = useUI((s) => s.setNet), any = useStore((s) => !!s.nets.heat?.length)
+  const heat = () => { if (!edit) setNet({ edit: any ? 'select' : 'rect', zone: null, point: null, line: null, place: null, heat: true }); if (!edit) useUI.getState().setOn2d(true) } // areas are easiest to draw on the plan
+  return (<>
+    <div className="seg" role="group" aria-label="Utilities"><button className={!edit ? 'on' : ''} aria-pressed={!edit} onClick={() => setNet({ edit: null, zone: null, place: null })}>Wires and pipes</button><button className={edit ? 'on' : ''} aria-pressed={edit} onClick={heat}>Floor heating</button></div>
+    {edit ? <FloorHeatPanel /> : <NetsPanel />}
+  </>)
+}
+
+function NetsPanel() {
   const plan = useNets(), view = useUI((s) => s.net), setNet = useUI((s) => s.setNet), setPage = useUI((s) => s.setPage)
   const nets = useStore((s) => s.nets), setNets = useStore((s) => s.setNets)
   const issues = issuesOf(plan), bad = issues.filter((i) => i.level === 'bad').length, changed = !!(nets.off?.length || nets.move || nets.add?.length || nets.assign || nets.count || nets.at || nets.risers)
@@ -115,9 +126,11 @@ export function UtilitiesPanel() {
       <table className="tr-table net-buy"><tbody>
         {plan.cables.map((b) => <tr key={b.size + b.what}><td><i className="net-dot" style={{ background: b.what.startsWith('Copper') ? 'var(--muted)' : b.color }} /><b>{b.size}</b> {b.what}</td><td>{Math.ceil(b.len)} m</td></tr>)}
         {plan.pipes.map((b) => <tr key={b.size + b.what}><td><i className="net-dot" style={{ background: b.color }} /><b>{b.size}</b> {b.what}</td><td>{Math.ceil(b.len)} m</td></tr>)}
+        {plan.heat.filter((h) => h.watts).map((h) => <tr key={h.zone.id}><td><i className="net-dot" style={{ background: COLORS.heat }} /><b>{h.watts} W</b> Heating mat, {h.name}, {h.area.toFixed(1)} m²</td><td>{h.starts.length}</td></tr>)}
+        {plan.points.some((q) => q.kind === 'thermo') && <tr><td>Thermostats with a floor sensor</td><td>{plan.points.filter((q) => q.kind === 'thermo').length}</td></tr>}
         <tr><td>Sockets</td><td>{plan.points.reduce((s, q) => s + (q.kind === 'socket' ? q.n ?? 1 : 0), 0)}</td></tr>
         <tr><td>Switches</td><td>{plan.points.filter((q) => q.kind === 'switch').length}</td></tr>
-        <tr><td>Boxes in the wall</td><td>{plan.points.reduce((s, q) => s + (q.kind === 'socket' ? q.n ?? 1 : q.kind === 'switch' ? 1 : 0), 0)}</td></tr>
+        <tr><td>Boxes in the wall</td><td>{plan.points.reduce((s, q) => s + (q.kind === 'socket' ? q.n ?? 1 : q.kind === 'switch' || q.kind === 'thermo' ? 1 : 0), 0)}</td></tr>
       </tbody></table>
       <label className="slider">Reserve {nets.reserve ?? 10}%<input type="range" min={0} max={30} step={5} value={nets.reserve ?? 10} onChange={(e) => setNets({ reserve: +e.target.value })} /></label>
       <button className="btn wide" onClick={() => saveCsv(plan)}><Icon n="download" size={15} /> Save as a table (CSV)</button>

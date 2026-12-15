@@ -6,7 +6,8 @@ import { CEILING, flat, m } from './plan'
 import { useStore } from './store'
 import { useUI, type NetView } from './ui/uiStore'
 import { useNets } from './useNets'
-import { FanGrille } from './Fittings'
+import { FanGrille, Thermostat } from './Fittings'
+import { FloorHeat } from './FloorHeat'
 import { batteryUnit, inverterUnit } from './lib/panel'
 import { COLORS, SOCKET_STEP, metres, type Layer, type NetPlan, type NetPoint, type Run, type V3 } from './lib/nets'
 
@@ -24,7 +25,7 @@ const Runs = memo(function Runs({ plan, view, faint }: { plan: NetPlan; view: Ne
   const lines = useMemo(() => {
     const by = new Map<string, { layer: Layer; line: string; color: string; size: string; runs: Run[] }>()
     for (const r of plan.runs) if (r.layer !== 'drain') { const k = r.line + r.size; const g = by.get(k) ?? { layer: r.layer, line: r.line, color: r.color, size: r.size, runs: [] }; g.runs.push(r); by.set(k, g) }
-    const ids = [...new Set(plan.runs.filter((r) => r.layer === 'power' || r.layer === 'light' || r.layer === 'vent' || r.layer === 'feed').map((r) => r.line))]
+    const ids = [...new Set(plan.runs.filter((r) => r.layer === 'power' || r.layer === 'light' || r.layer === 'vent' || r.layer === 'heat' || r.layer === 'feed').map((r) => r.line))]
     const lane = (g: { layer: Layer; line: string }) => (g.layer === 'cold' ? -0.03 : g.layer === 'hot' ? 0.03 : g.layer === 'earth' ? 0.05 : (ids.indexOf(g.line) - (ids.length - 1) / 2) * LANE)
     return [...by.values()].map((g) => ({ ...g, key: g.line + g.size, lane: lane(g) }))
   }, [plan])
@@ -62,7 +63,7 @@ const Sewer = memo(function Sewer({ runs, dim }: { runs: Run[]; dim: boolean }) 
   </>)
 })
 
-const KIND = { fan: COLORS.vent, socket: '#ffffff', outlet: '#ffe3b8', light: '#ffd24a', switch: '#e7ecf5', bond: COLORS.bond } as const
+const KIND = { fan: COLORS.vent, thermo: COLORS.heat, socket: '#ffffff', outlet: '#ffe3b8', light: '#ffd24a', switch: '#e7ecf5', bond: COLORS.bond } as const
 
 function Point({ q, color, sel, dim, label, plan2d }: { q: NetPoint; color: string; sel: boolean; dim: boolean; label: string | null; plan2d: boolean /* seen from above: lies flat in front of its wall, over everything */ }) {
   const [hov, setHov] = useState(false)
@@ -71,7 +72,7 @@ function Point({ q, color, sel, dim, label, plan2d }: { q: NetPoint; color: stri
   const lamp = q.kind === 'light', mat = (c: string) => <meshBasicMaterial color={c} transparent opacity={dim ? 0.15 : 1} toneMapped={false} />
   return (
     <group position={plan2d && !lamp ? [q.x + q.nx * 0.12, CEILING + 0.3, q.z + q.nz * 0.12] : [q.x, q.y, q.z]} rotation={plan2d ? [-Math.PI / 2, 0, 0] : [0, Math.atan2(q.nx, q.nz), 0]} scale={sel || hov ? 1.35 : 1}>
-      {q.kind === 'fan' ? <FanGrille dim={dim} /> : lamp ? <mesh renderOrder={10}><sphereGeometry args={[0.055, 16, 12]} />{mat(KIND.light)}</mesh> : (<>
+      {q.kind === 'fan' ? <FanGrille dim={dim} /> : q.kind === 'thermo' ? <group scale={1.5}><Thermostat dim={dim} /></group> : lamp ? <mesh renderOrder={10}><sphereGeometry args={[0.055, 16, 12]} />{mat(KIND.light)}</mesh> : (<>
         <mesh renderOrder={10}><boxGeometry args={[0.12 + wide, 0.12, 0.016]} />{mat(color)}</mesh>
         <mesh renderOrder={11} position={[0, 0, 0.008]}><boxGeometry args={[0.088 + wide, 0.088, 0.016]} />{mat(KIND[q.kind])}</mesh>
         {q.kind === 'switch' ? <mesh renderOrder={12} position={[0, 0.012, 0.018]}><boxGeometry args={[0.05, 0.036, 0.008]} />{mat('#8fa0b8')}</mesh>
@@ -156,7 +157,8 @@ function PlacePlane({ plan }: { plan: NetPlan }) {
 
 /** Utilities mode: every cable from the panel to its sockets, switches and lamps, earthing, the inverter, and the water and drain pipes. */
 export function Utilities({ plan2d }: { plan2d: boolean }) {
-  const plan = useNets(), view = useUI((s) => s.net)
+  const plan = useNets(), net = useUI((s) => s.net), heating = !!net.edit
+  const view = useMemo<NetView>(() => (net.edit ? { ...net, power: false, light: false, earth: false, feed: false, water: false, drain: false, vent: false, heat: true, line: null, point: null } : net), [net]) // while the floor heating is edited only its own cables are shown
   const lineOf = useMemo(() => new Map(plan.lines.flatMap((l) => l.points.map((q) => [q.id, l] as const))), [plan])
   const path = useMemo(() => { // the way of the selected point back to the panel, from box to box
     const out: V3[] = [], seen = new Set<string>()
@@ -171,9 +173,9 @@ export function Utilities({ plan2d }: { plan2d: boolean }) {
       {view.drain && <Sewer runs={drains} dim={(!!view.line && view.line !== 'drain') || path.length > 0} />}
       {plan.points.filter((q) => q.kind !== 'outlet' || q.key !== 'inverter').map((q) => {
         const l = lineOf.get(q.id), lit = q.kind === 'light' || q.kind === 'switch'
-        if (!(q.key === 'vent' ? view.vent : lit ? view.light : view.power)) return null
+        if (!(q.kind === 'thermo' ? view.heat : q.key === 'vent' ? view.vent : lit ? view.light : view.power)) return null
         const sel = view.point === q.id, mine = !!view.line && l?.dev.id === view.line
-        return <Point key={q.id} q={q} plan2d={plan2d} color={l?.color ?? '#d92d2d'} sel={sel} dim={!!view.line && !mine} label={sel && plan.ways.has(q.id) ? `${q.name} · ${metres(plan.ways.get(q.id)!.len)} to the panel` : sel || (mine && !lit) ? `${q.name}${q.n ? ' ×' + q.n : ''} · ${Math.round(q.y * 100)} cm` : null} />
+        return <Point key={q.id} q={q} plan2d={plan2d} color={l?.color ?? '#d92d2d'} sel={sel} dim={!!view.line && !mine} label={sel && plan.ways.has(q.id) ? `${q.name} · ${metres(plan.ways.get(q.id)!.len)} to the panel` : heating ? 'Thermostat' : sel || (mine && !lit) ? `${q.name}${q.n ? ' ×' + q.n : ''} · ${Math.round(q.y * 100)} cm` : null} />
       })}
       {plan.wet.filter((q) => (q.kind === 'drain' ? view.drain : view.water)).map((q) => (
         <mesh key={q.id} position={[q.x, Math.max(q.y, 0.03), q.z]} renderOrder={10} raycast={noHit}><sphereGeometry args={[q.dn > 50 ? 0.055 : q.kind === 'drain' ? 0.035 : 0.025, 14, 10]} /><meshBasicMaterial color={COLORS[q.kind]} transparent opacity={view.line && view.line !== q.kind ? 0.15 : 1} toneMapped={false} /></mesh>
@@ -191,6 +193,7 @@ export function Utilities({ plan2d }: { plan2d: boolean }) {
         return <Html key={r.id} center position={at} style={{ pointerEvents: 'none' }} zIndexRange={[11, 0]}><div className="lbl net len">{metres(r.len)}</div></Html>
       })}
       {path.length > 0 && <Line segments points={path} color={plan.lines.find((l) => l.points.some((q) => q.id === view.point))?.color ?? '#2563eb'} lineWidth={7} transparent depthWrite={false} renderOrder={9} raycast={noHit} />}
+      {view.heat && <FloorHeat plan={plan} dim={(room) => path.length > 0 || (!!view.line && !selLine?.dev.keys?.includes('heat:' + room))} />}
       <PanelBox plan={plan} />
       {view.feed && <InverterBox plan={plan} />}
       <PlacePlane plan={plan} />

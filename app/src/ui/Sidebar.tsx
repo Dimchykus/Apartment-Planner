@@ -16,6 +16,8 @@ import { StylePanel, OpeningsPanel, DoorLightControls } from './StylePanels'
 import { AiPanel } from './AiPanel'
 import { DimsPanel } from './DimsPanel'
 import { UtilitiesPanel } from './UtilitiesPanel'
+import { WifiPanel } from './WifiPanel'
+import { MODS } from './mods'
 import { useAI } from '../ai/aiStore'
 import { StageBanner, VersionsPanel } from './VersionsCard'
 import { startCarry } from '../Editor'
@@ -38,7 +40,8 @@ export function Card({ id, title, icon, dflt = true, badge, children }: { id: st
 
 const MODE_TITLES: Record<string, [string, string]> = {
   view: ['Look around', 'orbit'], walk: ['Walk through', 'walk'], fly: ['Free flight', 'fly'], walls: ['Doors & windows', 'door'], furniture: ['Furniture', 'box'],
-  move: ['Move items', 'move'], rooms: ['Rooms & zones', 'rooms'], dims: ['Dimensions', 'ruler'], style: ['Walls & floors', 'palette'], openings: ['Doors & windows', 'door'], sun: ['Sun & light', 'sun'], utilities: ['Utilities', 'bolt'],
+  move: ['Move items', 'move'], rooms: ['Rooms & zones', 'rooms'], dims: ['Dimensions', 'ruler'], style: ['Walls & floors', 'palette'], openings: ['Doors & windows', 'door'],
+  ...Object.fromEntries(MODS.map((q) => [q.id, [q.title, q.icon]])),
 }
 
 /** Perspective / orthographic camera for the Orbit view. */
@@ -100,6 +103,7 @@ function ModePanel() {
   if (mode === 'style') return <StylePanel />
   if (mode === 'sun') return <SunPanel />
   if (mode === 'utilities') return <UtilitiesPanel />
+  if (mode === 'wifi') return <WifiPanel />
   if (mode === 'openings') return (<><OpeningsPanel /><ViewTools /></>)
   if (mode === 'move') return (<>
     <div className="sel">
@@ -283,7 +287,7 @@ function Share() {
   </>)
 }
 
-export const EDIT_MODES = ['sun', 'walls', 'furniture', 'move', 'rooms', 'style', 'openings', 'dims', 'utilities']
+export const EDIT_MODES: string[] = ['walls', 'furniture', 'move', 'rooms', 'style', 'openings', 'dims', ...MODS.map((q) => q.id)]
 const narrow = () => typeof window !== 'undefined' && window.innerWidth < 760
 
 /** The part of the menu that is the same in every mode: flat, overview, scene, my flats, share. */

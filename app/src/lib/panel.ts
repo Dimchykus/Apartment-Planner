@@ -109,6 +109,10 @@ export type RoomLine = { ids: string[]; label: string; watts: number; bath: bool
 export const demand = (w: number[]) => { const l = [...w].sort((a, b) => b - a); return (l[0] ?? 0) + 0.3 * l.slice(1).reduce((s, v) => s + v, 0) }
 export const isRoomKey = (k: string) => k.startsWith('room:')
 export const isWetKey = (k: string) => WET.includes(k)
+/** "heat:<room>": the floor heating of a room, behind its thermostat. */
+export const isHeatKey = (k: string) => k.startsWith('heat:')
+/** Big loads: on their own RCD, away from the sockets. */
+const isHeavy = (k: string) => HEAVY.includes(k) || isHeatKey(k)
 /** What is worth keeping alive in a blackout. */
 export const isBackupKey = (k: string) => k.startsWith('light:') || k.startsWith('sockets:') || isRoomKey(k) || k === 'net' || k === 'fridge'
 const join = (l: string[]) => l.join(', ')
@@ -129,11 +133,12 @@ function fill(groups: Device[][], slots: number): Device[][] {
 const toInverter = (i: Inverter) => { const l = inverterLine(i.kw); return [breaker('To the inverter', ['inverter'], l), newDevice('relay', { id: 'relay-inv', label: 'Voltage relay: inverter', amps: DEVICES.relay.amps.find((a) => a > l.amps) ?? 63 })] }
 
 /** Never on a room's breaker. */
-export const OWN_LINE = ['hob', 'oven', 'boiler']
+const OWN_LINE = ['hob', 'oven', 'boiler']
+export const ownLine = (k: string) => OWN_LINE.includes(k) || isHeatKey(k)
 /** One breaker per room. Only the hob, the oven and the water heater keep lines of their own: a room's cable cannot carry them as well, and they would empty the battery. */
 function roomPanel(rooms: RoomLine[], needs: Need[], inverter: Inverter | null, slots: number): Panel {
   const line = (r: RoomLine) => { const amps = [16, 20].find((a) => a >= r.watts / VOLTS) ?? 20; return breaker(r.label, r.ids.map((id) => 'room:' + id), { amps, mm2: 2.5 }) } // sockets and 2.5 mm² do not go higher
-  const heavy = needs.filter((n) => OWN_LINE.includes(n.key)).map((n) => breaker(n.label, [n.key], LINES[n.key]))
+  const heavy = needs.filter((n) => ownLine(n.key)).map((n) => breaker(n.label, [n.key], LINES[n.key]))
   const dry = rooms.filter((r) => !r.bath), wet = rooms.filter((r) => r.bath)
   const groups: Device[][] = [
     [newDevice('switch', { id: 'main' }), newDevice('spd', { id: 'spd' }), newDevice('relay', { id: 'relay' }), ...(inverter ? toInverter(inverter) : [])],
@@ -153,7 +158,7 @@ export function autoPanel(needs: Need[], inverter: Inverter | null, byRoom: Room
   const small = sockets.filter((n) => n.small), big = sockets.filter((n) => !n.small)
   const socketLines = [...big.map((n) => breaker('Sockets: ' + n.label, [n.key])), ...(small.length ? [breaker('Sockets: ' + join(small.map((n) => n.label)), small.map((n) => n.key))] : [])]
   const line = (n: Need) => breaker(n.label, [n.key], LINES[n.key])
-  const alive = of((n) => n.key === 'fridge' || n.key === 'net').map(line), wet = of((n) => isWetKey(n.key)).map(line), heavy = of((n) => HEAVY.includes(n.key)).map(line)
+  const alive = of((n) => n.key === 'fridge' || n.key === 'net').map(line), wet = of((n) => isWetKey(n.key)).map(line), heavy = of((n) => isHeavy(n.key)).map(line)
   const rcd = (id: string, label: string, p: Partial<Device> = {}) => newDevice('rcd', { id, label, ...p })
   const head = [newDevice('switch', { id: 'main' }), newDevice('spd', { id: 'spd' }), newDevice('relay', { id: 'relay' })]
   const rooms = [...socketLines, ...alive]
@@ -166,7 +171,7 @@ export function autoPanel(needs: Need[], inverter: Inverter | null, byRoom: Room
 
 /** Things in the flat that hang on no breaker get one: next to its kind, behind the same RCD if the row has room, otherwise with an RCD of its own. */
 export function connectNeeds(p: Panel, needs: Need[]): Panel {
-  const group = (k: string) => (isWetKey(k) ? 'wet' : HEAVY.includes(k) ? 'heavy' : k.startsWith('light:') ? 'light' : 'room')
+  const group = (k: string) => (isWetKey(k) ? 'wet' : isHeavy(k) ? 'heavy' : k.startsWith('light:') ? 'light' : 'room')
   return needs.filter((n) => !allDevices(p).some((d) => d.keys?.includes(n.key))).reduce((q, n) => {
     const g = group(n.key), name = (g === 'light' ? 'Lights: ' : n.key.startsWith('sockets:') ? 'Sockets: ' : '') + n.label
     const line = { label: name, keys: [n.key], ...(g === 'light' ? { amps: 10, curve: 'B' as const, mm2: 1.5 } : LINES[n.key]) }, w = wiringOf(q)
@@ -226,7 +231,7 @@ export function checkPanel(p: Panel, loads: Map<string, Load>, inverter: Inverte
       if (d.amps > (MAX_AMPS[mm2] ?? 0)) bad(`"${d.label}": a ${d.amps} A breaker does not protect a ${mm2} mm² cable (${MAX_AMPS[mm2]} A at most).`, d.id)
       if (l && l.watts / VOLTS > d.amps * 1.01) bad(`"${d.label}": the load is about ${Math.round(l.watts / VOLTS)} A, the breaker is ${d.amps} A.`, d.id)
       if (l && dropOf(l, mm2) > (d.keys.every((k) => k.startsWith('light:')) ? 3 : 5)) bad(`"${d.label}": ${dropOf(l, mm2).toFixed(1)} % of the voltage is lost on the way, take a thicker cable.`, d.id)
-      if (d.keys.some((k) => isWetKey(k) || isRoomKey(k) || k === 'boiler') && (!rcd || (rcd.ma ?? 30) > 30)) bad(`"${d.label}": sockets and wet rooms need an RCD of 30 mA or less.`, d.id)
+      if (d.keys.some((k) => isWetKey(k) || isRoomKey(k) || isHeatKey(k) || k === 'boiler') && (!rcd || (rcd.ma ?? 30) > 30)) bad(`"${d.label}": sockets, wet rooms and floor heating need an RCD of 30 mA or less.`, d.id)
       else if (!rcd && d.keys.some((k) => k.startsWith('sockets:'))) bad(`"${d.label}": sockets need an RCD.`, d.id)
     }
     if (d.kind === 'rcd') {

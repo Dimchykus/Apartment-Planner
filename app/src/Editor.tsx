@@ -6,6 +6,7 @@ import { m, PX_PER_M, editable, snapPoint, rooms, insetRoom, type Pt } from './p
 import { useStore, useAllWalls, getAllWalls, CATALOG, type Furn } from './store'
 import { sizeOf, isWallMounted, partBoxes } from './catalog'
 import { useUI } from './ui/uiStore'
+import { removeZone } from './heatActions'
 import { misplaced, overflowZones, type OverflowZone } from './autofurnish'
 import { Model } from './Models'
 import { FurnOpacity, FurnFinish, HostWall } from './modelKit'
@@ -617,9 +618,12 @@ export function Keys() {
         }
         return
       }
+      if (s.mode === 'wifi') { if (e.key === 'Escape') useUI.getState().setWifiView({ place: false }); return }
       if (s.mode === 'utilities') { // wires and pipes
         const u = useUI.getState()
-        if (e.key === 'Escape' && !u.page) u.setNet(u.net.place ? { place: null } : { point: null, line: null })
+        if (u.page || typing) return
+        if (e.key === 'Escape') u.setNet(u.net.place ? { place: null } : u.net.edit ? { edit: 'select', zone: null } : { point: null, line: null })
+        else if ((e.key === 'Delete' || e.key === 'Backspace') && u.net.edit && u.net.zone) removeZone(u.net.zone)
         return
       }
       if (s.mode === 'openings' && !typing && (e.key === 'Delete' || e.key === 'Backspace') && s.selOpening) {

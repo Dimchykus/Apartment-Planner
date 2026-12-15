@@ -1,10 +1,12 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useStore, type Mode } from '../store'
 import { useUI, isTouch } from './uiStore'
 import { Icon } from './Icon'
 import { FLATS } from '../flats'
 import { resetTouchInput } from './touch'
 import { EDIT_MODES } from './Sidebar'
+import { MODS } from './mods'
 
 export function takeScreenshot() {
   const c = document.querySelector('canvas')
@@ -17,6 +19,49 @@ export function takeScreenshot() {
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 2000)
   }, 'image/png')
+}
+
+/** The button for the extra modes (sun, utilities, Wi-Fi …) and the list it opens. The button takes the icon and the name of the mode that is on. */
+function Mods() {
+  const mode = useStore((s) => s.mode), cur = MODS.find((q) => q.id === mode)
+  const [at, setAt] = useState<{ left: number; top?: number; bottom?: number } | null>(null), btn = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null)
+  const close = (back = false) => { setAt(null); if (back) btn.current?.focus() }
+  const toggle = () => {
+    if (at) return close()
+    const b = btn.current!.getBoundingClientRect(), w = Math.min(300, innerWidth - 16), left = Math.max(8, Math.min(innerWidth - w - 8, b.left + b.width / 2 - w / 2))
+    setAt(b.top > innerHeight / 2 ? { left, bottom: innerHeight - b.top + 12 } : { left, top: b.bottom + 10 }) // phones have the bar at the top
+  }
+  useEffect(() => {
+    if (!at) return
+    ;(list.current?.querySelector<HTMLElement>('.on') ?? list.current?.querySelector('button'))?.focus()
+    const out = (e: PointerEvent) => { const t = e.target as Node; if (!list.current?.contains(t) && !btn.current?.contains(t)) setAt(null) }
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); setAt(null); btn.current?.focus() }
+      const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+      if (step && list.current) { e.preventDefault(); const all = [...list.current.querySelectorAll('button')], i = all.indexOf(document.activeElement as HTMLButtonElement); all[(i + step + all.length) % all.length].focus() }
+    }
+    const gone = () => setAt(null)
+    addEventListener('pointerdown', out, true); addEventListener('keydown', key, true); addEventListener('resize', gone)
+    return () => { removeEventListener('pointerdown', out, true); removeEventListener('keydown', key, true); removeEventListener('resize', gone) }
+  }, [at])
+  const go = (id: Mode) => {
+    document.exitPointerLock?.(); resetTouchInput()
+    if (id === 'sun' && window.innerWidth >= 760 && window.innerWidth < 1200) useUI.getState().setMenuOpen(false) // the time bar needs the room
+    useStore.getState().setMode(id); close(true)
+  }
+  return (<>
+    <button ref={btn} className={'mbtn' + (cur ? ' on' : '')} onClick={toggle} aria-haspopup="menu" aria-expanded={!!at} title={cur ? `${cur.label}: choose another mod` : 'More modes: ' + MODS.map((q) => q.label).join(', ')}>
+      <Icon n={cur?.icon ?? 'grid'} size={19} /><span>{cur?.label ?? 'Mods'}<Icon n="down" size={10} /></span>
+    </button>
+    {at && createPortal(
+      <div ref={list} className="mods" role="menu" aria-label="Mods" style={at}>
+        {MODS.map((q) => (
+          <button key={q.id} role="menuitemradio" aria-checked={mode === q.id} className={mode === q.id ? 'on' : ''} onClick={() => go(q.id)}>
+            <i><Icon n={q.icon} size={20} /></i><span><b>{q.label}</b><small>{q.text}</small></span>
+          </button>
+        ))}
+      </div>, document.body)}
+  </>)
 }
 
 type Item = { id: string; label: string; icon: string; active: boolean; go: () => void }
@@ -42,8 +87,6 @@ export function ModeBar() {
       { id: '2d', label: '2D', icon: 'plan', active: view2d && mode === 'view', go: () => { exitLock(); setOn2d(true); if (mode === 'walk' || mode === 'fly') setMode('view') } },
       { id: 'walk', label: 'Walk', icon: 'walk', active: mode === 'walk', go: set('walk') },
       { id: 'fly', label: 'Fly', icon: 'fly', active: mode === 'fly', go: set('fly') },
-      { id: 'sun', label: 'Sun', icon: 'sun', active: mode === 'sun', go: () => { exitLock(); if (window.innerWidth >= 760 && window.innerWidth < 1200) setMenuOpen(false); setMode('sun') } }, // the time bar needs the room
-      { id: 'utilities', label: 'Utilities', icon: 'bolt', active: mode === 'utilities', go: () => { exitLock(); setMode('utilities') } }, // wires, the electrical panel, pipes
     ] },
     { name: 'Edit', items: [
       { id: 'openings', label: 'Openings', icon: 'door', active: mode === 'openings', go: () => { exitLock(); setMode('openings') } }, // doors and windows (walls are set in the plan tracer)
@@ -63,6 +106,7 @@ export function ModeBar() {
               <Icon n={i.icon} size={19} /><span>{i.label}</span>
             </button>
           ))}
+          {g.name === 'View' && <Mods />}
         </div>
       ))}
     </nav>
