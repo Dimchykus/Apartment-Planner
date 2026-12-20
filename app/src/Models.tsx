@@ -102,14 +102,14 @@ function Sofa({ color, style }: PS) {
 }
 
 function Armchair({ color }: P) {
-  return (<>
+  return (<group scale={[0.85 / 0.78, 1, 0.85 / 0.805]}>
     <Legs x={0.35} z={0.35} h={0.16} splay={0.03} r={0.02} r2={0.012} c={WOOD} />
     <B p={[0, 0.22, 0.01]} s={[0.78, 0.13, 0.78]} c={shade(color, 0.9)} r={0.04} rough={0.95} tex="fabric" soft={{}} />
     <B p={[0, 0.54, -0.32]} s={[0.76, 0.6, 0.17]} rot={[-0.1, 0, 0]} c={color} r={0.07} rough={0.95} tex="fabric" soft={{ puff: [0.006, 0.02, 0.015] }} />
     {[-1, 1].map((s) => <B key={s} p={[s * 0.35, 0.4, 0.03]} s={[0.14, 0.4, 0.76]} rot={[0.05, 0, 0]} c={color} r={0.06} rough={0.95} tex="fabric" soft={{ puff: [0.01, 0.02, 0.006] }} />)}
     <Cushion p={[0, 0.35, 0.08]} s={[0.54, 0.16, 0.62]} c={color} puff={0.03} />
     <Pillow p={[0.04, 0.58, -0.12]} s={[0.42, 0.14, 0.32]} rot={[1.2, 0, 0.06]} c={ACCENT[1]} seed={6} />
-  </>)
+  </group>)
 }
 
 function LSofa({ color, style }: PS) {
@@ -427,7 +427,7 @@ function Bed({ color, style }: PS) {
   const y = low ? 0.16 : 0.26 // underside of the mattress
   const frame = low || wood ? WOOD : '#6d6a70', cloth = low || wood ? {} : { rough: 0.95, tex: 'fabric' as const }
   const top = y + 0.22
-  return (<>
+  return (<group scale={[1.6 / 1.74, 1, 2.0 / 2.05]}>
     {low
       ? <B p={[0, 0.05, 0.02]} s={[1.5, 0.1, 1.85]} c="#2d2a28" r={0.01} />
       : <Legs x={0.76} z={0.93} h={0.12} r={0.026} r2={0.018} c={wood ? WOOD : OAK} />}
@@ -450,7 +450,7 @@ function Bed({ color, style }: PS) {
     {[-1, 1].map((s) => <Pillow key={s} p={[s * 0.4, top + 0.14, -0.76]} s={[0.7, 0.2, 0.46]} rot={[0.5, 0, 0]} c="#faf8f4" seed={s + 3} />)}
     {[-1, 1].map((s) => <Pillow key={s} p={[s * 0.36, top + 0.19, -0.6]} s={[0.62, 0.17, 0.42]} rot={[0.82, s * 0.06, 0]} c={shade(color, 0.96)} seed={s + 6} />)}
     <Pillow p={[0.02, top + 0.16, -0.43]} s={[0.46, 0.14, 0.28]} rot={[0.9, 0, 0.03]} c="#8aa0b5" seed={9} />
-  </>)
+  </group>)
 }
 
 function Nightstand({ color }: P) {
@@ -458,7 +458,7 @@ function Nightstand({ color }: P) {
     <Legs x={0.19} z={0.16} h={0.13} r={0.016} r2={0.01} splay={0.015} c={shade(color, 0.85)} />
     <B p={[0, 0.305, -0.005]} s={[0.45, 0.35, 0.385]} c={color} r={0.008} rough={0.48} />
     <Bx p={[0, 0.305, 0.188]} s={[0.418, 0.318, 0.003]} c={GAP} rough={0.85} tex="plain" />
-    {[0.386, 0.224].map((y) => <group key={y}><Front p={[0, y, 0.2]} w={0.416} h={0.157} c={shade(color, 1.05)} t={0.012} /><Sp p={[0, y, 0.211]} r={0.012} c="#c9a24a" metal={0.85} rough={0.3} /></group>)}
+    {[0.386, 0.224].map((y) => <group key={y}><Front p={[0, y, 0.194]} w={0.416} h={0.157} c={shade(color, 1.05)} t={0.012} /><Sp p={[0, y, 0.203]} r={0.01} c="#c9a24a" metal={0.85} rough={0.3} /></group>)}
     <B p={[0, 0.49, 0]} s={[0.45, 0.02, 0.4]} c={color} r={0.005} rough={0.42} />
     <B p={[0.1, 0.508, 0.07]} s={[0.13, 0.016, 0.18]} rot={[0, 0.2, 0]} c={BOOKS[1]} r={0.003} rough={0.7} tex="plain" />
   </>)
@@ -783,7 +783,7 @@ function Vanity({ color, style, w }: PS & { w?: number }) {
     <B p={[0, 0.44, -0.005]} s={[0.8, 0.68, 0.47]} c={color} r={0.006} rough={0.48} />
     <Bx p={[0, 0.44, 0.231]} s={[0.78, 0.66, 0.003]} c={GAP} tex="plain" />
     {[0.275, 0.605].map((y) => <group key={y}><Front p={[0, y, 0.246]} w={0.776} h={0.324} c={color} t={0.014} /><Handle p={[0, y + 0.1, 0.246]} w={0.3} c={DARK} /></group>)}
-    <B p={[0, 0.795, 0]} s={[0.82, 0.03, 0.5]} c={OAK} r={0.004} rough={0.45} />
+    <B p={[0, 0.795, 0]} s={[0.8, 0.03, 0.5]} c={OAK} r={0.004} rough={0.45} />
     <Basin y={0.81} />
     <SoapPump x={0.31} /><Toothbrushes x={-0.31} />
   </>)

@@ -104,6 +104,25 @@ const inPoly = (p: V, poly: V[]) => {
 }
 const signedArea = (p: V[]) => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1] }, 0) / 2
 
+/** Exact XZ clearance box for a door opening, matching the actual 3D leaf & opening geometry in Openings.tsx. */
+function doorOBB(w: Wall, o: Opening, nodes: Record<string, Pt>): OBB | null {
+  const A = toM(nodes[w.a]), B = toM(nodes[w.b]), L = dist(A, B)
+  if (L < 0.01) return null
+  const u: V = [(B[0] - A[0]) / L, (B[1] - A[1]) / L], v: V = [-u[1], u[0]]
+  const a = (o.end === 'b' ? L * PX_PER_M - o.to : o.from) / PX_PER_M
+  const b = (o.end === 'b' ? L * PX_PER_M - o.from : o.to) / PX_PER_M
+  const sg = doorSwing(w, o, nodes)
+  const ht = w.thick / PX_PER_M / 2
+  const lw = Math.max(0.35, (b - a) - 0.07) // exact door leaf width (frame takes 3.5 cm per side)
+  const hx = (b - a) / 2 // exact doorway opening half-width (no extra sideways overhang)
+  const mid = (a + b) / 2
+  const backOut = ht + 0.04 // 4 cm threshold clearance on the non-swing side so items cannot block the doorway
+  const swingOut = isSliding(w, o) ? ht + 0.06 : Math.max(ht + 0.06, lw) // exact 90° leaf reach on the swing side
+  const off = sg * (swingOut - backOut) / 2
+  const hz = (swingOut + backOut) / 2
+  return { c: [A[0] + u[0] * mid + v[0] * off, A[1] + u[1] * mid + v[1] * off], ax: u, az: v, hx, hz }
+}
+
 /** Wall boxes of custom walls + door / window zones of every wall. */
 export function zones(all: Wall[], nodes: Record<string, Pt>) {
   const custom: OBB[] = [], doors: OBB[] = [], windows: OBB[] = [], entrances: V[] = []
@@ -121,15 +140,9 @@ export function zones(all: Wall[], nodes: Record<string, Pt>) {
       const a = (o.end === 'b' ? L * PX_PER_M - o.to : o.from) / PX_PER_M
       const b = (o.end === 'b' ? L * PX_PER_M - o.from : o.to) / PX_PER_M
       if (o.kind === 'door') {
-        // Account for actual door opening side: full leaf swing on the swing side, minimal threshold clearance on the other side
-        const sg = doorSwing(w, o, nodes)
-        const ht = w.thick / PX_PER_M / 2
-        const backClear = 0.05
-        const swingDepth = isSliding(w, o) ? backClear : Math.max(0.55, Math.min(0.95, b - a))
+        const dBox = doorOBB(w, o, nodes)
+        if (dBox) doors.push(dBox)
         const mid = (a + b) / 2
-        const off = sg * (swingDepth - backClear) / 2
-        const hz = ht + (swingDepth + backClear) / 2
-        doors.push({ c: [A[0] + u[0] * mid + v[0] * off, A[1] + u[1] * mid + v[1] * off], ax: u, az: v, hx: (b - a) / 2 + 0.05, hz })
         if (w.thick / PX_PER_M >= 0.21) entrances.push([A[0] + u[0] * mid, A[1] + u[1] * mid]) // door in an exterior-thickness wall = flat entrance
       }
       else windows.push(box(a, b, 0.3))
@@ -989,7 +1002,7 @@ export function misplacedReason(f: Furn, nodes: Record<string, Pt>, customWalls:
     const gs = sizeOf(g), gy = g.y ?? 0
     if (y0 >= gy + gs.h - 0.02 || gy >= y0 + h - 0.02) continue // stacked / mounted at different heights
     const gos = obbsOf(g)
-    if (os.some((o) => gos.some((go) => overlaps(o, go, -0.01)))) return 'overlaps ' + CATALOG[g.type].label.toLowerCase()
+    if (os.some((o) => gos.some((go) => overlaps(o, go, -0.003)))) return 'overlaps ' + CATALOG[g.type].label.toLowerCase()
   }
   // dependants only make sense next to what they belong to
   if (f.type === 'chair') {
@@ -1023,19 +1036,10 @@ export function blockingDoor(f: Furn, nodes: Record<string, Pt>, customWalls: Wa
   if ((f.y ?? 0) >= 2.0 || SOFT.has(f.type)) return null
   const os = obbsOf(f)
   for (const wall of [...baseWalls, ...customWalls]) {
-    const A = toM(nodes[wall.a]), B = toM(nodes[wall.b]), L = dist(A, B)
-    if (L < 0.01) continue
-    const u: V = [(B[0] - A[0]) / L, (B[1] - A[1]) / L], v: V = [-u[1], u[0]]
-    const ht = wall.thick / PX_PER_M / 2
     for (const o of openingsOf(wall, nodes)) {
       if (o.kind !== 'door') continue
-      const a = (o.end === 'b' ? L * PX_PER_M - o.to : o.from) / PX_PER_M
-      const b = (o.end === 'b' ? L * PX_PER_M - o.from : o.to) / PX_PER_M
-      const sg = doorSwing(wall, o, nodes)
-      const backClear = 0.05, swingDepth = isSliding(wall, o) ? backClear : Math.max(0.55, Math.min(0.95, b - a))
-      const mid = (a + b) / 2, off = sg * (swingDepth - backClear) / 2, hz = ht + (swingDepth + backClear) / 2
-      const box: OBB = { c: [A[0] + u[0] * mid + v[0] * off, A[1] + u[1] * mid + v[1] * off], ax: u, az: v, hx: (b - a) / 2 + 0.05, hz }
-      if (os.some((fo) => overlaps(fo, box))) return { wall, opening: o, key: wall.id + ':' + (o.i ?? 0) }
+      const box = doorOBB(wall, o, nodes)
+      if (box && os.some((fo) => overlaps(fo, box))) return { wall, opening: o, key: wall.id + ':' + (o.i ?? 0) }
     }
   }
   return null
@@ -1166,7 +1170,7 @@ export function overflowZones(f: Furn, nodes: Record<string, Pt>, customWalls: W
       const gs = sizeOf(g), gy = g.y ?? 0
       if (y0 >= gy + gs.h - 0.02 || gy >= y1 - 0.02) continue
       for (const go of obbsOf(g)) {
-        if (!overlaps(o, go, -0.01)) continue
+        if (!overlaps(o, go, -0.003)) continue
         const poly = clipOBB(cs, go)
         if (poly.length >= 3) {
           const oy0 = Math.max(y0, gy), oy1 = Math.max(Math.min(y1, gy + gs.h), oy0 + 0.08)

@@ -180,6 +180,16 @@ function Overview() {
       </tbody>
     </table>
     <small className="muted">net area without walls{planRooms.some((r) => r.stated) ? ' / figure on the plan' : ''} · full loggia: {tot.gross.toFixed(1)} m²</small>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
+      <button className="btn primary wide" onClick={() => useStore.getState().modernizeFlat()} title="Creates a new layout with the latest finishes, open brick loggia & upgraded furniture without deleting existing layouts">
+        <Icon n="sparkles" size={15} /> Modernize to latest look
+      </button>
+      {BUILTIN_IDS.has(flatId) && (
+        <button className="btn wide" onClick={() => { const id = duplicateFlat(flatId); if (id) useUI.getState().showToast('Editable copy created in My flats with all your layouts.') }} title="Copy this flat to My flats so you can edit walls, rooms, dressing room and export it">
+          <Icon n="copy" size={15} /> Copy to My flats (enable editing)
+        </button>
+      )}
+    </div>
   </>)
 }
 

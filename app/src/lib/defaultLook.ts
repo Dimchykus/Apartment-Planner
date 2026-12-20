@@ -2,7 +2,9 @@
 // dark curtains. It is applied once to a saved copy made before it existed (`look` in the save says which steps it has had):
 // things are added, recoloured or (the bathroom vanity, the toilet) replaced in their place, and no wall or room changes.
 import { isWallMounted, sizeOf, type Furn } from '../catalog'
-import type { FlatDef, Opening } from '../plan'
+import { CEILING, insetRoom, openingsOf, type FlatDef, type Opening, type Pt, type Wall } from '../plan'
+import { inRoom, misplacedReason } from '../autofurnish'
+import { inPoly } from './library'
 import type { RoomStyle } from '../store'
 
 export const LOOK = 6
@@ -115,4 +117,226 @@ export function upgradeLook(sv: Save, def: FlatDef) {
   style(def.rooms.find((r) => r.name === 'Bathroom')?.id, { finish: 'tile' })
   for (const r of def.rooms) if (['Bedroom', 'Hall', 'Kitchen-living'].includes(r.name)) style(r.id, { wall: '#e9e7e3' })
   sv.roomStyle = st
+}
+
+/** Non-destructively modernize any flat to the full flat-48 look (walnut kitchen, open-shelf bathroom vanity, brick loggia with railing + lounge chair & monstera, dark drapes, TV slat wall, flowers, wall clock, painting, hall lamps, and upgraded furniture styles). */
+export function modernizeFlatData(
+  def: FlatDef,
+  nodes: Record<string, Pt>,
+  customWalls: Wall[],
+  furniture: Furn[],
+  roomStyle: Record<string, RoomStyle>,
+  openings: Record<string, Opening[]>,
+): { furniture: Furn[]; roomStyle: Record<string, RoomStyle>; openings: Record<string, Opening[]> } {
+  const pxm = def.pxPerM
+  const toM = (p: Pt): Pt => [p[0] / pxm, p[1] / pxm]
+  const paint = (q: Furn, color: string): Furn => (q.color ? q : { ...q, color })
+
+  // 1. Upgrade existing furniture palette & styles (same palette as flat 48)
+  let nextFurn: Furn[] = furniture.map((q) => {
+    if (q.type === 'kitchen' && !q.style && !q.color) return { ...q, style: 'walnut' }
+    if (q.type === 'fridge') return paint(q, '#3a3c40')
+    if (q.type === 'sofa') return paint(q, '#6d715f')
+    if (q.type === 'chair') return paint(q, '#958d80')
+    if (q.type === 'vanity' && !q.style) return { ...q, style: 'shelves' }
+    if (q.type === 'roundTable' && !q.style) return { ...q, style: 'legs' }
+    if (q.type === 'wardrobe' && !q.style) return { ...q, style: 'sliding' }
+    if (q.type === 'radiator' && !q.style) return { ...q, style: 'column' }
+    if (q.type === 'sideboard' && !q.style) return { ...q, style: 'drawers' }
+    if (q.type === 'rug' && !q.style) return { ...q, style: 'round' }
+    return { ...q }
+  })
+
+  // 2. Room finishes (non-destructive: keeps user overrides)
+  const nextStyle: Record<string, RoomStyle> = { ...roomStyle }
+  const applyStyle = (id: string, p: RoomStyle) => { nextStyle[id] = { ...p, ...nextStyle[id] } }
+  for (const r of def.rooms) {
+    if (r.skip) continue
+    if (r.floor === 'loggia') applyStyle(r.id, { finish: 'brick', floor: 'laminate' })
+    else if (r.floor === 'tile' || r.name.toLowerCase().includes('bath')) applyStyle(r.id, { finish: 'tile' })
+    else applyStyle(r.id, { wall: '#e9e7e3' })
+  }
+
+  // 3. Open brick loggia railing on exterior glazed walls
+  const nextOpenings: Record<string, Opening[]> = { ...openings }
+  const edgeKey = (a: string, b: string) => (a < b ? a + ':' + b : b + ':' + a)
+  const roomEdges = (r: { nodes: string[] }) => {
+    const s = new Set<string>()
+    for (let i = 0; i < r.nodes.length; i++) s.add(edgeKey(r.nodes[i], r.nodes[(i + 1) % r.nodes.length]))
+    return s
+  }
+  const loggiaRooms = def.rooms.filter((r) => !r.skip && r.floor === 'loggia')
+  const loggiaEdgeSets = loggiaRooms.map(roomEdges)
+  const otherEdgeSets = def.rooms.filter((r) => !r.skip && r.floor !== 'loggia').map(roomEdges)
+  if (loggiaEdgeSets.length) {
+    for (const w of def.walls) {
+      const k = edgeKey(w.a, w.b)
+      if (!loggiaEdgeSets.some((e) => e.has(k)) || otherEdgeSets.some((e) => e.has(k))) continue
+      if (nextOpenings[w.id]) continue
+      if (!w.openings?.some((o) => o.kind === 'window' && !o.rail)) continue
+      const A = nodes[w.a], B = nodes[w.b]
+      if (!A || !B) continue
+      const L = Math.hypot(B[0] - A[0], B[1] - A[1])
+      if (L > 0) nextOpenings[w.id] = [{ kind: 'window', from: 0, to: L, sill: 0, top: CEILING, rail: true }]
+    }
+  }
+
+  // Helper: only add a decor item if no similar item is nearby and it fits cleanly without collisions
+  const tryAdd = (item: Furn, minDist = 0.8, checkFit = true): boolean => {
+    if (nextFurn.some((q) => q.id === item.id || (q.type === item.type && near(q, item, minDist)))) return false
+    if (checkFit && misplacedReason(item, nodes, customWalls, nextFurn)) return false
+    nextFurn = [...nextFurn, item]
+    return true
+  }
+
+  // 4. Ergonomic office chair for gaming/work desks
+  for (const desk of [...nextFurn].filter((q) => q.type === 'gamingDesk')) {
+    if (!nextFurn.some((q) => (q.type === 'officeChair' || q.type === 'gamingChair') && near(q, desk, 1.3))) {
+      tryAdd(deskChair(desk), 0.6)
+    }
+  }
+
+  // 5. Flowers on dining / round table
+  for (const tbl of [...nextFurn].filter((q) => q.type === 'roundTable' || q.type === 'diningTable')) {
+    tryAdd({ id: 'lkFlow_' + tbl.id, type: 'flowers', x: tbl.x, z: tbl.z, rot: 0, y: 0.75 }, 0.8, false)
+  }
+
+  // 6. Slat wood wall panel behind living-room TV (+ bedroom painting & wall clock beside bedroom TV)
+  const bedRoomIds = new Set(def.rooms.filter((r) => !r.skip && r.name.toLowerCase().includes('bed')).map((r) => r.id))
+  for (const tv of [...nextFurn].filter((q) => q.type === 'tv')) {
+    const inBed = [...bedRoomIds].some((rid) => inRoom(tv, rid, nodes))
+    const fx = Math.sin(tv.rot), fz = Math.cos(tv.rot)
+    const tx = Math.cos(tv.rot), tz = -Math.sin(tv.rot)
+    if (!inBed) {
+      const sz = sizeOf(tv)
+      const panel: Furn = {
+        id: 'lkSlat_' + tv.id,
+        type: 'wallPanel',
+        x: tv.x - fx * (sz.d / 2 + 0.015),
+        z: tv.z - fz * (sz.d / 2 + 0.015),
+        rot: tv.rot,
+        y: 0.02,
+        w: Math.max(1.8, sz.w + 0.45),
+        d: 0.03,
+        h: 2.6,
+      }
+      if (!nextFurn.some((q) => q.type === 'wallPanel' && near(q, panel, 1.2)) && !misplacedReason(panel, nodes, customWalls, [])) {
+        nextFurn = nextFurn.map((q) => {
+          if (q.id === tv.id || (q.type === 'floatingConsole' && near(q, tv, 0.7))) {
+            return { ...q, x: q.x + fx * 0.03, z: q.z + fz * 0.03 }
+          }
+          return q
+        })
+        nextFurn = [...nextFurn, panel]
+      }
+    } else {
+      const side = (sizeOf(tv).w / 2) + 0.55
+      tryAdd({ id: 'lkPaint_' + tv.id, type: 'painting', style: 'gold', x: tv.x + tx * side, z: tv.z + tz * side, rot: tv.rot, y: 1.0, w: 0.75, d: 0.04, h: 1.05 }, 0.9)
+      tryAdd({ id: 'lkClkB_' + tv.id, type: 'wallClock', color: '#1d1e20', x: tv.x - tx * side, z: tv.z - tz * side, rot: tv.rot, y: 1.62, w: 0.3, d: 0.05, h: 0.3 }, 0.9)
+    }
+  }
+
+  // 7. Dark drapes / curtains at large interior windows (non-loggia, non-bath)
+  for (const r of def.rooms) {
+    if (r.skip || r.floor === 'loggia' || r.floor === 'tile' || r.name.toLowerCase().includes('bath')) continue
+    const edges = roomEdges(r)
+    const poly = insetRoom(r, nodes).map(toM)
+    for (const w of def.walls) {
+      if (!edges.has(edgeKey(w.a, w.b))) continue
+      const A = nodes[w.a], B = nodes[w.b]
+      if (!A || !B) continue
+      const L = Math.hypot(B[0] - A[0], B[1] - A[1])
+      if (L < 1) continue
+      const ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L
+      const midPx: Pt = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]
+      const probe = (s: number): Pt => [(midPx[0] - uz * s) / pxm, (midPx[1] + ux * s) / pxm]
+      const step = w.thick / 2 + 12
+      const sign = inPoly(probe(step), poly) ? 1 : inPoly(probe(-step), poly) ? -1 : 0
+      if (!sign) continue
+      const nx = -uz * sign, nz = ux * sign
+      const rot = Math.atan2(nx, nz)
+      const list = nextOpenings[w.id] ?? openingsOf(w, nodes)
+      list.forEach((o, idx) => {
+        if (o.kind !== 'window' || o.rail) return
+        const from = o.end === 'b' ? L - o.to : o.from
+        const to = o.end === 'b' ? L - o.from : o.to
+        const winW = (to - from) / pxm
+        if (winW < 1.1) return
+        const t = (from + to) / 2
+        const ox = (A[0] + ux * t) / pxm + nx * (w.thick / 2 / pxm + 0.07)
+        const oz = (A[1] + uz * t) / pxm + nz * (w.thick / 2 / pxm + 0.07)
+        const cw = Math.min(L / pxm - 0.12, winW + 0.2)
+        tryAdd({ id: `lkCur_${w.id}_${idx}`, type: 'curtains', style: 'drapes', color: '#6b5d53', x: ox, z: oz, rot, y: 0.02, w: cw, d: 0.12, h: 2.6 }, 0.9)
+      })
+    }
+  }
+
+  // 8. Loggia decor: slat lounge chair + monstera plant
+  for (const r of loggiaRooms) {
+    const poly = insetRoom(r, nodes).map(toM)
+    if (poly.length < 3) continue
+    const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1])
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs)
+    const spanX = maxX - minX, spanZ = maxZ - minZ
+    const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2
+    const chairCandidates: [number, number, number][] = spanX >= spanZ
+      ? [[minX + spanX * 0.28, cz, 0.7], [minX + spanX * 0.72, cz, -2.2], [cx, cz, 0.4]]
+      : [[cx, minZ + spanZ * 0.28, 0.7], [cx, minZ + spanZ * 0.72, -2.2], [cx, cz, 0.4]]
+    for (const [x, z, rot] of chairCandidates) {
+      if (tryAdd({ id: 'lkChair_' + r.id, type: 'loungeChair', style: 'slat', color: '#cfc3b4', x, z, rot }, 0.9)) break
+    }
+    const plantCandidates: [number, number][] = [
+      [maxX - 0.44, maxZ - 0.44], [minX + 0.44, minZ + 0.44],
+      [maxX - 0.44, minZ + 0.44], [minX + 0.44, maxZ - 0.44],
+      [cx, cz],
+    ]
+    for (const [x, z] of plantCandidates) {
+      if (tryAdd({ id: 'lkMonst_' + r.id, type: 'plant', style: 'monstera', color: '#4d8a4a', x, z, rot: 0.4, w: 0.62, d: 0.62, h: 1.18 }, 0.8)) break
+    }
+  }
+
+  // 9. Hall wall lamps beside the bathroom door
+  const bathRooms = def.rooms.filter((r) => !r.skip && (r.floor === 'tile' || r.name.toLowerCase().includes('bath')))
+  const hallRooms = def.rooms.filter((r) => !r.skip && r.floor !== 'loggia' && r.floor !== 'tile' && !r.name.toLowerCase().includes('bath') && !r.name.toLowerCase().includes('bed'))
+  for (const br of bathRooms) {
+    const bEdges = roomEdges(br)
+    for (const hr of hallRooms) {
+      const hEdges = roomEdges(hr)
+      const hPoly = insetRoom(hr, nodes).map(toM)
+      for (const w of def.walls) {
+        const k = edgeKey(w.a, w.b)
+        if (!bEdges.has(k) || !hEdges.has(k)) continue
+        const A = nodes[w.a], B = nodes[w.b]
+        if (!A || !B) continue
+        const L = Math.hypot(B[0] - A[0], B[1] - A[1])
+        if (L < 1) continue
+        const ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L
+        const midPx: Pt = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]
+        const probe = (s: number): Pt => [(midPx[0] - uz * s) / pxm, (midPx[1] + ux * s) / pxm]
+        const step = w.thick / 2 + 10
+        const sign = inPoly(probe(step), hPoly) ? 1 : inPoly(probe(-step), hPoly) ? -1 : 0
+        if (!sign) continue
+        const nx = -uz * sign, nz = ux * sign
+        const rot = Math.atan2(nx, nz)
+        const list = nextOpenings[w.id] ?? openingsOf(w, nodes)
+        for (const o of list) {
+          if (o.kind !== 'door') continue
+          const from = o.end === 'b' ? L - o.to : o.from
+          const to = o.end === 'b' ? L - o.from : o.to
+          const mid = (from + to) / 2
+          const halfDoor = (to - from) / 2 / pxm
+          const off = halfDoor + 0.28
+          for (const dir of [-1, 1]) {
+            const dPx = mid + dir * off * pxm
+            if (dPx < 0.2 * pxm || dPx > L - 0.2 * pxm) continue
+            const lx = (A[0] + ux * dPx) / pxm + nx * (w.thick / 2 / pxm + 0.08)
+            const lz = (A[1] + uz * dPx) / pxm + nz * (w.thick / 2 / pxm + 0.08)
+            tryAdd({ id: `lkLmp_${w.id}_${dir > 0 ? 1 : 2}`, type: 'wallLamp', style: 'drum', x: lx, z: lz, rot, y: 1.6 }, 0.5)
+          }
+        }
+      }
+    }
+  }
+
+  return { furniture: nextFurn, roomStyle: nextStyle, openings: nextOpenings }
 }
