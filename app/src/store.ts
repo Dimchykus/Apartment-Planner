@@ -17,7 +17,7 @@ import type { Climate } from './lib/climate'
 export { CATALOG }
 export type { FType, Furn }
 
-export type Mode = 'view' | 'sun' | 'walk' | 'fly' | 'walls' | 'furniture' | 'move' | 'dims' | 'rooms' | 'style' | 'openings' | 'utilities' | 'wifi' | 'climate'
+export type Mode = 'view' | 'sun' | 'walk' | 'fly' | 'walls' | 'furniture' | 'move' | 'dims' | 'rooms' | 'style' | 'openings' | 'utilities' | 'wifi' | 'climate' | 'online'
 export type DoorSt = { state: 0 | 1 | 2; hinge?: 'a' | 'b'; swing?: 1 | -1; slide?: boolean } // 0 closed, 1 half open, 2 open
 export type RoomStyle = { wall?: string; floor?: FloorId; finish?: WallFinish }
 export type Tool = 'move' | 'add'
@@ -131,8 +131,22 @@ type State = {
 }
 
 const KEY = 'planner-v2'
+/** Flats of other people (Online mod) have this in front of their id: they are looked at only and never written to this browser. */
+export const ONLINE_PREFIX = 'online-'
+export const isOnlineFlat = (id: string) => id.startsWith(ONLINE_PREFIX)
+/** The modes in which a flat of somebody else can be used: nothing here changes the flat itself. */
+const LOOK_MODES: Mode[] = ['view', 'sun', 'walk', 'fly', 'climate', 'wifi', 'online']
+/** Flats of other people that were unlocked with the password (or are the user's own): these can be edited, but only in memory until "Save to server". */
+const editableOnline = new Set<string>()
+export const setOnlineEditable = (id: string, on: boolean) => { if (on) editableOnline.add(id); else editableOnline.delete(id) }
 type FlatSave = { nodes?: Record<string, Pt>; furniture?: Furn[]; customWalls?: Wall[]; roomKinds?: Record<string, RoomKind>; hintOv?: Partial<Record<FType, Pt>>; criteria?: Criteria; openings?: Record<string, Opening[]>; doorState?: Record<string, DoorSt>; roomStyle?: Record<string, RoomStyle>; lightOv?: Record<string, boolean>; nets?: Nets; wifi?: Wifi; climate?: Climate; north?: number | null; versions?: Ver[]; activeVer?: string; stage?: 'setup' | 'design'; look?: number /* which steps of lib/defaultLook.ts the default flat has had */ }
 type Save = { current?: string; flats?: Record<string, FlatSave> }
+
+/** Write every saved flat except those that are only being looked at. */
+function persist(current: string) {
+  const flats = Object.fromEntries(Object.entries(save.flats ?? {}).filter(([id]) => !isOnlineFlat(id)))
+  try { localStorage.setItem(KEY, JSON.stringify({ current: isOnlineFlat(current) ? undefined : current, flats })) } catch { /* ignore */ }
+}
 
 function loadSave(): Save {
   try {
@@ -372,7 +386,7 @@ export const useStore = create<State>((set) => ({
   mode: 'view',
   selected: null,
   drag: null,
-  setMode: (m) => set({ mode: m === 'walls' ? 'openings' : m, /* walls are edited only in the plan tracer, never in the finished flat */ selected: null, selOpening: null, selRoom: null, placing: null, tool: 'move', drawStart: null }),
+  setMode: (m) => set((s) => (isOnlineFlat(s.flatId) && !editableOnline.has(s.flatId) && !LOOK_MODES.includes(m) ? {} : { mode: m === 'walls' ? 'openings' : m, /* walls are edited only in the plan tracer, never in the finished flat */ selected: null, selOpening: null, selRoom: null, placing: null, tool: 'move', drawStart: null })),
   setTool: (tool) => set({ tool, drawStart: null, cursor: null, selected: null, selOpening: null }),
   setDrawStart: (drawStart) => set({ drawStart }),
   setCursor: (cursor) => set({ cursor }),
@@ -558,7 +572,7 @@ function flushSave() {
   saveTimer = undefined
   const s = useStore.getState()
   save.flats![s.flatId] = { nodes: s.nodes, furniture: s.furniture, customWalls: s.customWalls, roomKinds: s.roomKinds, hintOv: s.hintOv, criteria: s.criteria, openings: s.openings, doorState: s.doorState, roomStyle: s.roomStyle, lightOv: s.lightOv, nets: s.nets, wifi: s.wifi, climate: s.climate, north: s.north, versions: s.versions.map((v) => (v.id === s.activeVer ? { ...v, furniture: s.furniture } : v)), activeVer: s.activeVer, stage: s.stage, look: LOOK }
-  try { localStorage.setItem(KEY, JSON.stringify({ current: s.flatId, flats: save.flats })) } catch { /* ignore */ }
+  persist(s.flatId)
 }
 useStore.subscribe((s, prev) => {
   if (!SAVE_KEYS.some((k) => s[k] !== prev[k])) return
@@ -594,12 +608,12 @@ export function getFlatSave(id: string): FlatSave | undefined {
 }
 export function putFlatSave(id: string, sv: FlatSave) {
   save.flats![id] = sv
-  try { localStorage.setItem(KEY, JSON.stringify({ current: useStore.getState().flatId, flats: save.flats })) } catch { /* ignore */ }
+  persist(useStore.getState().flatId)
 }
 export type { FlatSave }
 
 /** Forget the saved layout of one flat (used when its geometry was rebuilt or the flat was deleted). */
 export function forgetFlatSave(id: string) {
   if (save.flats) delete save.flats[id]
-  try { localStorage.setItem(KEY, JSON.stringify({ current: useStore.getState().flatId, flats: save.flats })) } catch { /* ignore */ }
+  persist(useStore.getState().flatId)
 }
