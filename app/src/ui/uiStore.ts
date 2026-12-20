@@ -88,6 +88,8 @@ type UI = {
   page: 'panel' | null            // full-screen page over the flat (?page=panel); the browser's Back closes it
   setPage: (p: UI['page']) => void
   menuOpen: boolean               // phones: the bottom sheet with the tools of the mode
+  conflict: string | null         // id of the flat whose server copy changed meanwhile: the merge window is open
+  setConflict: (id: string | null) => void
   popup: Popup | null             // the window opened from the left rail
   setPopup: (p: Popup | null) => void
   toolsOpen: boolean              // the right-hand panel with the tools of the current mode
@@ -185,6 +187,8 @@ export const useUI = create<UI>((set, get) => ({
     if (page) { u.searchParams.set('page', page); history.pushState(null, '', u) } else { u.searchParams.delete('page'); history.replaceState(null, '', u) }
   },
   popup: null,
+  conflict: null,
+  setConflict: (conflict) => set({ conflict }),
   setPopup: (popup) => set({ popup }),
   menuOpen: qs.has('menu') ? qs.get('menu') !== '0' : saved.menuOpen ?? true,
   sheetFull: false,
