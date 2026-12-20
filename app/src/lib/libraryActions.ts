@@ -3,7 +3,7 @@ import { FLATS, BUILTIN_IDS, DEFAULT_FLAT_ID } from '../flats'
 import { useStore, forgetFlatSave, getFlatSave, putFlatSave, type FlatSave } from '../store'
 import { useUI } from '../ui/uiStore'
 import type { FlatDef, Opening, Pt, Wall } from '../plan'
-import { buildFlat, projectOnSeg, newFlatId, readUserFlats, writeUserFlats, traceFromDef, exportFlatJson, parseFlatJson, type UserFlat } from './library'
+import { buildFlat, projectOnSeg, newFlatId, readUserFlats, writeUserFlats, traceFromDef, exportFlatJson, parseFlatBundle, type UserFlat } from './library'
 
 export const isUserFlat = (id: string) => !BUILTIN_IDS.has(id)
 export const getUserFlat = (id: string) => readUserFlats().find((f) => f.id === id) ?? null
@@ -177,13 +177,14 @@ export function duplicateFlat(id: string): string | null {
 export function exportFlat(id: string) {
   const rec = getUserFlat(id)
   if (!rec) return
-  download(slug(rec.name) + '.flat.json', exportFlatJson(rec))
+  download(slug(rec.name) + '.flat.json', exportFlatJson(rec, getFlatSave(id)))
 }
 
 export async function importFlatFile(file: File): Promise<void> {
   try {
-    const rec = parseFlatJson(await file.text())
-    const err = saveUserFlat(rec, { switchTo: true })
+    const { flat: rec, save } = parseFlatBundle(await file.text())
+    if (save && typeof save === 'object') putFlatSave(rec.id, save as FlatSave)
+    const err = saveUserFlat(rec, { switchTo: true, keepLayout: !!save })
     useUI.getState().showToast(err ?? 'Flat imported: ' + rec.name)
   } catch (e) {
     useUI.getState().showToast(e instanceof Error ? e.message : 'Could not read that file.')
@@ -192,6 +193,7 @@ export async function importFlatFile(file: File): Promise<void> {
 
 // ───────── whole-project backup (all flats + all layouts) ─────────
 export function exportProject() {
+  getFlatSave(useStore.getState().flatId) // flush any pending changes into localStorage before exporting
   const data = { kind: 'flat-planner-project', version: 1, userFlats: readUserFlats(), layouts: localStorage.getItem('planner-v2') ?? '{}' }
   download('flat-planner-project.json', JSON.stringify(data))
 }

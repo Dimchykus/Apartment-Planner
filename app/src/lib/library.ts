@@ -382,14 +382,17 @@ export function loadUserFlats(): { rec: UserFlat; def: FlatDef }[] {
 }
 
 // ───────────────────────── files ─────────────────────────
-export function exportFlatJson(u: UserFlat): string {
-  return JSON.stringify({ kind: 'flat-planner-flat', version: 1, flat: u })
+export function exportFlatJson(u: UserFlat, save?: unknown): string {
+  return JSON.stringify({ kind: 'flat-planner-flat', version: 1, flat: u, ...(save ? { save } : {}) })
 }
 export function parseFlatJson(text: string): UserFlat {
+  return parseFlatBundle(text).flat
+}
+export function parseFlatBundle(text: string): { flat: UserFlat; save?: unknown } {
   const d = JSON.parse(text)
   const f = d?.kind === 'flat-planner-flat' ? d.flat : null
   if (!f || !f.trace || !f.image || !f.imgW || !f.imgH) throw new Error('This file is not a Flat Planner flat.')
-  return { ...f, id: newFlatId(), created: Date.now(), updated: Date.now() }
+  return { flat: { ...f, id: newFlatId(), created: Date.now(), updated: Date.now() }, save: d.save }
 }
 
 /** Shrink a picked image to a sensible size and return it as a JPEG data URL (keeps the saved flat small). */

@@ -5,6 +5,7 @@ import { isWallMounted, sizeOf, type Furn } from '../catalog'
 import { CEILING, insetRoom, openingsOf, type FlatDef, type Opening, type Pt, type Wall } from '../plan'
 import { inRoom, misplacedReason } from '../autofurnish'
 import { inPoly } from './library'
+import { type HeatZone } from './floorHeat'
 import type { RoomStyle } from '../store'
 
 export const LOOK = 6
@@ -127,18 +128,19 @@ export function modernizeFlatData(
   furniture: Furn[],
   roomStyle: Record<string, RoomStyle>,
   openings: Record<string, Opening[]>,
-): { furniture: Furn[]; roomStyle: Record<string, RoomStyle>; openings: Record<string, Opening[]> } {
+): { furniture: Furn[]; roomStyle: Record<string, RoomStyle>; openings: Record<string, Opening[]>; floorHeatZones: HeatZone[] } {
   const pxm = def.pxPerM
   const toM = (p: Pt): Pt => [p[0] / pxm, p[1] / pxm]
   const paint = (q: Furn, color: string): Furn => (q.color ? q : { ...q, color })
 
-  // 1. Upgrade existing furniture palette & styles (same palette as flat 48)
+  // 1. Upgrade existing furniture palette & styles (same palette & upgrades as flat 48)
   let nextFurn: Furn[] = furniture.map((q) => {
     if (q.type === 'kitchen' && !q.style && !q.color) return { ...q, style: 'walnut' }
     if (q.type === 'fridge') return paint(q, '#3a3c40')
     if (q.type === 'sofa') return paint(q, '#6d715f')
     if (q.type === 'chair') return paint(q, '#958d80')
     if (q.type === 'vanity' && !q.style) return { ...q, style: 'shelves' }
+    if (q.type === 'wc' && !q.style) return { ...q, style: 'wall' }
     if (q.type === 'roundTable' && !q.style) return { ...q, style: 'legs' }
     if (q.type === 'wardrobe' && !q.style) return { ...q, style: 'sliding' }
     if (q.type === 'radiator' && !q.style) return { ...q, style: 'column' }
@@ -338,5 +340,165 @@ export function modernizeFlatData(
     }
   }
 
-  return { furniture: nextFurn, roomStyle: nextStyle, openings: nextOpenings }
+  // 10. Bathroom upgrades from latest main: electric towel dryer (e43d730) & water heater/boiler (468b890)
+  for (const br of bathRooms) {
+    const bEdges = roomEdges(br)
+    const bPoly = insetRoom(br, nodes).map(toM)
+    const bathFurn = nextFurn.filter((f) => inRoom(f, br.id, nodes))
+
+    // Boiler over washer (preferred) or on a free bathroom wall
+    if (!bathFurn.some((f) => f.type === 'boiler')) {
+      const washer = bathFurn.find((f) => f.type === 'washer')
+      let placedBoiler = false
+      if (washer) {
+        const k = sizeOf(washer).d / 2 - 0.451 / 2
+        placedBoiler = tryAdd({ id: 'lkBoil_' + br.id, type: 'boiler', x: washer.x - Math.sin(washer.rot) * k, z: washer.z - Math.cos(washer.rot) * k, rot: washer.rot, y: 1.35 }, 0.6)
+      }
+      if (!placedBoiler) {
+        for (const w of def.walls) {
+          if (!bEdges.has(edgeKey(w.a, w.b))) continue
+          const A = nodes[w.a], B = nodes[w.b]
+          if (!A || !B) continue
+          const L = Math.hypot(B[0] - A[0], B[1] - A[1])
+          if (L < 0.7 * pxm) continue
+          const ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L
+          const midPx: Pt = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]
+          const step = w.thick / 2 + 12
+          const sign = inPoly([(midPx[0] - uz * step) / pxm, (midPx[1] + ux * step) / pxm], bPoly) ? 1
+            : inPoly([(midPx[0] + uz * step) / pxm, (midPx[1] - ux * step) / pxm], bPoly) ? -1 : 0
+          if (!sign) continue
+          const nx = -uz * sign, nz = ux * sign, rot = Math.atan2(nx, nz)
+          for (const frac of [0.25, 0.75, 0.5]) {
+            const x = (A[0] + ux * L * frac) / pxm + nx * (w.thick / 2 / pxm + 0.24)
+            const z = (A[1] + uz * L * frac) / pxm + nz * (w.thick / 2 / pxm + 0.24)
+            if (tryAdd({ id: 'lkBoil_' + br.id, type: 'boiler', x, z, rot, y: 1.35 }, 0.6)) { placedBoiler = true; break }
+          }
+          if (placedBoiler) break
+        }
+      }
+    }
+
+    // Electric towel warmer on a free bathroom wall
+    if (!bathFurn.some((f) => f.type === 'towelWarmer')) {
+      let placedDryer = false
+      for (const w of def.walls) {
+        if (!bEdges.has(edgeKey(w.a, w.b))) continue
+        const A = nodes[w.a], B = nodes[w.b]
+        if (!A || !B) continue
+        const L = Math.hypot(B[0] - A[0], B[1] - A[1])
+        if (L < 0.8 * pxm) continue
+        const ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L
+        const midPx: Pt = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]
+        const step = w.thick / 2 + 12
+        const sign = inPoly([(midPx[0] - uz * step) / pxm, (midPx[1] + ux * step) / pxm], bPoly) ? 1
+          : inPoly([(midPx[0] + uz * step) / pxm, (midPx[1] - ux * step) / pxm], bPoly) ? -1 : 0
+        if (!sign) continue
+        const nx = -uz * sign, nz = ux * sign, rot = Math.atan2(nx, nz)
+        for (const frac of [0.5, 0.3, 0.7, 0.2, 0.8]) {
+          const x = (A[0] + ux * L * frac) / pxm + nx * (w.thick / 2 / pxm + 0.06)
+          const z = (A[1] + uz * L * frac) / pxm + nz * (w.thick / 2 / pxm + 0.06)
+          if (tryAdd({ id: 'lkTowel_' + br.id, type: 'towelWarmer', x, z, rot, y: 0.9 }, 0.6)) { placedDryer = true; break }
+        }
+        if (placedDryer) break
+      }
+    }
+  }
+
+  // 11. Climate simulation units (a8b1459): AC unit + electric radiators on free walls in living & bedroom
+  for (const r of def.rooms) {
+    if (r.skip || r.floor === 'loggia' || r.floor === 'tile' || r.name.toLowerCase().includes('bath') || r.name.toLowerCase().includes('dress')) continue
+    const rEdges = roomEdges(r)
+    const rPoly = insetRoom(r, nodes).map(toM)
+    const roomFurn = nextFurn.filter((f) => inRoom(f, r.id, nodes))
+
+    // AC unit high on a free wall (y = 2.25)
+    if (!roomFurn.some((f) => f.type === 'ac')) {
+      let placedAc = false
+      for (const w of def.walls) {
+        if (!rEdges.has(edgeKey(w.a, w.b))) continue
+        const A = nodes[w.a], B = nodes[w.b]
+        if (!A || !B) continue
+        const L = Math.hypot(B[0] - A[0], B[1] - A[1])
+        if (L < 1.2 * pxm) continue
+        const ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L
+        const midPx: Pt = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]
+        const step = w.thick / 2 + 14
+        const sign = inPoly([(midPx[0] - uz * step) / pxm, (midPx[1] + ux * step) / pxm], rPoly) ? 1
+          : inPoly([(midPx[0] + uz * step) / pxm, (midPx[1] - ux * step) / pxm], rPoly) ? -1 : 0
+        if (!sign) continue
+        const nx = -uz * sign, nz = ux * sign, rot = Math.atan2(nx, nz)
+        for (const frac of [0.5, 0.3, 0.7, 0.2, 0.8]) {
+          const x = (A[0] + ux * L * frac) / pxm + nx * (w.thick / 2 / pxm + 0.12)
+          const z = (A[1] + uz * L * frac) / pxm + nz * (w.thick / 2 / pxm + 0.12)
+          if (tryAdd({ id: 'lkAc_' + r.id, type: 'ac', x, z, rot, y: 2.25 }, 1.2)) { placedAc = true; break }
+        }
+        if (placedAc) break
+      }
+    }
+
+    // Electric radiator (style: 'column', y = 0.14) under a window or on a free wall
+    if (!roomFurn.some((f) => f.type === 'radiator')) {
+      let placedRad = false
+      for (const w of def.walls) {
+        if (!rEdges.has(edgeKey(w.a, w.b))) continue
+        const A = nodes[w.a], B = nodes[w.b]
+        if (!A || !B) continue
+        const L = Math.hypot(B[0] - A[0], B[1] - A[1])
+        if (L < 1.0 * pxm) continue
+        const ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L
+        const midPx: Pt = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]
+        const step = w.thick / 2 + 12
+        const sign = inPoly([(midPx[0] - uz * step) / pxm, (midPx[1] + ux * step) / pxm], rPoly) ? 1
+          : inPoly([(midPx[0] + uz * step) / pxm, (midPx[1] - ux * step) / pxm], rPoly) ? -1 : 0
+        if (!sign) continue
+        const nx = -uz * sign, nz = ux * sign, rot = Math.atan2(nx, nz)
+        // First try centered under any standard-sill window on this wall
+        for (const o of nextOpenings[w.id] ?? openingsOf(w, nodes)) {
+          if (o.kind !== 'window' || o.rail || o.sill < 0.35) continue
+          const from = o.end === 'b' ? L - o.to : o.from, to = o.end === 'b' ? L - o.from : o.to
+          const mid = (from + to) / 2
+          const x = (A[0] + ux * mid) / pxm + nx * (w.thick / 2 / pxm + 0.06)
+          const z = (A[1] + uz * mid) / pxm + nz * (w.thick / 2 / pxm + 0.06)
+          if (tryAdd({ id: 'lkRad_' + r.id, type: 'radiator', style: 'column', x, z, rot, y: 0.14 }, 1.0)) { placedRad = true; break }
+        }
+        if (placedRad) break
+      }
+      // Fallback: free spot on any room wall
+      if (!placedRad) {
+        for (const w of def.walls) {
+          if (!rEdges.has(edgeKey(w.a, w.b))) continue
+          const A = nodes[w.a], B = nodes[w.b]
+          if (!A || !B) continue
+          const L = Math.hypot(B[0] - A[0], B[1] - A[1])
+          if (L < 1.1 * pxm) continue
+          const ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L
+          const midPx: Pt = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]
+          const step = w.thick / 2 + 12
+          const sign = inPoly([(midPx[0] - uz * step) / pxm, (midPx[1] + ux * step) / pxm], rPoly) ? 1
+            : inPoly([(midPx[0] + uz * step) / pxm, (midPx[1] - ux * step) / pxm], rPoly) ? -1 : 0
+          if (!sign) continue
+          const nx = -uz * sign, nz = ux * sign, rot = Math.atan2(nx, nz)
+          for (const frac of [0.5, 0.25, 0.75]) {
+            const x = (A[0] + ux * L * frac) / pxm + nx * (w.thick / 2 / pxm + 0.06)
+            const z = (A[1] + uz * L * frac) / pxm + nz * (w.thick / 2 / pxm + 0.06)
+            if (tryAdd({ id: 'lkRad_' + r.id, type: 'radiator', style: 'column', x, z, rot, y: 0.14 }, 1.0)) { placedRad = true; break }
+          }
+          if (placedRad) break
+        }
+      }
+    }
+  }
+
+  // 12. Electric floor heating zones (18fecba): Bathroom (150 W/m²) + Kitchen-living (130 W/m²)
+  const floorHeatZones: HeatZone[] = []
+  for (const r of def.rooms) {
+    if (r.skip || r.floor === 'loggia') continue
+    const isBath = r.floor === 'tile' || r.name.toLowerCase().includes('bath')
+    const isKitchenLiving = r.name.toLowerCase().includes('kitchen') || r.name.toLowerCase().includes('hall')
+    if (!isBath && !isKitchenLiving) continue
+    const pts = insetRoom(r, nodes).map(toM)
+    if (pts.length >= 3) floorHeatZones.push({ id: 'fh_' + r.id, pts, w: isBath ? 150 : 130 })
+  }
+
+  return { furniture: nextFurn, roomStyle: nextStyle, openings: nextOpenings, floorHeatZones }
 }

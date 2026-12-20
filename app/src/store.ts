@@ -11,7 +11,7 @@ import { autoElectrics, lightKey, type Light, type Switch, type LightGroup } fro
 import { OPENING_PRESETS, fitOpening, type PresetId } from './openingTools'
 import { useUI } from './ui/uiStore'
 import type { Nets } from './lib/nets'
-import type { Wifi } from './lib/wifi'
+import { rateRouter, spots, wifiScene, withDefaults, type Wifi } from './lib/wifi'
 import type { Climate } from './lib/climate'
 
 export { CATALOG }
@@ -189,9 +189,24 @@ export const useStore = create<State>((set) => ({
     while (s.versions.some((v) => v.name === name)) name = `${base} ${n++}`
     const id = 'v' + Math.random().toString(36).slice(2, 6)
     const versions = [...s.versions.map((q) => (q.id === s.activeVer ? { ...q, furniture: s.furniture } : q)), { id, name, furniture: next.furniture, created: Date.now() }]
-    set({ versions, activeVer: id, furniture: next.furniture, roomStyle: next.roomStyle, openings: next.openings, selected: null })
+    const nextNets = s.nets.heat?.length ? s.nets : { ...s.nets, heat: next.floorHeatZones }
+    let nextWifi = s.wifi
+    if (s.wifi.x === undefined) {
+      const sc = wifiScene({ nodes: s.nodes, customWalls: s.customWalls, furniture: next.furniture, roomKinds: s.roomKinds, doorState: s.doorState, wifi: s.wifi })
+      const cands = spots(sc)
+      if (cands.length) {
+        const baseR = withDefaults(s.wifi, cands[0])
+        let best = cands[0], bestScore = -Infinity
+        for (const c of cands.filter((_, i) => i % Math.max(1, Math.floor(cands.length / 18)) === 0)) {
+          const score = rateRouter(sc, { ...baseR, x: c.x, z: c.z, y: c.y, rot: c.rot }, 'both').score
+          if (score > bestScore) { bestScore = score; best = c }
+        }
+        nextWifi = { ...s.wifi, x: best.x, z: best.z, y: best.y, rot: best.rot }
+      }
+    }
+    set({ versions, activeVer: id, furniture: next.furniture, roomStyle: next.roomStyle, openings: next.openings, nets: nextNets, wifi: nextWifi, selected: null })
     useStore.getState().regenElectrics()
-    useUI.getState().showToast(`Saved "${name}" layout with latest finishes & furniture. Your previous layout is untouched.`)
+    useUI.getState().showToast(`Saved "${name}" layout with all latest features (climate, boiler, towel dryer, floor heating, Wi-Fi).`)
   },
   openingTool: 'select',
   openingPreset: 'window',

@@ -786,6 +786,24 @@ try {
     assert.ok(after.furniture.some((f) => f.type === 'curtains' && f.style === 'drapes'), 'large windows should get dark drapes')
   })
 
+  test('Apartment 29 modernization adds all latest features with zero collisions', () => {
+    useStore.getState().switchFlat('flat-29')
+    useStore.getState().modernizeFlat()
+    const s = useStore.getState()
+    const bad = s.furniture.filter((f) => misplacedReason(f, s.nodes, s.customWalls, s.furniture))
+    assert.deepEqual(bad.map((f) => f.type), [], 'no item in modernized Apartment 29 should collide')
+    assert.ok(s.furniture.some((f) => f.type === 'wc' && f.style === 'wall'), 'bathroom gets wall-hung WC')
+    assert.ok(s.furniture.some((f) => f.type === 'towelWarmer'), 'bathroom gets electric towel dryer')
+    assert.ok(s.furniture.some((f) => f.type === 'boiler'), 'bathroom gets water heater/boiler')
+    assert.ok(s.furniture.some((f) => f.type === 'ac'), 'climate gets AC unit(s)')
+    assert.ok(s.furniture.some((f) => f.type === 'radiator'), 'climate gets electric radiator(s)')
+    assert.ok((s.nets.heat?.length ?? 0) >= 2, 'utilities gets electric floor heating zones')
+    assert.ok(Number.isFinite(s.wifi.x) && Number.isFinite(s.wifi.z), 'Wi-Fi gets optimal router coordinates')
+    const sc = wf.wifiScene({ ...s })
+    const m5 = wf.field(sc, wf.withDefaults(s.wifi, { x: s.wifi.x, z: s.wifi.z, y: s.wifi.y, rot: s.wifi.rot ?? 0 }), '5', 0.3)
+    assert.ok(wf.byRoom(sc, m5).every((r) => Number.isFinite(r.mean)), 'Wi-Fi 5 GHz dBm should be finite in all rooms')
+  })
+
   test('Door hitbox matches actual opening & leaf reach and detects threshold overlap', () => {
     reset()
     const st = useStore
