@@ -23,6 +23,7 @@ import { useUI, isTouch, simDark } from './ui/uiStore'
 import { Sidebar, ToolPanel, ToolsTab, EDIT_MODES } from './ui/Sidebar'
 import { LeftMenu } from './ui/LeftMenu'
 import { SaveToServer } from './ui/OnlinePanel'
+import { ConflictDialog } from './ui/ConflictDialog'
 import { ModeBar, TopBar, Toast, Help } from './ui/Bars'
 import { Tracer } from './ui/Tracer'
 import { AiConnect } from './ui/AiConnect'
@@ -374,6 +375,7 @@ export default function App() {
       {isTouch && (walk || fly) && <Joystick fly={fly} />}
       <Toast />
       <Help />
+      <ConflictDialog />
       <AiConnect />
       {page === 'panel' && <Suspense fallback={null}><PanelPage /></Suspense>}
       {renderOpen && <Suspense fallback={null}><RenderDialog /></Suspense>}

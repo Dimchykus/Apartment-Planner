@@ -151,11 +151,8 @@ export function OnlineBar() {
 }
 
 async function saveFlat(flatId: string, toast: (t: string) => void) {
-  let e = await saveToServer(flatId)
-  if (e === 'conflict') {
-    if (!confirm('Somebody changed this flat online after you opened it. Overwrite their changes with yours?')) return
-    e = await saveToServer(flatId, true)
-  }
+  const e = await saveToServer(flatId)
+  if (e === 'conflict') { useUI.getState().setConflict(flatId); return } // the merge window asks what to keep
   toast(e ?? 'Saved to the server.')
 }
 

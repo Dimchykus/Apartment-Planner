@@ -130,7 +130,7 @@ export async function unpublish(id: string): Promise<string | null> {
 }
 
 // ───────── looking at a flat, unlocking it, saving ─────────
-type Payload = { rec: UserFlat; save: FlatSave }
+export type Payload = { rec: UserFlat; save: FlatSave }
 async function fetchRow(id: string): Promise<{ row: Listed; data: Payload }> {
   const { data, error } = await (await db()).from('flats').select(COLS + ',data').eq('id', id).single()
   if (error) throw new Error(error.message)
@@ -165,27 +165,66 @@ export const canEdit = (fid: string): boolean => {
   const m = useOnline.getState().meta[fid], me = useOnline.getState().user
   return !!m && !!me && me.id === m.owner
 }
-/** Put the changes made here onto the server. Returns an error text, 'conflict' when somebody saved in between, or null. */
-export async function saveToServer(fid: string, force = false): Promise<string | null> {
-  const c = await db(), me = useOnline.getState().meta[fid]
-  let row: string, rec: UserFlat | null, base: string | null | undefined
-  if (me) { row = me.row; rec = me.rec; base = me.base }
-  else {
-    const link = readMap()[fid]
-    if (!link) return 'This flat is not published.'
-    row = link.id; rec = getUserFlat(fid); base = link.base
-  }
-  if (!rec) return 'Flat not found.'
+/** Where a flat is saved to: the row, its plan record and the server time this browser last saw. */
+function target(fid: string): { row: string; rec: UserFlat | null; base: string | null; online: boolean } | string {
+  const me = useOnline.getState().meta[fid]
+  if (me) return { row: me.row, rec: me.rec, base: me.base ?? null, online: true }
+  const link = readMap()[fid]
+  if (!link) return 'This flat is not published.'
+  return { row: link.id, rec: getUserFlat(fid), base: link.base ?? null, online: false }
+}
+async function put(fid: string, row: string, data: Payload, base: string | null): Promise<string | null> {
+  const c = await db()
   patch({ busy: true })
   try {
-    const { data, error } = await c.rpc('edit_flat', { p_id: row, p_password: null, p_data: { rec, save: getFlatSave(fid) ?? {} }, p_base: force ? null : base ?? null })
+    const { data: r, error } = await c.rpc('edit_flat', { p_id: row, p_password: null, p_data: data, p_base: base })
     if (error) return error.message
-    if (!data.ok) return WHY[data.error] ?? data.error
-    if (me) patch({ meta: { ...useOnline.getState().meta, [fid]: { ...me, base: data.updated_at } } })
-    else writeMap({ ...readMap(), [fid]: { id: row, base: data.updated_at } })
+    if (!r.ok) return WHY[r.error] ?? r.error
+    const me = useOnline.getState().meta[fid]
+    if (me) patch({ meta: { ...useOnline.getState().meta, [fid]: { ...me, base: r.updated_at, rec: data.rec } } })
+    else writeMap({ ...readMap(), [fid]: { id: row, base: r.updated_at } })
     setDirty(fid, false)
     return null
   } finally { patch({ busy: false }) }
+}
+/** Put the changes made here onto the server. Returns an error text, 'conflict' when somebody saved in between, or null. */
+export async function saveToServer(fid: string, force = false): Promise<string | null> {
+  const t = target(fid)
+  if (typeof t === 'string') return t
+  if (!t.rec) return 'Flat not found.'
+  return put(fid, t.row, { rec: t.rec, save: getFlatSave(fid) ?? {} }, force ? null : t.base)
+}
+
+/** What a conflict is about: this browser's version and the one on the server now. */
+export type Conflict = { fid: string; row: string; at: string; mine: Payload; theirs: Payload }
+export async function loadConflict(fid: string): Promise<Conflict | string> {
+  const t = target(fid)
+  if (typeof t === 'string') return t
+  if (!t.rec) return 'Flat not found.'
+  try {
+    const { row, data } = await fetchRow(t.row)
+    return { fid, row: t.row, at: row.updated_at, mine: { rec: t.rec, save: getFlatSave(fid) ?? {} }, theirs: data }
+  } catch (e) { return e instanceof Error ? e.message : 'Could not load the server version.' }
+}
+/** Save the merged flat (based on the server version that was looked at, so a third change is noticed) and make it the one open here. */
+export async function saveMerged(c: Conflict, merged: Payload, planChanged: boolean): Promise<string | null> {
+  const e = await put(c.fid, c.row, merged, c.at)
+  if (e) return e
+  const fid = c.fid
+  if (useOnline.getState().meta[fid]) {
+    const built = buildFlat({ ...merged.rec, id: fid, name: useOnline.getState().meta[fid].title })
+    if (planChanged && !('error' in built)) {
+      const j = FLATS.findIndex((f) => f.id === fid)
+      if (j >= 0) FLATS[j] = { ...built.def, name: FLATS[j].name }
+    }
+  } else if (planChanged) {
+    const err = saveUserFlat({ ...merged.rec, id: fid, name: getUserFlat(fid)?.name ?? merged.rec.name }, { switchTo: false, keepLayout: true })
+    if (err) return err
+  }
+  putFlatSave(fid, merged.save)
+  if (useStore.getState().flatId === fid) useStore.getState().switchFlat(fid) // reload what is shown
+  useUI.getState().bumpFlats()
+  return null
 }
 /** Leave the flat of somebody else that is open. */
 export function closeOnline() {
