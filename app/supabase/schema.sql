@@ -8,7 +8,7 @@ create table if not exists public.flats (
   area        numeric not null default 0,
   is_public   boolean not null default false,   -- shown in the gallery
   allow_copy  boolean not null default false,   -- others may copy it into their own flats
-  data        jsonb not null check (pg_column_size(data) < 4000000),  -- { rec: UserFlat, save: FlatSave }
+  data        json  not null check (pg_column_size(data) < 4000000),  -- { rec: UserFlat, save: FlatSave }. json, NOT jsonb: jsonb reorders object keys, and the numbering of corners / walls follows their order
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
@@ -24,6 +24,13 @@ drop policy if exists "update own" on public.flats;
 create policy "update own" on public.flats for update to authenticated using (owner = auth.uid()) with check (owner = auth.uid());
 drop policy if exists "delete own" on public.flats;
 create policy "delete own" on public.flats for delete to authenticated using (owner = auth.uid());
+
+-- tables made with the first version had jsonb: change it (the order of keys already lost in old rows is back only when the owner publishes again)
+do $$ begin
+  if (select data_type from information_schema.columns where table_schema = 'public' and table_name = 'flats' and column_name = 'data') = 'jsonb' then
+    alter table public.flats alter column data type json using data::text::json;
+  end if;
+end $$;
 
 -- ───────── editing by password ─────────
 -- The owner can always edit. Anybody else needs the password the owner set; it is checked here, never in the browser,
@@ -44,7 +51,7 @@ revoke all on table public.flat_secrets from anon, authenticated;
 -- updated_at moves only when the plan data changes (not when the owner hides the flat): it is what the editors compare to notice a clash
 create or replace function public.flats_touch() returns trigger language plpgsql as $$
 begin
-  if new.data is distinct from old.data then new.updated_at := now(); end if;
+  if new.data::text is distinct from old.data::text then new.updated_at := now(); end if;
   return new;
 end $$;
 drop trigger if exists flats_touch on public.flats;
@@ -92,7 +99,8 @@ begin
 end $$;
 
 -- save changes to the plan data: the owner, or somebody with the password. p_base = the updated_at the editor started from.
-create or replace function public.edit_flat(p_id uuid, p_password text, p_data jsonb, p_base timestamptz) returns jsonb
+drop function if exists public.edit_flat(uuid, text, jsonb, timestamptz);
+create or replace function public.edit_flat(p_id uuid, p_password text, p_data json, p_base timestamptz) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare f public.flats%rowtype; st text; t timestamptz;
 begin
@@ -108,4 +116,4 @@ begin
   return jsonb_build_object('ok', true, 'updated_at', t);
 end $$;
 
-grant execute on function public.check_flat_password(uuid, text), public.set_flat_password(uuid, text), public.edit_flat(uuid, text, jsonb, timestamptz) to anon, authenticated;
+grant execute on function public.check_flat_password(uuid, text), public.set_flat_password(uuid, text), public.edit_flat(uuid, text, json, timestamptz) to anon, authenticated;
