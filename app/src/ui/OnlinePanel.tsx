@@ -129,19 +129,11 @@ export function OnlineBar() {
   const flatId = useStore((s) => s.flatId)
   const online = isOnlineFlat(flatId)
   const user = useUser()
-  const meta = useOnline((s) => s.meta[flatId]), dirty = !!useOnline((s) => s.dirty[flatId]), busy = useOnline((s) => s.busy)
+  const meta = useOnline((s) => s.meta[flatId]), dirty = !!useOnline((s) => s.dirty[flatId])
   const own = !online && isUserFlat(flatId), mineOnline = own && !!publishedAs(flatId)
   const [form, setForm] = useState(false)
   if (!onlineConfigured || (!online && !own)) return null
   const editable = online ? canEdit(flatId) : !!user
-  const save = async () => {
-    let e = await saveToServer(flatId)
-    if (e === 'conflict') {
-      if (!confirm('Somebody changed this flat online after you opened it. Overwrite their changes with yours?')) return
-      e = await saveToServer(flatId, true)
-    }
-    toast(e ?? 'Saved to the server.')
-  }
   return (
     <div className="online-view">
       <div className="ov-t">
@@ -149,12 +141,35 @@ export function OnlineBar() {
         {online && !editable && ' · only the author can edit it'}
       </div>
       <div className="ov-b">
-        {editable && (online || mineOnline) && <button className="btn sm primary" disabled={busy || !dirty} onClick={save} title={dirty ? 'Put your changes on the server' : 'No changes since the last save'}>Save to server</button>}
-        {online && !editable && meta?.allowCopy && <button className="btn sm primary" title="Make your own copy in My flats and edit it" onClick={async () => { const e = await copyOnline(meta.row, true); toast(e ?? 'Copied to My flats: it is yours now.') }}><Icon n="copy" size={14} /> Make a copy</button>}
+                {online && !editable && meta?.allowCopy && <button className="btn sm primary" title="Make your own copy in My flats and edit it" onClick={async () => { const e = await copyOnline(meta.row, true); toast(e ?? 'Copied to My flats: it is yours now.') }}><Icon n="copy" size={14} /> Make a copy</button>}
         {own && <button className={'btn sm' + (mineOnline ? '' : ' primary')} onClick={() => setForm(!form)} title={mineOnline ? 'Change how it is shown, the password, or remove it' : 'Show this flat to everybody'}><Icon n="globe" size={14} /> {mineOnline ? 'Public settings' : 'Make public'}</button>}
         {online && <button className="btn sm" onClick={() => closeOnline()}>Close</button>}
       </div>
       {own && form && (user ? <Publish flat={flatId} onDone={() => setForm(false)} /> : <AuthForm />)}
     </div>
+  )
+}
+
+async function saveFlat(flatId: string, toast: (t: string) => void) {
+  let e = await saveToServer(flatId)
+  if (e === 'conflict') {
+    if (!confirm('Somebody changed this flat online after you opened it. Overwrite their changes with yours?')) return
+    e = await saveToServer(flatId, true)
+  }
+  toast(e ?? 'Saved to the server.')
+}
+
+/** Floating button on the main screen: shown for a flat that lives on the server and that you may change. Small, top centre, never covers the flat. */
+export function SaveToServer() {
+  const toast = useUI((u) => u.showToast)
+  const flatId = useStore((s) => s.flatId)
+  const user = useUser()
+  const dirty = !!useOnline((s) => s.dirty[flatId]), busy = useOnline((s) => s.busy)
+  const online = isOnlineFlat(flatId)
+  if (!onlineConfigured || !(online ? canEdit(flatId) : isUserFlat(flatId) && !!user && !!publishedAs(flatId))) return null
+  return (
+    <button className={'save-fab' + (dirty ? ' dirty' : '')} disabled={busy || !dirty} onClick={() => saveFlat(flatId, toast)} title={dirty ? 'Put your changes on the server' : 'No changes since the last save'}>
+      <Icon n={dirty ? 'upload' : 'check'} size={15} /> {busy ? 'Saving…' : dirty ? 'Save to server' : 'Saved'}
+    </button>
   )
 }

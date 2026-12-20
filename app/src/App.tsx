@@ -22,6 +22,7 @@ import { useStore } from './store'
 import { useUI, isTouch, simDark } from './ui/uiStore'
 import { Sidebar, ToolPanel, ToolsTab, EDIT_MODES } from './ui/Sidebar'
 import { LeftMenu } from './ui/LeftMenu'
+import { SaveToServer } from './ui/OnlinePanel'
 import { ModeBar, TopBar, Toast, Help } from './ui/Bars'
 import { Tracer } from './ui/Tracer'
 import { AiConnect } from './ui/AiConnect'
@@ -364,6 +365,7 @@ export default function App() {
       <Keys />
       <TopBar />
       <LeftMenu />
+      <SaveToServer />
       <Sidebar />
       <ToolPanel />
       <ToolsTab />

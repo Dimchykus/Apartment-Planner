@@ -419,3 +419,7 @@ details.more > summary { cursor: pointer; font-weight: 600; font-size: 13px; pad
 }
 .side.tools { bottom: auto; max-height: calc(100vh - 160px); }
 @media (max-width: 760px) { .side.tools { display: none; } }
+
+.save-fab { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 14; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--glass); backdrop-filter: blur(10px); color: var(--muted); border-radius: 999px; padding: 7px 14px; font-weight: 700; font-size: 13px; box-shadow: var(--shadow); }
+.save-fab.dirty { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+@media (max-width: 760px) { .save-fab { top: 8px; left: 64px; transform: none; padding: 7px 11px; } }
