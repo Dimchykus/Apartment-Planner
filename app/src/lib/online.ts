@@ -18,7 +18,7 @@ const COLS = 'id,owner,owner_name,title,rooms,area,is_public,allow_copy,has_pass
 
 let client: Promise<SupabaseClient> | null = null
 export function db(): Promise<SupabaseClient> {
-  client ??= import('@supabase/supabase-js').then((m) => m.createClient(URL!, KEY!, { auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: true } }))
+  client ??= import('@supabase/supabase-js').then((m) => m.createClient(URL!, KEY!, { auth: { persistSession: true, detectSessionInUrl: false } }))
   return client
 }
 
@@ -38,13 +38,16 @@ export async function initAuth() {
   c.auth.onAuthStateChange((_e, s) => patch({ user: s?.user ?? null }))
   patch({ user: (await c.auth.getUser()).data.user ?? null })
 }
-export async function sendLink(email: string): Promise<string | null> {
-  const { error } = await (await db()).auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } })
+/** Sign in with e-mail and password. Returns an error text or null. */
+export async function signIn(email: string, password: string): Promise<string | null> {
+  const { error } = await (await db()).auth.signInWithPassword({ email, password })
   return error?.message ?? null
 }
-export async function checkCode(email: string, token: string): Promise<string | null> {
-  const { error } = await (await db()).auth.verifyOtp({ email, token, type: 'email' })
-  return error?.message ?? null
+/** Create an account. Returns an error text, 'confirm' when Supabase still wants the e-mail confirmed (switch "Confirm email" off in its dashboard), or null (signed in). */
+export async function signUp(email: string, password: string): Promise<string | null> {
+  const { data, error } = await (await db()).auth.signUp({ email, password })
+  if (error) return error.message
+  return data.session ? null : 'confirm'
 }
 export async function signOut() { await (await db()).auth.signOut() }
 
@@ -236,3 +239,16 @@ useStore.subscribe((s, prev) => {
   if (tracked) setDirty(s.flatId, true)
 })
 if (typeof addEventListener === 'function') addEventListener('beforeunload', (e) => { if (Object.values(useOnline.getState().dirty).some(Boolean)) e.preventDefault() })
+
+/** A flat of somebody else that this user cannot change (no password entered, not the author): the editing buttons are hidden. */
+export function useLocked(): boolean {
+  const flatId = useStore((s) => s.flatId)
+  useOnline((s) => s.meta); useOnline((s) => s.user)
+  return isOnlineFlat(flatId) && !canEdit(flatId)
+}
+// signing in or entering a password changes what may be edited in the flats that are open
+useOnline.subscribe((s, prev) => {
+  if (s.user === prev.user && s.meta === prev.meta) return
+  for (const fid of Object.keys(s.meta)) setOnlineEditable(fid, canEdit(fid))
+  useUI.getState().bumpFlats()
+})

@@ -4,36 +4,41 @@ import { isOnlineFlat, useStore } from '../store'
 import { useUI } from './uiStore'
 import { Icon } from './Icon'
 import { isUserFlat } from '../lib/libraryActions'
-import { canEdit, checkCode, closeOnline, copyOnline, initAuth, listMine, listPublic, onlineConfigured, openOnline, publish, publishedAs, saveToServer, sendLink, setAccess, setPassword, signOut, unlockOnline, unpublish, useOnline, type Listed } from '../lib/online'
+import { canEdit, closeOnline, copyOnline, initAuth, listMine, listPublic, onlineConfigured, openOnline, publish, publishedAs, saveToServer, setAccess, setPassword, signIn, signOut, signUp, unlockOnline, unpublish, useOnline, type Listed } from '../lib/online'
 
 const when = (iso: string) => new Date(iso).toLocaleDateString()
 const useUser = () => { useEffect(() => { initAuth() }, []); return useOnline((s) => s.user) }
 
-function SignIn() {
+/** Sign in or create an account with an e-mail and a password: no letters to wait for. */
+export function AuthForm() {
   const toast = useUI((u) => u.showToast)
-  const [email, setEmail] = useState(''), [sent, setSent] = useState(false), [code, setCode] = useState(''), [busy, setBusy] = useState(false)
-  const send = async () => { setBusy(true); const e = await sendLink(email.trim()); setBusy(false); if (e) toast(e); else setSent(true) }
-  const check = async () => { setBusy(true); const e = await checkCode(email.trim(), code.trim()); setBusy(false); if (e) toast(e) }
+  const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [create, setCreate] = useState(false), [busy, setBusy] = useState(false)
+  const ok = /.+@.+\..+/.test(email) && pw.length >= 6
+  const go = async () => {
+    setBusy(true)
+    const e = create ? await signUp(email.trim(), pw) : await signIn(email.trim(), pw)
+    setBusy(false)
+    if (e === 'confirm') toast('Account created, but the server asks to confirm the e-mail first. Switch "Confirm email" off in Supabase (Authentication → Sign In / Providers → Email).')
+    else if (e) toast(e)
+  }
   return (
     <div className="on-form">
-      <small className="muted">Looking at flats needs no account. To publish yours, sign in with your e-mail: no password, we send a link.</small>
-      <input type="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-      <button className="btn primary wide" disabled={busy || !/.+@.+\..+/.test(email)} onClick={send}>{sent ? 'Send again' : 'Send me a link'}</button>
-      {sent && (<>
-        <small className="muted">Open the link in the e-mail, or type the code from it (if there is one).</small>
-        <div className="row2"><input type="text" inputMode="numeric" placeholder="Code" value={code} onChange={(e) => setCode(e.target.value)} /><button className="btn" disabled={busy || !code.trim()} onClick={check}>Enter</button></div>
-      </>)}
+      <small className="muted">To publish a flat you need an account. Looking at public flats needs none.</small>
+      <input type="email" autoComplete="email" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <input type="password" autoComplete={create ? 'new-password' : 'current-password'} placeholder="Password (6+ characters)" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ok && go()} />
+      <button className="btn primary wide" disabled={busy || !ok} onClick={go}>{create ? 'Create account' : 'Sign in'}</button>
+      <small className="muted">{create ? 'Have an account? ' : 'New here? '}<a href="#" onClick={(e) => { e.preventDefault(); setCreate(!create) }}>{create ? 'Sign in' : 'Create an account'}</a></small>
     </div>
   )
 }
 
 /** Publish a flat of "My flats" (the current one first), with an optional password for editing. */
-function Publish({ onDone }: { onDone: () => void }) {
+export function Publish({ onDone, flat }: { onDone: () => void; flat?: string }) {
   const toast = useUI((u) => u.showToast)
   const user = useOnline((s) => s.user)
   const flatId = useStore((s) => s.flatId)
   const mine = FLATS.filter((f) => isUserFlat(f.id))
-  const [id, setId] = useState(mine.some((f) => f.id === flatId) ? flatId : mine[0]?.id ?? '')
+  const [id, setId] = useState(mine.some((f) => f.id === (flat ?? flatId)) ? flat ?? flatId : mine[0]?.id ?? '')
   const [title, setTitle] = useState(''), [author, setAuthor] = useState(() => localStorage.getItem('planner-author') ?? (user?.email ?? '').split('@')[0])
   const [pub, setPub] = useState(true), [copy, setCopy] = useState(false), [pw, setPw] = useState(''), [busy, setBusy] = useState(false)
   const def = FLATS.find((f) => f.id === id)
@@ -72,7 +77,7 @@ export function OnlinePanel() {
     <p className="hint">Flats other people made public are in the menu, in <b>Public flats</b>.</p>
     <div className="sel">
       <b>My published flats</b>
-      {!user ? <SignIn /> : (<>
+      {!user ? <AuthForm /> : (<>
         <small className="muted">{user.email} · <a href="#" onClick={(e) => { e.preventDefault(); signOut() }}>Sign out</a></small>
         <div className="on-list">
           {mine.map((g) => (
@@ -131,8 +136,9 @@ export function OnlineBar() {
   const meta = useOnline((s) => s.meta[flatId]), dirty = !!useOnline((s) => s.dirty[flatId]), busy = useOnline((s) => s.busy)
   const [asking, setAsking] = useState(false), [pw, setPw] = useState('')
   useOnline((s) => s.meta) // the password may have been entered
-  const mineOnline = !online && !!publishedAs(flatId)
-  if (!onlineConfigured || (!online && !mineOnline)) return null
+  const own = !online && isUserFlat(flatId), mineOnline = own && !!publishedAs(flatId)
+  const [form, setForm] = useState(false)
+  if (!onlineConfigured || (!online && !own)) return null
   const editable = online ? canEdit(flatId) : !!user
   const save = async () => {
     let e = await saveToServer(flatId)
@@ -146,15 +152,16 @@ export function OnlineBar() {
   return (
     <div className="online-view">
       <div className="ov-t">
-        {online ? (editable ? (dirty ? 'Somebody\'s flat · changes not saved yet' : 'Somebody\'s flat · you can edit it') : 'Somebody\'s flat · view only') : (dirty ? 'Published · changes not saved yet' : 'Published online')}
+        {own && !mineOnline ? 'Only on this computer' : online ? (editable ? (dirty ? 'Somebody\'s flat · changes not saved yet' : 'Somebody\'s flat · you can edit it') : 'Somebody\'s flat · view only') : (dirty ? 'Published · changes not saved yet' : 'Published online')}
         {online && !editable && !meta?.hasPassword && ' · only the author can edit'}
       </div>
       <div className="ov-b">
-        {editable && <button className="btn sm primary" disabled={busy || !dirty} onClick={save} title={dirty ? 'Put your changes on the server' : 'No changes since the last save'}>Save to server</button>}
+        {editable && (online || mineOnline) && <button className="btn sm primary" disabled={busy || !dirty} onClick={save} title={dirty ? 'Put your changes on the server' : 'No changes since the last save'}>Save to server</button>}
         {online && !editable && meta?.hasPassword && !asking && <button className="btn sm" onClick={() => setAsking(true)}><Icon n="key" size={14} /> Edit with password</button>}
-        {mineOnline && !user && <small className="muted">Sign in (Mods → Online) to save to the server.</small>}
+        {own && <button className={'btn sm' + (mineOnline ? '' : ' primary')} onClick={() => setForm(!form)} title={mineOnline ? 'Change how it is shown, the password, or remove it' : 'Show this flat to everybody'}><Icon n="globe" size={14} /> {mineOnline ? 'Public settings' : 'Make public'}</button>}
         {online && <button className="btn sm" onClick={() => closeOnline()}>Close</button>}
       </div>
+      {own && form && (user ? <Publish flat={flatId} onDone={() => setForm(false)} /> : <AuthForm />)}
       {asking && <div className="ov-pw"><input type="password" autoFocus placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && unlock()} /><button className="btn sm primary" disabled={!pw} onClick={unlock}>Unlock</button></div>}
     </div>
   )

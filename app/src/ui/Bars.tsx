@@ -7,6 +7,7 @@ import { FLATS } from '../flats'
 import { resetTouchInput } from './touch'
 import { EDIT_MODES } from './Sidebar'
 import { MODS } from './mods'
+import { useLocked } from '../lib/online'
 
 export function takeScreenshot() {
   const c = document.querySelector('canvas')
@@ -23,7 +24,7 @@ export function takeScreenshot() {
 
 /** The button for the extra modes (sun, utilities, Wi-Fi …) and the list it opens. The button takes the icon and the name of the mode that is on. */
 function Mods() {
-  const mode = useStore((s) => s.mode), cur = MODS.find((q) => q.id === mode)
+  const mode = useStore((s) => s.mode), cur = MODS.find((q) => q.id === mode), locked = useLocked()
   const [at, setAt] = useState<{ left: number; top?: number; bottom?: number } | null>(null), btn = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null)
   const close = (back = false) => { setAt(null); if (back) btn.current?.focus() }
   const toggle = () => {
@@ -55,7 +56,7 @@ function Mods() {
     </button>
     {at && createPortal(
       <div ref={list} className="mods" role="menu" aria-label="Mods" style={at}>
-        {MODS.map((q) => (
+        {MODS.filter((q) => !(locked && q.id === 'utilities')).map((q) => (
           <button key={q.id} role="menuitemradio" aria-checked={mode === q.id} className={mode === q.id ? 'on' : ''} onClick={() => go(q.id)}>
             <i><Icon n={q.icon} size={20} /></i><span><b>{q.label}</b><small>{q.text}</small></span>
           </button>
@@ -69,6 +70,7 @@ type Item = { id: string; label: string; icon: string; active: boolean; go: () =
 export function ModeBar() {
   const mode = useStore((s) => s.mode)
   const stage = useStore((s) => s.stage)
+  const locked = useLocked() // somebody's flat that cannot be changed: no editing modes
   const setMode = useStore((s) => s.setMode)
   const on2d = useUI((s) => s.on2d)
   const setOn2d = useUI((s) => s.setOn2d)
@@ -99,7 +101,7 @@ export function ModeBar() {
   ]
   return (
     <nav className={'modebar' + (menuOpen ? ' shiftL' : '') + (toolsOpen && EDIT_MODES.includes(mode) ? ' shiftR' : '')} aria-label="Modes">
-      {groups.map((g) => (
+      {groups.filter((g) => !(locked && g.name === 'Edit')).map((g) => (
         <div key={g.name} className="mgroup">
           {g.items.map((i) => (
             <button key={i.id} className={'mbtn' + (i.active ? ' on' : '')} onClick={i.go} disabled={stage === 'setup' && ['furniture', 'move'].includes(i.id)} title={stage === 'setup' && ['furniture', 'move'].includes(i.id) ? 'Finish the flat setup first' : i.label} aria-pressed={i.active}>
@@ -125,6 +127,7 @@ export function TopBar() {
   const setTheme = useUI((s) => s.setTheme)
   const setHelp = useUI((s) => s.setHelp)
   useUI((x) => x.flatsVersion)
+  const locked = useLocked()
   const name = FLATS.find((f) => f.id === flatId)?.name.replace(/ · .*$/, '') ?? ''
   const fs = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.() }
   useEffect(() => {
@@ -149,9 +152,9 @@ export function TopBar() {
         </button>
       )}
       <div className="topbar">
-        <button className="ibtn glass" disabled={!canUndo} onClick={undo} title="Undo (Ctrl+Z)"><Icon n="undo" /></button>
+        {!locked && <><button className="ibtn glass" disabled={!canUndo} onClick={undo} title="Undo (Ctrl+Z)"><Icon n="undo" /></button>
         <button className="ibtn glass" disabled={!canRedo} onClick={redo} title="Redo (Ctrl+Y)"><Icon n="redo" /></button>
-        <span className="sep" />
+        <span className="sep" /></>}
         <button className="ibtn glass" onClick={() => useUI.getState().resetView()} title="Reset view (0)" aria-label="Reset view"><Icon n="home" /></button>
         <button className="ibtn glass" onClick={takeScreenshot} title="Save a picture"><Icon n="camera" /></button>
         {!isTouch && <button className="ibtn glass" onClick={fs} title="Full screen"><Icon n="full" /></button>}
