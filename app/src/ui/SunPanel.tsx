@@ -144,7 +144,7 @@ const compassHint = (n: number) => (n === 0 ? 'up on the plan' : Math.round(n) +
 /** Time of day: a bar over the mode bar that stays while the sun simulation is on, also in Walk and 2D. */
 export function SunBar() {
   const on = useUI((s) => s.sunOn), hour = useUI((s) => s.sunHour), day = useUI((s) => s.sunDay), place = useUI((s) => s.sunPlace), play = useUI((s) => s.sunPlay), setSun = useUI((s) => s.setSun)
-  const menuOpen = useUI((s) => s.menuOpen), toolsOpen = useUI((s) => s.toolsOpen), mode = useStore((s) => s.mode), north = useStore((s) => s.north)
+  const toolsOpen = useUI((s) => s.toolsOpen), mode = useStore((s) => s.mode), north = useStore((s) => s.north)
   const info = useMemo(() => sunDay(place, day), [place, day])
   useEffect(() => { // the whole day in half a minute
     if (!on || !play) return
@@ -163,7 +163,7 @@ export function SunBar() {
   const pos = sunPosition({ place, day, hour }), a = ((info.rise ?? 0) / 24) * 100, b = ((info.set ?? 24) / 24) * 100
   const track = info.rise === null && info.top < 0 ? '#26304a' : `linear-gradient(90deg,#26304a ${a - 5}%,#e08a5a ${a}%,#ffd98a ${a + 5}%,#fff0c4 ${(a + b) / 2}%,#ffd98a ${b - 5}%,#e08a5a ${b}%,#26304a ${b + 5}%)`
   return (
-    <div className={'sunbar' + (menuOpen ? ' shiftL' : '') + (toolsOpen && EDIT_MODES.includes(mode) ? ' shiftR' : '')} role="group" aria-label="Sun simulation">
+    <div className={'sunbar' + (toolsOpen ? ' shiftR' : '')} role="group" aria-label="Sun simulation">
       <button className="ibtn" onClick={() => setSun({ sunPlay: !play })} title={play ? 'Stop' : 'Play the day'} aria-label={play ? 'Stop' : 'Play the day'}><Icon n={play ? 'pause' : 'play'} size={18} /></button>
       <div className="sun-t"><b>{clock(hour)}</b><small>{pos.alt > 0 ? `${Math.round(pos.alt)}° high, ${LONG[compass(pos.az)]}` : 'sun is down'}</small></div>
       <div className="sun-track">

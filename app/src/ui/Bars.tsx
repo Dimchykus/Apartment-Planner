@@ -5,7 +5,6 @@ import { useUI, isTouch } from './uiStore'
 import { Icon } from './Icon'
 import { FLATS } from '../flats'
 import { resetTouchInput } from './touch'
-import { EDIT_MODES } from './Sidebar'
 import { MODS } from './mods'
 import { useLocked } from '../lib/online'
 
@@ -47,7 +46,6 @@ function Mods() {
   }, [at])
   const go = (id: Mode) => {
     document.exitPointerLock?.(); resetTouchInput()
-    if (id === 'sun' && window.innerWidth >= 760 && window.innerWidth < 1200) useUI.getState().setMenuOpen(false) // the time bar needs the room
     useStore.getState().setMode(id); close(true)
   }
   return (<>
@@ -74,7 +72,6 @@ export function ModeBar() {
   const setMode = useStore((s) => s.setMode)
   const on2d = useUI((s) => s.on2d)
   const setOn2d = useUI((s) => s.setOn2d)
-  const menuOpen = useUI((s) => s.menuOpen)
   const toolsOpen = useUI((s) => s.toolsOpen)
   const setMenuOpen = useUI((s) => s.setMenuOpen)
   const exitLock = () => document.exitPointerLock?.()
@@ -100,7 +97,7 @@ export function ModeBar() {
     ] },
   ]
   return (
-    <nav className={'modebar' + (menuOpen ? ' shiftL' : '') + (toolsOpen && EDIT_MODES.includes(mode) ? ' shiftR' : '')} aria-label="Modes">
+    <nav className={'modebar' + (toolsOpen ? ' shiftR' : '')} aria-label="Modes">
       {groups.filter((g) => !(locked && g.name === 'Edit')).map((g) => (
         <div key={g.name} className="mgroup">
           {g.items.map((i) => (
@@ -137,7 +134,7 @@ export function TopBar() {
       const t = e.target as HTMLElement | null
       if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return
       if (useUI.getState().tracer || useUI.getState().page) return
-      if (e.code === 'KeyH' && !e.ctrlKey && !e.metaKey) setMenuOpen(!useUI.getState().menuOpen)
+      if (e.code === 'KeyH' && !e.ctrlKey && !e.metaKey) { const u = useUI.getState(); if (window.innerWidth < 760) setMenuOpen(!u.menuOpen); else u.setToolsOpen(!u.toolsOpen) }
       if (e.key === '?') setHelp(true)
       if (e.key === '0' && !e.ctrlKey && !e.metaKey && !e.altKey) useUI.getState().resetView()
     }
@@ -146,9 +143,9 @@ export function TopBar() {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      {!menuOpen && (
+      {!menuOpen && window.innerWidth < 760 && (
         <button className="fab-menu" onClick={() => setMenuOpen(true)} aria-label="Show menu" title="Show menu (H)">
-          <Icon n="menu" size={20} /><span>{name}</span>
+          <Icon n="sliders" size={20} /><span>{name}</span>
         </button>
       )}
       <div className="topbar">
@@ -183,13 +180,13 @@ export function Help() {
         <div className="steps3">
           <div><b>1</b><h4>Look</h4><p>{touch ? 'Drag to rotate, pinch to zoom.' : 'Drag to rotate, wheel to zoom, right-drag to move.'} Try <b>Walk</b> and <b>Fly</b> in the bar at the bottom.</p></div>
           <div><b>2</b><h4>Furnish</h4><p>Open <b>Furniture</b> and press <b>Auto-furnish</b>. Pick a placement style (space, comfort, light …) and fine-tune.</p></div>
-          <div><b>3</b><h4>Your own flat</h4><p>Menu → <b>My flats</b> → <b>New flat from a plan image</b>. Upload your plan, trace it in 2 minutes.</p></div>
+          <div><b>3</b><h4>Your own flat</h4><p><b>Flats</b> (top left) → <b>New flat from a plan image</b>. Upload your plan, trace it in 2 minutes.</p></div>
         </div>
         {!touch && (
           <div className="keys">
             <h4>Keyboard</h4>
             <dl>
-              <dt><kbd>H</kbd></dt><dd>show / hide the menu</dd>
+              <dt><kbd>H</kbd></dt><dd>show / hide the settings panel</dd>
               <dt><kbd>0</kbd></dt><dd>reset the camera view</dd>
               <dt><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></dt><dd>undo / redo</dd>
               <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>walk / fly · <kbd>Shift</kbd> faster · <kbd>Space</kbd> / <kbd>C</kbd> up / down (fly)</dd>

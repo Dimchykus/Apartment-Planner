@@ -21,6 +21,7 @@ import { m, initialNodes } from './plan'
 import { useStore } from './store'
 import { useUI, isTouch, simDark } from './ui/uiStore'
 import { Sidebar, ToolPanel, ToolsTab, EDIT_MODES } from './ui/Sidebar'
+import { LeftMenu } from './ui/LeftMenu'
 import { ModeBar, TopBar, Toast, Help } from './ui/Bars'
 import { Tracer } from './ui/Tracer'
 import { AiConnect } from './ui/AiConnect'
@@ -39,7 +40,7 @@ const zoomOrbit = (s: Size, w: number, h: number) => Math.min(s.width / (w * 1.5
 const HOME = new THREE.Vector3(0.62, 1.05, 0.82).normalize(), FOV = 42
 const homeAt = (cx: number, cz: number, w: number, h: number, aspect = 1.6): [number, number, number] => { const t = Math.tan((FOV * Math.PI) / 360), d = (Math.max(5, Math.hypot(w, h)) / 2) * (useUI.getState().sunOn ? 1.3 : 1.02) /* room for the sun and its path */ / Math.sin(Math.atan(t * Math.min(1, aspect))); return [cx + HOME.x * d, HOME.y * d, cz + HOME.z * d] }
 /** Shape of the part of the window that the side menu leaves free. */
-const freeAspect = (s: Size) => { const u = useUI.getState(); return (s.width - (s.width >= 760 ? (u.menuOpen ? 352 : 0) + (u.toolsOpen && EDIT_MODES.includes(useStore.getState().mode) ? 352 : 0) : 0)) / s.height }
+const freeAspect = (s: Size) => { const u = useUI.getState(); return (s.width - (s.width >= 760 ? (u.toolsOpen ? 352 : 0) : 0)) / s.height }
 const wallFrame = (s: Size, w: Wall3) => {
   const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), mx = (w.a[0] + w.b[0]) / 2, mz = (w.a[1] + w.b[1]) / 2
   return { mx, mz, zoom: Math.min(s.width / (L * 1.25 + 0.5), s.height / 3.6) }
@@ -88,17 +89,17 @@ function CameraRig({ cx, cz, w, h, k, off, still }: { cx: number; cz: number; w:
 /** Keep the flat visually centred in the part of the screen the menu doesn't cover. */
 function ViewShift() {
   const { camera, size } = useThree()
-  const open = useUI((s) => s.menuOpen)
+  const open = useUI((s) => s.menuOpen) && size.width < 760
   const full = useUI((s) => s.sheetFull)
   const mode = useStore((s) => s.mode)
-  const toolsShown = useUI((s) => s.toolsOpen) && EDIT_MODES.includes(mode)
+  const toolsShown = useUI((s) => s.toolsOpen) && size.width >= 760
   useEffect(() => {
     const narrow = size.width < 760
     const walking = mode === 'walk' || mode === 'fly'
     if ((!open && !toolsShown) || walking) { (camera as THREE.PerspectiveCamera).clearViewOffset?.(); camera.updateProjectionMatrix(); return }
     const c = camera as THREE.PerspectiveCamera
     if (narrow) c.setViewOffset?.(size.width, size.height, 0, size.height * (full ? 0.3 : 0.17), size.width, size.height)
-    else c.setViewOffset?.(size.width, size.height, (open ? -176 : 0) + (toolsShown ? 176 : 0), 0, size.width, size.height)
+    else c.setViewOffset?.(size.width, size.height, (toolsShown ? 176 : 0), 0, size.width, size.height)
     c.updateProjectionMatrix()
     return () => { c.clearViewOffset?.(); c.updateProjectionMatrix() }
   }, [camera, size.width, size.height, open, full, mode, toolsShown])
@@ -362,6 +363,7 @@ export default function App() {
       <McpHost />
       <Keys />
       <TopBar />
+      <LeftMenu />
       <Sidebar />
       <ToolPanel />
       <ToolsTab />

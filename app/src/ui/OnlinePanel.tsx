@@ -61,7 +61,7 @@ export function Publish({ onDone, flat }: { onDone: () => void; flat?: string })
   )
 }
 
-/** Mods → Online: the account and what you have published. The flats of others are in the menu, under "Public flats". */
+/** Online popup, tab "My account": sign in and the flats you published. */
 export function OnlinePanel() {
   const toast = useUI((u) => u.showToast)
   const user = useUser()
@@ -72,7 +72,6 @@ export function OnlinePanel() {
   if (!onlineConfigured) return <p className="hint">Online is not set up: put <b>VITE_SUPABASE_URL</b> and <b>VITE_SUPABASE_ANON_KEY</b> in <b>app/.env.local</b> and restart (see <b>supabase/schema.sql</b>).</p>
   const act = async (e: string | null, ok?: string) => { if (e) toast(e); else { if (ok) toast(ok); refresh() } }
   return (<>
-    <p className="hint">Flats other people made public are in the menu, in <b>Public flats</b>.</p>
     <div className="sel">
       <b>My published flats</b>
       {!user ? <AuthForm /> : (<>
@@ -107,14 +106,14 @@ export function PublicFlats() {
   return (<>
     <input type="text" placeholder="Search by title or author" value={q} onChange={(e) => setQ(e.target.value)} />
     {list === null && <small className="muted">Loading…</small>}
-    {list && !shown.length && <small className="muted">{list.length ? 'Nothing found.' : 'Nobody has published a flat yet. Mods → Online to publish yours.'}</small>}
+    {list && !shown.length && <small className="muted">{list.length ? 'Nothing found.' : 'Nobody has published a flat yet.'}</small>}
     <div className="on-list">
       {shown.map((g) => (
         <div key={g.id} className="on-item">
           <b>{g.title}{g.owner === user?.id && <em className="pill"> yours</em>}</b>
           <small>{g.owner_name} · {g.rooms} rooms{g.area ? ' · ' + g.area + ' m²' : ''} · {when(g.created_at)}</small>
           <div className="on-act">
-            <button className="btn sm" disabled={busy} onClick={async () => { const e = await openOnline(g.id); if (e) toast(e) }}>Open</button>
+            <button className="btn sm" disabled={busy} onClick={async () => { const e = await openOnline(g.id); if (e) toast(e); else useUI.getState().setPopup(null) }}>Open</button>
             {g.allow_copy && <button className="btn sm" title="Make your own copy that you can edit" onClick={async () => { const e = await copyOnline(g.id, true); toast(e ?? 'Copied to My flats: it is yours now.') }}>Copy</button>}
           </div>
         </div>
