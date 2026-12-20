@@ -6,4 +6,5 @@ export const MODS: { id: Mode; label: string; title: string; icon: string; text:
   { id: 'utilities', label: 'Utilities', title: 'Utilities', icon: 'bolt', text: 'Wires, electrical panel and pipes' },
   { id: 'climate', label: 'Climate', title: 'Climate', icon: 'snow', text: 'Air conditioner: cooling, heating, temperature everywhere' },
   { id: 'wifi', label: 'Wi-Fi', title: 'Wi-Fi', icon: 'wifi', text: 'Signal in every room, best place for the router' },
+  { id: 'online', label: 'Online', title: 'Online', icon: 'globe', text: 'Show your flat to others and walk through theirs' },
 ]
