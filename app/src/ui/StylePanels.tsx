@@ -104,6 +104,13 @@ export function StylePanel() {
         {target !== '*' && <button className="btn sm" onClick={() => s.styleAll({ wall: curWall })}>Use this colour in every room</button>}
       </div>
     )}
+    <div className="sel">
+      <b>Latest look</b>
+      <button className="btn primary wide" onClick={s.modernizeFlat} title="Saves a new layout with walnut kitchen, open-shelf vanity, brick loggia & railing, and warm walls — without deleting existing layouts">
+        <Icon n="sparkles" size={15} /> Modernize flat (new layout)
+      </button>
+      <small className="muted">Keeps your current layouts untouched and creates a new upgraded layout.</small>
+    </div>
   </>)
 }
 

@@ -200,12 +200,12 @@ export function Openings() {
               {editing && ((hi: number) => (
                 <>
                   <mesh position={[0, (o.sill + hi) / 2, 0]} onPointerDown={canSelect ? (e) => { e.stopPropagation(); useStore.getState().select(null); useStore.getState().selectOpening({ wall: w.id, i }) } : undefined}>
-                    <boxGeometry args={[width, hi - o.sill, thick + 0.12]} />
+                    <boxGeometry args={[width, hi - o.sill, thick + 0.02]} />
                     <meshBasicMaterial color={isSel ? '#ff8a00' : '#1e90ff'} transparent opacity={isSel ? 0.28 : 0.1} depthWrite={false} />
                   </mesh>
                   {isSel && (
                     <lineSegments position={[0, (o.sill + hi) / 2, 0]} raycast={() => {}}>
-                      <edgesGeometry args={[new THREE.BoxGeometry(width + 0.02, hi - o.sill + 0.02, thick + 0.14)]} /><lineBasicMaterial color="#ff8a00" depthTest={false} />
+                      <edgesGeometry args={[new THREE.BoxGeometry(width + 0.006, hi - o.sill + 0.006, thick + 0.025)]} /><lineBasicMaterial color="#ff8a00" depthTest={false} />
                     </lineSegments>
                   )}
                 </>

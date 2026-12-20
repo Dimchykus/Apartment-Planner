@@ -761,6 +761,70 @@ try {
     assert.equal(CATALOG.treadmill.d, 1.31)
     assert.ok(CATALOG.lSofa && CATALOG.officeChair && CATALOG.cornerDesk && CATALOG.ottoman && CATALOG.gamingChair && CATALOG.desk)
   })
+
+  test('Modernize flat upgrades finishes, loggia railing and furniture without deleting layouts', () => {
+    reset()
+    const st = useStore
+    const beforeCount = st.getState().versions.length
+    const origVerId = st.getState().activeVer
+    st.getState().modernizeFlat()
+    const after = st.getState()
+    assert.equal(after.versions.length, beforeCount + 1, 'should add a new modernized layout')
+    assert.ok(after.versions.some((v) => v.id === origVerId), 'should keep the original layout intact')
+    assert.equal(after.roomStyle.r4?.finish, 'brick')
+    assert.equal(after.roomStyle.r4?.floor, 'laminate')
+    assert.equal(after.roomStyle.r2?.finish, 'tile')
+    assert.equal(after.roomStyle.r3?.wall, '#e9e7e3')
+    assert.equal(after.openings.w10?.[0]?.rail, true, 'loggia exterior glazing should become a railing')
+    const vanity = after.furniture.find((f) => f.type === 'vanity')
+    if (vanity) assert.equal(vanity.style, 'shelves')
+    const kitchen = after.furniture.find((f) => f.type === 'kitchen')
+    if (kitchen) assert.equal(kitchen.style, 'walnut')
+    assert.ok(after.furniture.some((f) => f.type === 'loungeChair'), 'loggia should get a slat lounge chair')
+    assert.ok(after.furniture.some((f) => f.type === 'plant' && f.style === 'monstera'), 'loggia should get a monstera plant')
+    assert.ok(after.furniture.some((f) => f.type === 'flowers'), 'dining table should get flowers')
+    assert.ok(after.furniture.some((f) => f.type === 'curtains' && f.style === 'drapes'), 'large windows should get dark drapes')
+  })
+
+  test('Door hitbox matches actual opening & leaf reach and detects threshold overlap', () => {
+    reset()
+    const st = useStore
+    const w = planMod.walls.find((q) => q.thick < 20 && openingsOf(q, st.getState().nodes).some((o) => o.kind === 'door'))
+    const o = openingsOf(w, st.getState().nodes).find((q) => q.kind === 'door')
+    const A = st.getState().nodes[w.a], B = st.getState().nodes[w.b]
+    const pxm = planMod.PX_PER_M
+    const L = Math.hypot(B[0] - A[0], B[1] - A[1]) / pxm
+    const ux = (B[0] - A[0]) / (L * pxm), uz = (B[1] - A[1]) / (L * pxm)
+    const vx = -uz, vz = ux
+    const mid = ((o.from + o.to) / 2) / pxm
+    const halfOpen = ((o.to - o.from) / 2) / pxm
+    const sg = doorSwing(w, o, st.getState().nodes, st.getState().doorState)
+    const ht = w.thick / pxm / 2
+    // Nightstand placed directly beside the jamb (outside opening width) must NOT block the door
+    const besideItem = {
+      id: 'ns_side', type: 'nightstand', w: 0.4, d: 0.35,
+      x: A[0] / pxm + ux * (mid + halfOpen + 0.22) + vx * sg * (ht + 0.2),
+      z: A[1] / pxm + uz * (mid + halfOpen + 0.22) + vz * sg * (ht + 0.2),
+      rot: 0,
+    }
+    assert.equal(autoMod.blockingDoor(besideItem, st.getState().nodes, st.getState().customWalls), null, 'item beside door jamb should not block door')
+    // Nightstand blocking the doorway directly on the non-swing threshold MUST block the door
+    const backBlocking = {
+      id: 'ns_back', type: 'nightstand', w: 0.4, d: 0.35,
+      x: A[0] / pxm + ux * mid - vx * sg * (ht + 0.18),
+      z: A[1] / pxm + uz * mid - vz * sg * (ht + 0.18),
+      rot: 0,
+    }
+    assert.ok(autoMod.blockingDoor(backBlocking, st.getState().nodes, st.getState().customWalls), 'item blocking doorway threshold must trigger door overflow')
+    // Item placed right in the swing path MUST block the door
+    const frontItem = {
+      id: 'ns_front', type: 'nightstand', w: 0.4, d: 0.35,
+      x: A[0] / pxm + ux * mid + vx * sg * (ht + 0.25),
+      z: A[1] / pxm + uz * mid + vz * sg * (ht + 0.25),
+      rot: 0,
+    }
+    assert.ok(autoMod.blockingDoor(frontItem, st.getState().nodes, st.getState().customWalls), 'item in door swing path must block door')
+  })
 } finally {
   await server.close()
 }

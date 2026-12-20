@@ -1,4 +1,4 @@
-import { LOOK, deskChair, upgradeLook } from './lib/defaultLook'
+import { LOOK, deskChair, modernizeFlatData, upgradeLook } from './lib/defaultLook'
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { CEILING, rooms, walls as baseWalls, constrainNode, snapPoint, PX_PER_M, activateFlat, m, initialNodes, openingsOf, setOpeningOv, setDoorStateOv, type Pt, type Wall, type Opening } from './plan'
@@ -37,6 +37,7 @@ type State = {
   renameVersion: (id: string, name: string) => void
   deleteVersion: (id: string) => void
   saveAsVersion: (furniture: Furn[], name: string) => void
+  modernizeFlat: () => void
   openings: Record<string, Opening[]>            // openings the user changed, per wall id
   doorState: Record<string, DoorSt>              // key: wallId:index
   roomStyle: Record<string, RoomStyle>           // per room id; 'outside' = exterior walls
@@ -177,6 +178,21 @@ export const useStore = create<State>((set) => ({
   renameVersion: (id, name) => set((s) => ({ versions: s.versions.map((v) => (v.id === id ? { ...v, name } : v)) })),
   deleteVersion: (id) => set((s) => { if (s.versions.length < 2) return {}; const rest = s.versions.filter((v) => v.id !== id); if (id !== s.activeVer) return { versions: rest }; return { versions: rest, activeVer: rest[0].id, furniture: rest[0].furniture.map((f) => ({ ...f })), selected: null } }),
   saveAsVersion: (furniture, name) => set((s) => { const id = 'v' + Math.random().toString(36).slice(2, 6); return { versions: [...s.versions.map((q) => (q.id === s.activeVer ? { ...q, furniture: s.furniture } : q)), { id, name, furniture: furniture.map((f) => ({ ...f })), created: Date.now() }], activeVer: id, furniture: furniture.map((f) => ({ ...f })), selected: null } }),
+  modernizeFlat: () => {
+    const s = useStore.getState()
+    const def = FLATS.find((q) => q.id === s.flatId)
+    if (!def) return
+    const next = modernizeFlatData(def, s.nodes, s.customWalls, s.furniture, s.roomStyle, s.openings)
+    setOpeningOv(next.openings)
+    const base = 'Modernized'
+    let name = base, n = 2
+    while (s.versions.some((v) => v.name === name)) name = `${base} ${n++}`
+    const id = 'v' + Math.random().toString(36).slice(2, 6)
+    const versions = [...s.versions.map((q) => (q.id === s.activeVer ? { ...q, furniture: s.furniture } : q)), { id, name, furniture: next.furniture, created: Date.now() }]
+    set({ versions, activeVer: id, furniture: next.furniture, roomStyle: next.roomStyle, openings: next.openings, selected: null })
+    useStore.getState().regenElectrics()
+    useUI.getState().showToast(`Saved "${name}" layout with latest finishes & furniture. Your previous layout is untouched.`)
+  },
   openingTool: 'select',
   openingPreset: 'window',
   setDoor: (key, p) => set((s) => ({ doorState: { ...s.doorState, [key]: { ...(s.doorState[key] ?? { state: 1 as const }), ...p } } })),

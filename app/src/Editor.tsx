@@ -484,16 +484,16 @@ const FurnItem = memo(function FurnItem({ q, on, hov, bad, editable, movable, on
           </HostWall.Provider>
         </FurnFinish.Provider>
       </group>
-      {bad && !on && outline(0.02, '#e5222b')}
+      {bad && !on && outline(0.004, '#e5222b')}
       {hov && (
         <>
-          {outline(0.03, '#2563eb', 0.9)}
+          {outline(0.006, '#2563eb', 0.9)}
           <Html position={[0, c.h + 0.16, 0]} center zIndexRange={[8, 0]} style={{ pointerEvents: 'none' }}>
             <div className="lbl hover">{CATALOG[q.type].label}</div>
           </Html>
         </>
       )}
-      {on && outline(0.04, '#ff8a00')}
+      {on && outline(0.008, '#ff8a00')}
     </group>
   )
 })
