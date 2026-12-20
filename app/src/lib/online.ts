@@ -23,7 +23,7 @@ export function db(): Promise<SupabaseClient> {
 }
 
 /** What the app knows about flats that are online. `meta` is for flats of other people that are open; `dirty` = changed here since they were opened / saved. */
-export type Meta = { row: string; owner: string; title: string; hasPassword: boolean; base: string; rec: UserFlat; password?: string }
+export type Meta = { row: string; owner: string; title: string; hasPassword: boolean; allowCopy: boolean; base: string; rec: UserFlat; password?: string }
 export const useOnline = create<{ user: User | null; meta: Record<string, Meta>; dirty: Record<string, boolean>; busy: boolean }>(() => ({ user: null, meta: {}, dirty: {}, busy: false }))
 const patch = (p: Partial<ReturnType<typeof useOnline.getState>>) => useOnline.setState(p)
 const setDirty = (id: string, v: boolean) => { if (!!useOnline.getState().dirty[id] !== v) patch({ dirty: { ...useOnline.getState().dirty, [id]: v } }) }
@@ -36,18 +36,23 @@ export async function initAuth() {
   authStarted = true
   const c = await db()
   c.auth.onAuthStateChange((_e, s) => patch({ user: s?.user ?? null }))
-  patch({ user: (await c.auth.getUser()).data.user ?? null })
+  const { data, error } = await c.auth.getUser()
+  if (error) { await c.auth.signOut({ scope: 'local' }); patch({ user: null }) } // the account is gone or the session is stale: start clean
+  else patch({ user: data.user ?? null })
 }
 /** Sign in with e-mail and password. Returns an error text or null. */
 export async function signIn(email: string, password: string): Promise<string | null> {
   const { error } = await (await db()).auth.signInWithPassword({ email, password })
   return error?.message ?? null
 }
-/** Create an account. Returns an error text, 'confirm' when Supabase still wants the e-mail confirmed (switch "Confirm email" off in its dashboard), or null (signed in). */
+/** Create an account and sign in. No e-mail is sent or asked for: the server marks the address as confirmed (register_user in schema.sql). */
 export async function signUp(email: string, password: string): Promise<string | null> {
-  const { data, error } = await (await db()).auth.signUp({ email, password })
+  const c = await db()
+  const { data, error } = await c.rpc('register_user', { p_email: email, p_password: password })
   if (error) return error.message
-  return data.session ? null : 'confirm'
+  const WHY: Record<string, string> = { exists: 'This e-mail already has an account: sign in instead.', weak_password: 'The password needs at least 6 characters.', invalid_email: 'This does not look like an e-mail address.' }
+  if (data !== 'ok') return WHY[data as string] ?? String(data)
+  return signIn(email, password)
 }
 export async function signOut() { await (await db()).auth.signOut() }
 
@@ -156,7 +161,7 @@ export async function openOnline(id: string): Promise<string | null> {
     if (j >= 0) FLATS[j] = def; else FLATS.push(def)
     putFlatSave(fid, data.save)
     const me = useOnline.getState().user, pw = sessionStorage.getItem(pwKey(id)) ?? undefined
-    patch({ meta: { ...useOnline.getState().meta, [fid]: { row: id, owner: row.owner, title: row.title, hasPassword: row.has_password, base: row.updated_at, rec: data.rec, password: pw } } })
+    patch({ meta: { ...useOnline.getState().meta, [fid]: { row: id, owner: row.owner, title: row.title, hasPassword: row.has_password, allowCopy: row.allow_copy, base: row.updated_at, rec: data.rec, password: pw } } })
     setOnlineEditable(fid, !!me && me.id === row.owner || !!pw)
     setDirty(fid, false)
     useStore.getState().switchFlat(fid)
@@ -218,7 +223,7 @@ export function closeOnline() {
   useUI.getState().bumpFlats()
 }
 /** Copy a flat whose author allows it into "My flats" (with its layouts). */
-export async function copyOnline(id: string): Promise<string | null> {
+export async function copyOnline(id: string, thenOpen = false): Promise<string | null> {
   try {
     const { row, data } = await fetchRow(id)
     if (!row.allow_copy) return 'The author does not allow copying.'
@@ -227,6 +232,7 @@ export async function copyOnline(id: string): Promise<string | null> {
     const err = saveUserFlat({ ...data.rec, id: nid, name: row.title + ' (copy)', created: Date.now(), updated: Date.now() }, { switchTo: false, keepLayout: true })
     if (err) return err
     useUI.getState().bumpFlats()
+    if (thenOpen) { const cur = useOnline.getState().meta[useStore.getState().flatId]; if (cur) closeOnline(); useStore.getState().switchFlat(nid) } // carry on with the copy, which is yours
     return null
   } catch (e) { return e instanceof Error ? e.message : 'Could not copy it.' }
 }

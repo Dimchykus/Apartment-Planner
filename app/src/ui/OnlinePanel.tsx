@@ -18,8 +18,7 @@ export function AuthForm() {
     setBusy(true)
     const e = create ? await signUp(email.trim(), pw) : await signIn(email.trim(), pw)
     setBusy(false)
-    if (e === 'confirm') toast('Account created, but the server asks to confirm the e-mail first. Switch "Confirm email" off in Supabase (Authentication → Sign In / Providers → Email).')
-    else if (e) toast(e)
+    if (e) toast(e)
   }
   return (
     <div className="on-form">
@@ -40,7 +39,7 @@ export function Publish({ onDone, flat }: { onDone: () => void; flat?: string })
   const mine = FLATS.filter((f) => isUserFlat(f.id))
   const [id, setId] = useState(mine.some((f) => f.id === (flat ?? flatId)) ? flat ?? flatId : mine[0]?.id ?? '')
   const [title, setTitle] = useState(''), [author, setAuthor] = useState(() => localStorage.getItem('planner-author') ?? (user?.email ?? '').split('@')[0])
-  const [pub, setPub] = useState(true), [copy, setCopy] = useState(false), [pw, setPw] = useState(''), [busy, setBusy] = useState(false)
+  const [pub, setPub] = useState(true), [copy, setCopy] = useState(true), [pw, setPw] = useState(''), [busy, setBusy] = useState(false)
   const def = FLATS.find((f) => f.id === id)
   const again = !!publishedAs(id)
   const go = async () => {
@@ -55,7 +54,7 @@ export function Publish({ onDone, flat }: { onDone: () => void; flat?: string })
       <input type="text" placeholder={'Title (' + (def?.name.replace(/ · .*$/, '') ?? '') + ')'} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} />
       <input type="text" placeholder="Your name shown to others" value={author} onChange={(e) => setAuthor(e.target.value)} maxLength={40} />
       <label className="chk"><input type="checkbox" checked={pub} onChange={(e) => setPub(e.target.checked)} /> Show in Public flats</label>
-      <label className="chk"><input type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)} /> Others may copy it into their flats</label>
+      <label className="chk"><input type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)} /> Others may make their own copy</label>
       <input type="password" autoComplete="new-password" placeholder={again ? 'Editing password (empty = keep as is)' : 'Editing password (optional)'} value={pw} onChange={(e) => setPw(e.target.value)} />
       <small className="muted">Everybody can look at it. Only you, or somebody who knows the password, can change it. Layouts go along with the flat. The plan image is uploaded too: do not publish a plan that shows your address.</small>
       <button className="btn primary wide" disabled={busy || !id} onClick={go}><Icon n="upload" size={15} /> {again ? 'Update online' : 'Publish'}</button>
@@ -118,7 +117,7 @@ export function PublicFlats() {
           <small>{g.owner_name} · {g.rooms} rooms{g.area ? ' · ' + g.area + ' m²' : ''} · {when(g.created_at)}{g.has_password ? ' · 🔑' : ''}</small>
           <div className="on-act">
             <button className="btn sm" disabled={busy} onClick={async () => { const e = await openOnline(g.id); if (e) toast(e) }}>Open</button>
-            {g.allow_copy && <button className="ibtn" title="Copy into My flats" onClick={async () => { const e = await copyOnline(g.id); toast(e ?? 'Copied to My flats.') }}><Icon n="copy" size={15} /></button>}
+            {g.allow_copy && <button className="btn sm" title="Make your own copy that you can edit" onClick={async () => { const e = await copyOnline(g.id, true); toast(e ?? 'Copied to My flats: it is yours now.') }}>Copy</button>}
           </div>
         </div>
       ))}
@@ -157,6 +156,7 @@ export function OnlineBar() {
       </div>
       <div className="ov-b">
         {editable && (online || mineOnline) && <button className="btn sm primary" disabled={busy || !dirty} onClick={save} title={dirty ? 'Put your changes on the server' : 'No changes since the last save'}>Save to server</button>}
+        {online && !editable && meta?.allowCopy && <button className="btn sm primary" title="Make your own copy in My flats and edit it" onClick={async () => { const e = await copyOnline(meta.row, true); toast(e ?? 'Copied to My flats: it is yours now.') }}><Icon n="copy" size={14} /> Make a copy</button>}
         {online && !editable && meta?.hasPassword && !asking && <button className="btn sm" onClick={() => setAsking(true)}><Icon n="key" size={14} /> Edit with password</button>}
         {own && <button className={'btn sm' + (mineOnline ? '' : ' primary')} onClick={() => setForm(!form)} title={mineOnline ? 'Change how it is shown, the password, or remove it' : 'Show this flat to everybody'}><Icon n="globe" size={14} /> {mineOnline ? 'Public settings' : 'Make public'}</button>}
         {online && <button className="btn sm" onClick={() => closeOnline()}>Close</button>}

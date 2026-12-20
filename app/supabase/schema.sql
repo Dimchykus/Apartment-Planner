@@ -117,3 +117,21 @@ begin
 end $$;
 
 grant execute on function public.check_flat_password(uuid, text), public.set_flat_password(uuid, text), public.edit_flat(uuid, text, json, timestamptz) to anon, authenticated;
+
+-- ───────── sign-up without e-mail confirmation ─────────
+-- The app creates accounts with this function (the e-mail counts as confirmed at once) and then signs in with the password.
+-- Nobody gets a letter. (Alternative: switch "Confirm email" off in the dashboard and use the plain sign-up.)
+create or replace function public.register_user(p_email text, p_password text) returns text
+language plpgsql security definer set search_path = public, auth, extensions as $$
+declare uid uuid := gen_random_uuid(); em text := lower(trim(coalesce(p_email, '')));
+begin
+  if em !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then return 'invalid_email'; end if;
+  if char_length(coalesce(p_password, '')) < 6 then return 'weak_password'; end if;
+  if exists (select 1 from auth.users where lower(email) = em) then return 'exists'; end if;
+  insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change_token_new, email_change)
+  values ('00000000-0000-0000-0000-000000000000', uid, 'authenticated', 'authenticated', em, crypt(p_password, gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '');
+  insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+  values (gen_random_uuid(), uid, uid::text, jsonb_build_object('sub', uid::text, 'email', em, 'email_verified', true), 'email', now(), now(), now());
+  return 'ok';
+end $$;
+grant execute on function public.register_user(text, text) to anon, authenticated;
