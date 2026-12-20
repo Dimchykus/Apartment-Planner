@@ -29,7 +29,7 @@ function Fixture({ l, on, ceiling, kind }: { l: Light; on: boolean; ceiling: boo
   const brass = <meshStandardMaterial color="#b9975b" metalness={0.8} roughness={0.3} />
   const bulb = (p: [number, number, number], r: number) => <mesh position={p}><sphereGeometry args={[r, 16, 12]} /><meshStandardMaterial color="#fdf8ee" roughness={0.4} {...glow} /></mesh>
   if (l.kind === 'pendant' && kind === 'bedroom') return ( // brass branches with a small cone lamp at each end
-    <Baked deps={[on, ceiling]}><group position={[l.x, l.y - 0.02, l.z]}>
+    <Baked deps={[on, ceiling, l.x, l.y, l.z]}><group position={[l.x, l.y - 0.02, l.z]}>
       {ceiling && <mesh position={[0, CEILING - l.y + 0.008, 0]}><cylinderGeometry args={[0.06, 0.06, 0.024, 28]} />{brass}</mesh>}
       <mesh position={[0, (CEILING - l.y) / 2, 0]}><cylinderGeometry args={[0.007, 0.007, CEILING - l.y, 8]} />{brass}</mesh>
       {[[0.1, 0.22, 0.05], [1.35, -0.18, -0.03], [2.5, 0.2, -0.1]].map(([yaw, tilt, y], i) => (
@@ -44,7 +44,7 @@ function Fixture({ l, on, ceiling, kind }: { l: Light; on: boolean; ceiling: boo
     </group></Baked>
   )
   if (l.kind === 'pendant' && (kind === 'open' || kind === 'living')) return ( // slim brass frame under the ceiling with six spots
-    <Baked deps={[on, ceiling]}><group position={[l.x, CEILING - 0.13, l.z]}>
+    <Baked deps={[on, ceiling, l.x, l.z]}><group position={[l.x, CEILING - 0.13, l.z]}>
       {[-1, 1].map((s) => <mesh key={s} position={[0, 0, s * 0.45]} castShadow><boxGeometry args={[1.62, 0.028, 0.022]} />{brass}</mesh>)}
       {[-1, 1].map((s) => <mesh key={s} position={[s * 0.8, 0, 0]} castShadow><boxGeometry args={[0.022, 0.028, 0.9]} />{brass}</mesh>)}
       {[[-0.55, -0.45], [0.55, -0.45], [-0.55, 0.45], [0.55, 0.45], [-0.8, 0], [0.8, 0]].map(([x, z], i) => (
