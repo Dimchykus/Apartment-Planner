@@ -6,7 +6,7 @@ import data48 from './assets/flat48.json'
 import image29 from './assets/plan2.png?inline'
 import data29 from './assets/flat29.json'
 
-/** The flats the app ships with. They are put into "My flats" on first start (so they can be edited like any other) and are always there. */
+/** The flats the app ships with. They are put into "My flats" on the first start (so they can be edited like any other). */
 const bundled48: UserFlat = { ...(data48.flat as unknown as Omit<UserFlat, 'image'>), image: image48 }
 const bundled29: UserFlat = { ...(data29.flat as unknown as Omit<UserFlat, 'image'>), image: image29 }
 const BUNDLED: UserFlat[] = [bundled48, bundled29]
@@ -20,18 +20,24 @@ export const DEFAULT_SAVES: Record<string, unknown> = {
   [bundled29.id]: data29.save,
 }
 
+// The bundled flats are put into "My flats" once, on the very first start. After that they are ordinary flats: they can be deleted and do not come back.
+const SEEDED = 'planner-seeded'
 const existing = readUserFlats()
-const missing = BUNDLED.filter((b) => !existing.some((f) => f.id === b.id))
-if (missing.length) writeUserFlats([...missing, ...existing])
+try {
+  if (!localStorage.getItem(SEEDED)) {
+    const missing = BUNDLED.filter((b) => !existing.some((f) => f.id === b.id))
+    if (missing.length) writeUserFlats([...missing, ...existing])
+    localStorage.setItem(SEEDED, '1')
+  }
+} catch { /* no storage: the flats below are built from the bundle */ }
 const stored = loadUserFlats()
 
-const bundledDefs: FlatDef[] = BUNDLED.map((b) => {
-  const mine = stored.find((f) => f.rec.id === b.id)?.def
-  if (mine) return mine
-  const fallback = buildFlat(b)
-  if ('error' in fallback) throw new Error(`The bundled flat "${b.name}" does not build: ` + fallback.error)
-  return fallback.def
-})
+/** When the browser cannot store anything (or every flat was removed behind our back) the app still needs one flat: the first bundled one. */
+const fallbackDef = (): FlatDef => {
+  const r = buildFlat(bundled48)
+  if ('error' in r) throw new Error('The bundled flat does not build: ' + r.error)
+  return r.def
+}
 
 function legacySavedIds(): Set<string> {
   try {
@@ -43,7 +49,7 @@ function legacySavedIds(): Set<string> {
 const savedIds = legacySavedIds()
 const restored = EXAMPLE_FLATS.filter((f) => savedIds.has(f.id))
 
-/** The bundled default flats first, then the user's other flats, plus any legacy built-in flats that still have saved data in localStorage. */
-export const FLATS: FlatDef[] = [...bundledDefs, ...stored.filter((f) => !DEFAULT_FLAT_IDS.has(f.rec.id)).map((f) => f.def), ...restored]
+/** The user's flats (the bundled ones among them, unless deleted), plus any legacy built-in flats that still have saved data in localStorage. */
+export const FLATS: FlatDef[] = [...(stored.length || restored.length ? stored.map((f) => f.def) : [fallbackDef()]), ...restored]
 /** Read-only flats that are not in "My flats" (legacy examples with saved data, plus examples registered by tests). */
 export const BUILTIN_IDS = new Set<string>(restored.map((f) => f.id))

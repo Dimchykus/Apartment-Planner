@@ -6,7 +6,7 @@ import { onlineConfigured } from '../lib/online'
 import { OnlineBar, PublicFlats } from './OnlinePanel'
 import { FurniturePicker } from './FurniturePicker'
 import { isWallMounted } from '../catalog'
-import { FLATS, BUILTIN_IDS, DEFAULT_FLAT_IDS } from '../flats'
+import { FLATS, BUILTIN_IDS } from '../flats'
 import { ENVS } from '../Outside'
 import { SunPanel } from './SunPanel'
 import { roomAreas, totalArea, STATED_TOTAL, insetRoom, rooms as planRooms } from '../plan'
@@ -272,7 +272,7 @@ function Library() {
               {mine && <button className="ibtn" title="Rename" onClick={() => { const n = prompt('Flat name', f.name); if (n) renameUserFlat(f.id, n) }}><Icon n="menu" size={15} /></button>}
               <button className="ibtn" title="Make an editable copy in My flats" onClick={() => { const id = duplicateFlat(f.id); if (id) u.showToast('Copy created. Use the pencil to edit its walls and rooms.') }}><Icon n="copy" size={15} /></button>
               {mine && <button className="ibtn" title="Export to a file" onClick={() => exportFlat(f.id)}><Icon n="download" size={15} /></button>}
-              {mine && !DEFAULT_FLAT_IDS.has(f.id) && <button className="ibtn danger" title="Delete" onClick={() => { if (confirm('Delete "' + f.name + '"? This cannot be undone.')) deleteUserFlat(f.id) }}><Icon n="trash" size={15} /></button>}
+              {mine && FLATS.filter((q) => isUserFlat(q.id)).length > 1 && <button className="ibtn danger" title="Delete" onClick={() => { if (confirm('Delete "' + f.name + '"? This cannot be undone.')) deleteUserFlat(f.id) }}><Icon n="trash" size={15} /></button>}
             </div>
           </div>
         )
