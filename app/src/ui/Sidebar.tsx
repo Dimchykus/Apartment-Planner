@@ -2,7 +2,8 @@ import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from 're
 import { useUI, isTouch } from './uiStore'
 import { Icon } from './Icon'
 import { useStore, shareLink, isOnlineFlat, type FType } from '../store'
-import { closeOnline } from '../lib/online'
+import { onlineConfigured } from '../lib/online'
+import { OnlineBar, PublicFlats } from './OnlinePanel'
 import { FurniturePicker } from './FurniturePicker'
 import { isWallMounted } from '../catalog'
 import { FLATS, BUILTIN_IDS, DEFAULT_FLAT_ID } from '../flats'
@@ -317,6 +318,7 @@ function GeneralCards() {
     <Card id="overview" title="Overview" icon="home"><Overview /></Card>
     <Card id="scene" title="Scene & view" icon="sun" dflt={false}><Scene /></Card>
     <Card id="flats" title="My flats" icon="layers" dflt={false} badge={<em className="pill">{FLATS.length}</em>}><Library /></Card>
+    {onlineConfigured && <Card id="public" title="Public flats" icon="globe" dflt={false}><PublicFlats /></Card>}
     <Card id="share" title="Share & backup" icon="share" dflt={false}><Share /></Card>
   </>)
 }
@@ -366,7 +368,7 @@ export function Sidebar() {
             {FLATS.some((f) => isOnlineFlat(f.id)) && <optgroup label="Online">{FLATS.filter((f) => isOnlineFlat(f.id)).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</optgroup>}
             {FLATS.some((f) => !BUILTIN_IDS.has(f.id) && !isOnlineFlat(f.id)) && <optgroup label="My flats">{FLATS.filter((f) => !BUILTIN_IDS.has(f.id) && !isOnlineFlat(f.id)).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</optgroup>}
           </select>
-          {isOnlineFlat(flatId) && <div className="online-view"><span>Somebody's flat · view only</span><button className="btn sm" onClick={() => closeOnline()}>Close</button></div>}
+          <OnlineBar />
         </div>
       )}
       <div className="side-body">{tab === 'general' ? <GeneralCards /> : <ToolCards />}</div>

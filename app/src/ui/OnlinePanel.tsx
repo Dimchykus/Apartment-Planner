@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { User } from '@supabase/supabase-js'
 import { FLATS } from '../flats'
 import { isOnlineFlat, useStore } from '../store'
 import { useUI } from './uiStore'
 import { Icon } from './Icon'
 import { isUserFlat } from '../lib/libraryActions'
-import { checkCode, closeOnline, copyOnline, listMine, listPublic, onUser, onlineConfigured, openOnline, publish, publishedAs, sendLink, setAccess, signOut, unpublish, type Listed } from '../lib/online'
+import { canEdit, checkCode, closeOnline, copyOnline, initAuth, listMine, listPublic, onlineConfigured, openOnline, publish, publishedAs, saveToServer, sendLink, setAccess, setPassword, signOut, unlockOnline, unpublish, useOnline, type Listed } from '../lib/online'
 
 const when = (iso: string) => new Date(iso).toLocaleDateString()
+const useUser = () => { useEffect(() => { initAuth() }, []); return useOnline((s) => s.user) }
 
 function SignIn() {
   const toast = useUI((u) => u.showToast)
@@ -27,18 +27,20 @@ function SignIn() {
   )
 }
 
-function Publish({ user, onDone }: { user: User; onDone: () => void }) {
+/** Publish a flat of "My flats" (the current one first), with an optional password for editing. */
+function Publish({ onDone }: { onDone: () => void }) {
   const toast = useUI((u) => u.showToast)
+  const user = useOnline((s) => s.user)
   const flatId = useStore((s) => s.flatId)
-  const mine = FLATS.filter((f) => isUserFlat(f.id) && !isOnlineFlat(f.id))
+  const mine = FLATS.filter((f) => isUserFlat(f.id))
   const [id, setId] = useState(mine.some((f) => f.id === flatId) ? flatId : mine[0]?.id ?? '')
-  const [title, setTitle] = useState(''), [author, setAuthor] = useState(() => localStorage.getItem('planner-author') ?? (user.email ?? '').split('@')[0])
-  const [pub, setPub] = useState(true), [copy, setCopy] = useState(false), [busy, setBusy] = useState(false)
+  const [title, setTitle] = useState(''), [author, setAuthor] = useState(() => localStorage.getItem('planner-author') ?? (user?.email ?? '').split('@')[0])
+  const [pub, setPub] = useState(true), [copy, setCopy] = useState(false), [pw, setPw] = useState(''), [busy, setBusy] = useState(false)
   const def = FLATS.find((f) => f.id === id)
   const again = !!publishedAs(id)
   const go = async () => {
     setBusy(true); localStorage.setItem('planner-author', author)
-    const e = await publish(id, { title: title || def?.name.replace(/ · .*$/, '') || 'Flat', author, isPublic: pub, allowCopy: copy })
+    const e = await publish(id, { title: title || def?.name.replace(/ · .*$/, '') || 'Flat', author, isPublic: pub, allowCopy: copy, password: pw })
     setBusy(false)
     if (e) toast(e); else { toast(again ? 'Updated online.' : 'Published.'); onDone() }
   }
@@ -47,54 +49,27 @@ function Publish({ user, onDone }: { user: User; onDone: () => void }) {
       <select value={id} onChange={(e) => setId(e.target.value)} aria-label="Flat to publish">{mine.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
       <input type="text" placeholder={'Title (' + (def?.name.replace(/ · .*$/, '') ?? '') + ')'} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} />
       <input type="text" placeholder="Your name shown to others" value={author} onChange={(e) => setAuthor(e.target.value)} maxLength={40} />
-      <label className="chk"><input type="checkbox" checked={pub} onChange={(e) => setPub(e.target.checked)} /> Show in the public gallery</label>
+      <label className="chk"><input type="checkbox" checked={pub} onChange={(e) => setPub(e.target.checked)} /> Show in Public flats</label>
       <label className="chk"><input type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)} /> Others may copy it into their flats</label>
-      <small className="muted">The plan image, walls, furniture and settings are uploaded. Do not publish a plan that shows your address.</small>
+      <input type="password" autoComplete="new-password" placeholder={again ? 'Editing password (empty = keep as is)' : 'Editing password (optional)'} value={pw} onChange={(e) => setPw(e.target.value)} />
+      <small className="muted">Everybody can look at it. Only you, or somebody who knows the password, can change it. Layouts go along with the flat. The plan image is uploaded too: do not publish a plan that shows your address.</small>
       <button className="btn primary wide" disabled={busy || !id} onClick={go}><Icon n="upload" size={15} /> {again ? 'Update online' : 'Publish'}</button>
     </div>
   )
 }
 
+/** Mods → Online: the account and what you have published. The flats of others are in the menu, under "Public flats". */
 export function OnlinePanel() {
   const toast = useUI((u) => u.showToast)
-  const flatId = useStore((s) => s.flatId)
-  const [user, setUser] = useState<User | null>(null)
-  const [gallery, setGallery] = useState<Listed[] | null>(null), [mine, setMine] = useState<Listed[]>([]), [busy, setBusy] = useState(false)
-  const [publishing, setPublishing] = useState(false)
-  useEffect(() => { let off = () => {}; onUser(setUser).then((f) => { off = f }); return () => off() }, [])
-  const refresh = useCallback(async () => {
-    try { const [g, m] = await Promise.all([listPublic(), listMine()]); setGallery(g); setMine(m) } catch (e) { toast(e instanceof Error ? e.message : 'Could not load the gallery.'); setGallery([]) }
-  }, [toast])
-  useEffect(() => { if (onlineConfigured) refresh() }, [refresh, user?.id])
+  const user = useUser()
+  const [mine, setMine] = useState<Listed[]>([]), [publishing, setPublishing] = useState(false)
+  const refresh = useCallback(async () => { try { setMine(await listMine()) } catch (e) { toast(e instanceof Error ? e.message : 'Could not load.') } }, [toast])
+  useEffect(() => { if (onlineConfigured && user) refresh() }, [refresh, user])
 
   if (!onlineConfigured) return <p className="hint">Online is not set up: put <b>VITE_SUPABASE_URL</b> and <b>VITE_SUPABASE_ANON_KEY</b> in <b>app/.env.local</b> and restart (see <b>supabase/schema.sql</b>).</p>
-
-  const look = async (id: string) => { setBusy(true); const e = await openOnline(id); setBusy(false); if (e) toast(e) }
-  const copy = async (id: string) => { const e = await copyOnline(id); toast(e ?? 'Copied to My flats.') }
-  const access = async (r: Listed, p: { is_public?: boolean; allow_copy?: boolean }) => { const e = await setAccess(r.id, p); if (e) toast(e); else refresh() }
-  const remove = async (r: Listed) => { if (!confirm('Remove "' + r.title + '" from online? Your own copy stays.')) return; const e = await unpublish(r.id); if (e) toast(e); else refresh() }
-  const others = (gallery ?? []).filter((g) => g.owner !== user?.id)
-
+  const act = async (e: string | null, ok?: string) => { if (e) toast(e); else { if (ok) toast(ok); refresh() } }
   return (<>
-    {isOnlineFlat(flatId) && <div className="online-view"><span>Looking at somebody's flat</span><button className="btn sm" onClick={() => closeOnline()}>Close</button></div>}
-    <div className="sel">
-      <b>Gallery</b>
-      {gallery === null && <small className="muted">Loading…</small>}
-      {gallery && !others.length && <small className="muted">Nobody has published a flat yet.</small>}
-      <div className="on-list">
-        {others.map((g) => (
-          <div key={g.id} className="on-item">
-            <b>{g.title}</b>
-            <small>{g.owner_name} · {g.rooms} rooms{g.area ? ' · ' + g.area + ' m²' : ''} · {when(g.created_at)}</small>
-            <div className="on-act">
-              <button className="btn sm" disabled={busy} onClick={() => look(g.id)}>View</button>
-              {g.allow_copy && <button className="ibtn" title="Copy into My flats" onClick={() => copy(g.id)}><Icon n="copy" size={15} /></button>}
-            </div>
-          </div>
-        ))}
-      </div>
-      <button className="btn wide" onClick={refresh}>Refresh</button>
-    </div>
+    <p className="hint">Flats other people made public are in the menu, in <b>Public flats</b>.</p>
     <div className="sel">
       <b>My published flats</b>
       {!user ? <SignIn /> : (<>
@@ -103,17 +78,84 @@ export function OnlinePanel() {
           {mine.map((g) => (
             <div key={g.id} className="on-item">
               <b>{g.title}</b>
-              <small>{g.is_public ? 'In the gallery' : 'Hidden'}{g.allow_copy ? ' · copying allowed' : ''}</small>
+              <small>{g.is_public ? 'In Public flats' : 'Hidden'}{g.allow_copy ? ' · copying allowed' : ''}{g.has_password ? ' · password set' : ''}</small>
               <div className="on-act">
-                <button className="ibtn" title={g.is_public ? 'Hide from the gallery' : 'Show in the gallery'} onClick={() => access(g, { is_public: !g.is_public })}><Icon n={g.is_public ? 'globe' : 'lock'} size={15} /></button>
-                <button className="ibtn" title={g.allow_copy ? 'Forbid copying' : 'Allow copying'} onClick={() => access(g, { allow_copy: !g.allow_copy })}><Icon n="copy" size={15} /></button>
-                <button className="ibtn danger" title="Remove from online" onClick={() => remove(g)}><Icon n="trash" size={15} /></button>
+                <button className="ibtn" title={g.is_public ? 'Hide from Public flats' : 'Show in Public flats'} onClick={async () => act(await setAccess(g.id, { is_public: !g.is_public }))}><Icon n={g.is_public ? 'globe' : 'lock'} size={15} /></button>
+                <button className="ibtn" title={g.allow_copy ? 'Forbid copying' : 'Allow copying'} onClick={async () => act(await setAccess(g.id, { allow_copy: !g.allow_copy }))}><Icon n="copy" size={15} /></button>
+                <button className="ibtn" title="Set, change or remove the editing password" onClick={async () => { const p = prompt('Editing password for "' + g.title + '" (at least 4 characters; empty = remove):'); if (p !== null) act(await setPassword(g.id, p), p ? 'Password saved.' : 'Password removed.') }}><Icon n="key" size={15} /></button>
+                <button className="ibtn danger" title="Remove from online" onClick={async () => { if (confirm('Remove "' + g.title + '" from online? Your own copy stays.')) act(await unpublish(g.id)) }}><Icon n="trash" size={15} /></button>
               </div>
             </div>
           ))}
         </div>
-        {publishing ? <Publish user={user} onDone={() => { setPublishing(false); refresh() }} /> : <button className="btn primary wide" onClick={() => setPublishing(true)}><Icon n="upload" size={15} /> Publish a flat</button>}
+        {publishing ? <Publish onDone={() => { setPublishing(false); refresh() }} /> : <button className="btn primary wide" onClick={() => setPublishing(true)}><Icon n="upload" size={15} /> Publish a flat</button>}
       </>)}
     </div>
   </>)
+}
+
+/** The menu folder with the flats everybody made public. */
+export function PublicFlats() {
+  const toast = useUI((u) => u.showToast)
+  const user = useUser(), busy = useOnline((s) => s.busy)
+  const [list, setList] = useState<Listed[] | null>(null), [q, setQ] = useState('')
+  const load = useCallback(async () => { try { setList(await listPublic()) } catch (e) { toast(e instanceof Error ? e.message : 'Could not load Public flats.'); setList([]) } }, [toast])
+  useEffect(() => { load() }, [load])
+  const shown = (list ?? []).filter((g) => (g.title + ' ' + g.owner_name).toLowerCase().includes(q.trim().toLowerCase()))
+  return (<>
+    <input type="text" placeholder="Search by title or author" value={q} onChange={(e) => setQ(e.target.value)} />
+    {list === null && <small className="muted">Loading…</small>}
+    {list && !shown.length && <small className="muted">{list.length ? 'Nothing found.' : 'Nobody has published a flat yet. Mods → Online to publish yours.'}</small>}
+    <div className="on-list">
+      {shown.map((g) => (
+        <div key={g.id} className="on-item">
+          <b>{g.title}{g.owner === user?.id && <em className="pill"> yours</em>}</b>
+          <small>{g.owner_name} · {g.rooms} rooms{g.area ? ' · ' + g.area + ' m²' : ''} · {when(g.created_at)}{g.has_password ? ' · 🔑' : ''}</small>
+          <div className="on-act">
+            <button className="btn sm" disabled={busy} onClick={async () => { const e = await openOnline(g.id); if (e) toast(e) }}>Open</button>
+            {g.allow_copy && <button className="ibtn" title="Copy into My flats" onClick={async () => { const e = await copyOnline(g.id); toast(e ?? 'Copied to My flats.') }}><Icon n="copy" size={15} /></button>}
+          </div>
+        </div>
+      ))}
+    </div>
+    <button className="btn wide" onClick={load}>Refresh</button>
+  </>)
+}
+
+/** Under the flat picker: tells that a flat is somebody's, how to edit it, and holds "Save to server" for published flats. */
+export function OnlineBar() {
+  const toast = useUI((u) => u.showToast)
+  const flatId = useStore((s) => s.flatId)
+  const online = isOnlineFlat(flatId)
+  const user = useUser()
+  const meta = useOnline((s) => s.meta[flatId]), dirty = !!useOnline((s) => s.dirty[flatId]), busy = useOnline((s) => s.busy)
+  const [asking, setAsking] = useState(false), [pw, setPw] = useState('')
+  useOnline((s) => s.meta) // the password may have been entered
+  const mineOnline = !online && !!publishedAs(flatId)
+  if (!onlineConfigured || (!online && !mineOnline)) return null
+  const editable = online ? canEdit(flatId) : !!user
+  const save = async () => {
+    let e = await saveToServer(flatId)
+    if (e === 'conflict') {
+      if (!confirm('Somebody changed this flat online after you opened it. Overwrite their changes with yours?')) return
+      e = await saveToServer(flatId, true)
+    }
+    toast(e ?? 'Saved to the server.')
+  }
+  const unlock = async () => { const e = await unlockOnline(flatId, pw); if (e) toast(e); else { setAsking(false); setPw(''); toast('Unlocked: you can edit this flat. Use "Save to server" to keep the changes.') } }
+  return (
+    <div className="online-view">
+      <div className="ov-t">
+        {online ? (editable ? (dirty ? 'Somebody\'s flat · changes not saved yet' : 'Somebody\'s flat · you can edit it') : 'Somebody\'s flat · view only') : (dirty ? 'Published · changes not saved yet' : 'Published online')}
+        {online && !editable && !meta?.hasPassword && ' · only the author can edit'}
+      </div>
+      <div className="ov-b">
+        {editable && <button className="btn sm primary" disabled={busy || !dirty} onClick={save} title={dirty ? 'Put your changes on the server' : 'No changes since the last save'}>Save to server</button>}
+        {online && !editable && meta?.hasPassword && !asking && <button className="btn sm" onClick={() => setAsking(true)}><Icon n="key" size={14} /> Edit with password</button>}
+        {mineOnline && !user && <small className="muted">Sign in (Mods → Online) to save to the server.</small>}
+        {online && <button className="btn sm" onClick={() => closeOnline()}>Close</button>}
+      </div>
+      {asking && <div className="ov-pw"><input type="password" autoFocus placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && unlock()} /><button className="btn sm primary" disabled={!pw} onClick={unlock}>Unlock</button></div>}
+    </div>
+  )
 }

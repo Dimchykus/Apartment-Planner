@@ -1,11 +1,11 @@
 // Everything the UI does with the user's flats: save, rename, duplicate, delete, export, import.
 import { FLATS, BUILTIN_IDS, DEFAULT_FLAT_ID } from '../flats'
-import { useStore, forgetFlatSave, getFlatSave, putFlatSave, type FlatSave } from '../store'
+import { useStore, forgetFlatSave, getFlatSave, putFlatSave, isOnlineFlat, type FlatSave } from '../store'
 import { useUI } from '../ui/uiStore'
 import type { FlatDef, Opening, Pt, Wall } from '../plan'
 import { buildFlat, projectOnSeg, newFlatId, readUserFlats, writeUserFlats, traceFromDef, exportFlatJson, parseFlatJson, type UserFlat } from './library'
 
-export const isUserFlat = (id: string) => !BUILTIN_IDS.has(id)
+export const isUserFlat = (id: string) => !BUILTIN_IDS.has(id) && !isOnlineFlat(id)
 export const getUserFlat = (id: string) => readUserFlats().find((f) => f.id === id) ?? null
 
 function download(name: string, text: string, type = 'application/json') {

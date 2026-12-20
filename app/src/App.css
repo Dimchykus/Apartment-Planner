@@ -389,3 +389,7 @@ a.btn { text-decoration: none; margin-top: 7px; }
 .on-form { display: flex; flex-direction: column; gap: 6px; }
 .on-form input[type=text], .on-form input[type=email] { width: 100%; box-sizing: border-box; }
 .on-form label.chk { display: flex; gap: 6px; align-items: center; font-size: 12.5px; }
+.online-view { flex-direction: column; align-items: stretch; }
+.online-view .ov-t { font-weight: 600; }
+.online-view .ov-b { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.online-view .ov-pw { display: flex; gap: 6px; } .online-view .ov-pw input { flex: 1; min-width: 0; }

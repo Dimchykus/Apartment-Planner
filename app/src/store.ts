@@ -136,6 +136,9 @@ export const ONLINE_PREFIX = 'online-'
 export const isOnlineFlat = (id: string) => id.startsWith(ONLINE_PREFIX)
 /** The modes in which a flat of somebody else can be used: nothing here changes the flat itself. */
 const LOOK_MODES: Mode[] = ['view', 'sun', 'walk', 'fly', 'climate', 'wifi', 'online']
+/** Flats of other people that were unlocked with the password (or are the user's own): these can be edited, but only in memory until "Save to server". */
+const editableOnline = new Set<string>()
+export const setOnlineEditable = (id: string, on: boolean) => { if (on) editableOnline.add(id); else editableOnline.delete(id) }
 type FlatSave = { nodes?: Record<string, Pt>; furniture?: Furn[]; customWalls?: Wall[]; roomKinds?: Record<string, RoomKind>; hintOv?: Partial<Record<FType, Pt>>; criteria?: Criteria; openings?: Record<string, Opening[]>; doorState?: Record<string, DoorSt>; roomStyle?: Record<string, RoomStyle>; lightOv?: Record<string, boolean>; nets?: Nets; wifi?: Wifi; climate?: Climate; north?: number | null; versions?: Ver[]; activeVer?: string; stage?: 'setup' | 'design'; look?: number /* which steps of lib/defaultLook.ts the default flat has had */ }
 type Save = { current?: string; flats?: Record<string, FlatSave> }
 
@@ -368,7 +371,7 @@ export const useStore = create<State>((set) => ({
   mode: 'view',
   selected: null,
   drag: null,
-  setMode: (m) => set((s) => (isOnlineFlat(s.flatId) && !LOOK_MODES.includes(m) ? {} : { mode: m === 'walls' ? 'openings' : m, /* walls are edited only in the plan tracer, never in the finished flat */ selected: null, selOpening: null, selRoom: null, placing: null, tool: 'move', drawStart: null })),
+  setMode: (m) => set((s) => (isOnlineFlat(s.flatId) && !editableOnline.has(s.flatId) && !LOOK_MODES.includes(m) ? {} : { mode: m === 'walls' ? 'openings' : m, /* walls are edited only in the plan tracer, never in the finished flat */ selected: null, selOpening: null, selRoom: null, placing: null, tool: 'move', drawStart: null })),
   setTool: (tool) => set({ tool, drawStart: null, cursor: null, selected: null, selOpening: null }),
   setDrawStart: (drawStart) => set({ drawStart }),
   setCursor: (cursor) => set({ cursor }),
