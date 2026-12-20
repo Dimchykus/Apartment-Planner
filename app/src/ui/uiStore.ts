@@ -9,6 +9,7 @@ export type Theme = 'light' | 'dark'
 export const isTouch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 
 const KEY = 'planner-ui-v1'
+export type Popup = 'flats' | 'online' | 'layouts' | 'share' | 'settings'
 type Saved = { rulesOnCriteria?: boolean; theme?: Theme; quality?: Quality; res?: number; fps?: number; mcp?: boolean; showFps?: boolean; cards?: Record<string, boolean>; helpSeen?: boolean; env?: EnvId; menuOpen?: boolean; floor?: number; totalFloors?: number; parking?: boolean; gfx?: number; look?: number; wallsView?: WallsView; sunPlace?: Place; sunRoof?: number }
 function load(): Saved { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') } catch { return {} } }
 const saved = load()
@@ -86,7 +87,9 @@ type UI = {
   setNet: (p: Partial<NetView>) => void
   page: 'panel' | null            // full-screen page over the flat (?page=panel); the browser's Back closes it
   setPage: (p: UI['page']) => void
-  menuOpen: boolean
+  menuOpen: boolean               // phones: the bottom sheet with the tools of the mode
+  popup: Popup | null             // the window opened from the left rail
+  setPopup: (p: Popup | null) => void
   toolsOpen: boolean              // the right-hand panel with the tools of the current mode
   sheetTab: 'general' | 'tools'   // phones: which part the bottom sheet shows
   setToolsOpen: (v: boolean) => void
@@ -181,6 +184,8 @@ export const useUI = create<UI>((set, get) => ({
     const u = new URL(location.href)
     if (page) { u.searchParams.set('page', page); history.pushState(null, '', u) } else { u.searchParams.delete('page'); history.replaceState(null, '', u) }
   },
+  popup: null,
+  setPopup: (popup) => set({ popup }),
   menuOpen: qs.has('menu') ? qs.get('menu') !== '0' : saved.menuOpen ?? true,
   sheetFull: false,
   toolsOpen: true,

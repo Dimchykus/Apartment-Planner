@@ -61,7 +61,7 @@ export function Publish({ onDone, flat }: { onDone: () => void; flat?: string })
   )
 }
 
-/** Mods → Online: the account and what you have published. The flats of others are in the menu, under "Public flats". */
+/** Online popup, tab "My account": sign in and the flats you published. */
 export function OnlinePanel() {
   const toast = useUI((u) => u.showToast)
   const user = useUser()
@@ -72,7 +72,6 @@ export function OnlinePanel() {
   if (!onlineConfigured) return <p className="hint">Online is not set up: put <b>VITE_SUPABASE_URL</b> and <b>VITE_SUPABASE_ANON_KEY</b> in <b>app/.env.local</b> and restart (see <b>supabase/schema.sql</b>).</p>
   const act = async (e: string | null, ok?: string) => { if (e) toast(e); else { if (ok) toast(ok); refresh() } }
   return (<>
-    <p className="hint">Flats other people made public are in the menu, in <b>Public flats</b>.</p>
     <div className="sel">
       <b>My published flats</b>
       {!user ? <AuthForm /> : (<>
@@ -107,14 +106,14 @@ export function PublicFlats() {
   return (<>
     <input type="text" placeholder="Search by title or author" value={q} onChange={(e) => setQ(e.target.value)} />
     {list === null && <small className="muted">Loading…</small>}
-    {list && !shown.length && <small className="muted">{list.length ? 'Nothing found.' : 'Nobody has published a flat yet. Mods → Online to publish yours.'}</small>}
+    {list && !shown.length && <small className="muted">{list.length ? 'Nothing found.' : 'Nobody has published a flat yet.'}</small>}
     <div className="on-list">
       {shown.map((g) => (
         <div key={g.id} className="on-item">
           <b>{g.title}{g.owner === user?.id && <em className="pill"> yours</em>}</b>
           <small>{g.owner_name} · {g.rooms} rooms{g.area ? ' · ' + g.area + ' m²' : ''} · {when(g.created_at)}</small>
           <div className="on-act">
-            <button className="btn sm" disabled={busy} onClick={async () => { const e = await openOnline(g.id); if (e) toast(e) }}>Open</button>
+            <button className="btn sm" disabled={busy} onClick={async () => { const e = await openOnline(g.id); if (e) toast(e); else useUI.getState().setPopup(null) }}>Open</button>
             {g.allow_copy && <button className="btn sm" title="Make your own copy that you can edit" onClick={async () => { const e = await copyOnline(g.id, true); toast(e ?? 'Copied to My flats: it is yours now.') }}>Copy</button>}
           </div>
         </div>
@@ -130,19 +129,11 @@ export function OnlineBar() {
   const flatId = useStore((s) => s.flatId)
   const online = isOnlineFlat(flatId)
   const user = useUser()
-  const meta = useOnline((s) => s.meta[flatId]), dirty = !!useOnline((s) => s.dirty[flatId]), busy = useOnline((s) => s.busy)
+  const meta = useOnline((s) => s.meta[flatId]), dirty = !!useOnline((s) => s.dirty[flatId])
   const own = !online && isUserFlat(flatId), mineOnline = own && !!publishedAs(flatId)
   const [form, setForm] = useState(false)
   if (!onlineConfigured || (!online && !own)) return null
   const editable = online ? canEdit(flatId) : !!user
-  const save = async () => {
-    let e = await saveToServer(flatId)
-    if (e === 'conflict') {
-      if (!confirm('Somebody changed this flat online after you opened it. Overwrite their changes with yours?')) return
-      e = await saveToServer(flatId, true)
-    }
-    toast(e ?? 'Saved to the server.')
-  }
   return (
     <div className="online-view">
       <div className="ov-t">
@@ -150,12 +141,35 @@ export function OnlineBar() {
         {online && !editable && ' · only the author can edit it'}
       </div>
       <div className="ov-b">
-        {editable && (online || mineOnline) && <button className="btn sm primary" disabled={busy || !dirty} onClick={save} title={dirty ? 'Put your changes on the server' : 'No changes since the last save'}>Save to server</button>}
-        {online && !editable && meta?.allowCopy && <button className="btn sm primary" title="Make your own copy in My flats and edit it" onClick={async () => { const e = await copyOnline(meta.row, true); toast(e ?? 'Copied to My flats: it is yours now.') }}><Icon n="copy" size={14} /> Make a copy</button>}
+                {online && !editable && meta?.allowCopy && <button className="btn sm primary" title="Make your own copy in My flats and edit it" onClick={async () => { const e = await copyOnline(meta.row, true); toast(e ?? 'Copied to My flats: it is yours now.') }}><Icon n="copy" size={14} /> Make a copy</button>}
         {own && <button className={'btn sm' + (mineOnline ? '' : ' primary')} onClick={() => setForm(!form)} title={mineOnline ? 'Change how it is shown, the password, or remove it' : 'Show this flat to everybody'}><Icon n="globe" size={14} /> {mineOnline ? 'Public settings' : 'Make public'}</button>}
         {online && <button className="btn sm" onClick={() => closeOnline()}>Close</button>}
       </div>
       {own && form && (user ? <Publish flat={flatId} onDone={() => setForm(false)} /> : <AuthForm />)}
     </div>
+  )
+}
+
+async function saveFlat(flatId: string, toast: (t: string) => void) {
+  let e = await saveToServer(flatId)
+  if (e === 'conflict') {
+    if (!confirm('Somebody changed this flat online after you opened it. Overwrite their changes with yours?')) return
+    e = await saveToServer(flatId, true)
+  }
+  toast(e ?? 'Saved to the server.')
+}
+
+/** Floating button on the main screen: shown for a flat that lives on the server and that you may change. Small, top centre, never covers the flat. */
+export function SaveToServer() {
+  const toast = useUI((u) => u.showToast)
+  const flatId = useStore((s) => s.flatId)
+  const user = useUser()
+  const dirty = !!useOnline((s) => s.dirty[flatId]), busy = useOnline((s) => s.busy)
+  const online = isOnlineFlat(flatId)
+  if (!onlineConfigured || !(online ? canEdit(flatId) : isUserFlat(flatId) && !!user && !!publishedAs(flatId))) return null
+  return (
+    <button className={'save-fab' + (dirty ? ' dirty' : '')} disabled={busy || !dirty} onClick={() => saveFlat(flatId, toast)} title={dirty ? 'Put your changes on the server' : 'No changes since the last save'}>
+      <Icon n={dirty ? 'upload' : 'check'} size={15} /> {busy ? 'Saving…' : dirty ? 'Save to server' : 'Saved'}
+    </button>
   )
 }

@@ -1,9 +1,7 @@
 import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useUI, isTouch } from './uiStore'
 import { Icon } from './Icon'
-import { useStore, shareLink, isOnlineFlat, type FType } from '../store'
-import { onlineConfigured } from '../lib/online'
-import { OnlineBar, PublicFlats } from './OnlinePanel'
+import { useStore, shareLink, type FType } from '../store'
 import { FurniturePicker } from './FurniturePicker'
 import { isWallMounted } from '../catalog'
 import { FLATS, BUILTIN_IDS } from '../flats'
@@ -18,12 +16,10 @@ import { StylePanel, OpeningsPanel, DoorLightControls } from './StylePanels'
 import { AiPanel } from './AiPanel'
 import { DimsPanel } from './DimsPanel'
 import { UtilitiesPanel } from './UtilitiesPanel'
-import { OnlinePanel } from './OnlinePanel'
 import { WifiPanel } from './WifiPanel'
 import { ClimatePanel } from './ClimatePanel'
 import { MODS } from './mods'
 import { useAI } from '../ai/aiStore'
-import { StageBanner, VersionsPanel } from './VersionsCard'
 import { startCarry } from '../Editor'
 import { describeRooms } from '../autofurnish'
 import { duplicateFlat, deleteUserFlat, exportFlat, importFlatFile, exportProject, importProject, renameUserFlat, isUserFlat } from '../lib/libraryActions'
@@ -109,7 +105,6 @@ function ModePanel() {
   if (mode === 'utilities') return <UtilitiesPanel />
   if (mode === 'wifi') return <WifiPanel />
   if (mode === 'climate') return <ClimatePanel />
-  if (mode === 'online') return <OnlinePanel />
   if (mode === 'openings') return (<><OpeningsPanel /><ViewTools /></>)
   if (mode === 'move') return (<>
     <div className="sel">
@@ -120,11 +115,10 @@ function ModePanel() {
           return <button key={k} disabled={zLocked} className={!zLocked && s.axis === k ? 'on' : ''} onClick={() => s.setAxis(s.axis === k && k !== 'free' ? 'free' : k)} title={zLocked ? 'Floor items are locked to the ground' : k === 'free' ? 'Any direction' : 'Key ' + k.toUpperCase()}>{l}</button>
         })}
       </div>
-      <button className="btn" disabled={!sel} onClick={() => sel && startCarry(sel.id)} title="Enter">Pick up (Enter) · click or Enter drops · Esc cancels</button>
+      <button className="btn" disabled={!sel} onClick={() => sel && startCarry(sel.id)} title="Click or Enter drops it, Esc cancels">Pick up (Enter)</button>
     </div>
     <ViewTools />
-    {!useUI.getState().on2d && !useUI.getState().wallView && <ProjectionSwitch />}
-    {tip(<>Drag an item · pink lines = aligned with another item · <kbd>R</kbd> turn · <kbd>X</kbd><kbd>Y</kbd><kbd>Z</kbd> lock axis · <kbd>Ctrl</kbd>+<kbd>D</kbd> copy</>)}
+    {tip(<>Drag an item · <kbd>R</kbd> turn · <kbd>X</kbd><kbd>Y</kbd><kbd>Z</kbd> lock axis · <kbd>Ctrl</kbd>+<kbd>D</kbd> copy</>)}
     {sel && <FurnPanel sel={sel} />}
   </>)
   // furniture
@@ -150,7 +144,7 @@ function AddFurniture() {
   </>)
 }
 
-function Overview() {
+export function Overview() {
   const nodes = useStore((s) => s.nodes)
   const customWalls = useStore((s) => s.customWalls)
   const roomKinds = useStore((s) => s.roomKinds)
@@ -180,23 +174,15 @@ function Overview() {
         })}
       </tbody>
     </table>
-    <small className="muted">net area without walls{planRooms.some((r) => r.stated) ? ' / figure on the plan' : ''} · full loggia: {tot.gross.toFixed(1)} m²</small>
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
-      <button className="btn primary wide" onClick={() => useStore.getState().modernizeFlat()} title="Creates a new layout with the latest finishes, open brick loggia & upgraded furniture without deleting existing layouts">
-        <Icon n="sparkles" size={15} /> Modernize to latest look
-      </button>
-      {BUILTIN_IDS.has(flatId) && (
-        <button className="btn wide" onClick={() => { const id = duplicateFlat(flatId); if (id) useUI.getState().showToast('Editable copy created in My flats with all your layouts.') }} title="Copy this flat to My flats so you can edit walls, rooms, dressing room and export it">
-          <Icon n="copy" size={15} /> Copy to My flats (enable editing)
-        </button>
-      )}
-    </div>
+    <small className="muted">Net area without walls · full loggia {tot.gross.toFixed(1)} m²</small>
+    <button className="btn wide" onClick={() => useStore.getState().modernizeFlat()} title="Creates a new layout with the latest finishes, open brick loggia & upgraded furniture without deleting existing layouts">
+      <Icon n="sparkles" size={15} /> Modernize to latest look
+    </button>
   </>)
 }
 
-function Scene() {
+export function Scene() {
   const u = useUI()
-  const s = useStore()
   return (<>
     <label className="row">Background
       <select value={u.env} onChange={(e) => u.setEnv(e.target.value as typeof u.env)}>{ENVS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select>
@@ -207,59 +193,59 @@ function Scene() {
         <button key={id} className={'btn' + (u.wallsView === id ? ' on' : '')} onClick={() => u.setWallsView(id)} title={title}>{label}</button>
       ))}
     </div>
-    <label className="slider">Flat floor: {u.floor} / {u.totalFloors}
-      <input type="range" min={1} max={25} step={1} value={u.floor} onChange={(e) => u.setFloor(+e.target.value)} />
-    </label>
-    <label className="slider">Building floors: {u.totalFloors}
-      <input type="range" min={1} max={25} step={1} value={u.totalFloors} onChange={(e) => u.setTotalFloors(+e.target.value)} />
-    </label>
-    <label className="check"><input type="checkbox" checked={u.parking} onChange={(e) => u.setParking(e.target.checked)} /> Parking &amp; cars around building</label>
-    <div className="lbl-row"><span>Orbit camera</span></div>
-    <ProjectionSwitch />
-    <div className="lbl-row"><span>Graphics mode</span></div>
+    <div className="lbl-row"><span>Graphics</span></div>
     <div className="seg">
       {([['low', 'Performance'], ['med', 'Balanced'], ['high', 'Quality']] as const).filter(([id]) => !isTouch || id !== 'high').map(([id, label]) => (
         <button key={id} className={'btn' + (u.quality === id ? ' on' : '')} onClick={() => u.setQuality(id)} title={id === 'low' ? 'Simple shadows, no ambient occlusion: for phones and old PCs' : id === 'med' ? 'Shadows and ambient occlusion at moderate cost' : 'Soft shadows, ambient occlusion, bloom: heaviest'}>{label}</button>
       ))}
     </div>
-    <label className="row">Resolution
-      <select value={u.res} onChange={(e) => u.setRes(+e.target.value)}>
-        <option value={0}>Automatic</option>{!isTouch && <option value={1}>Full (100%)</option>}<option value={0.75}>75%</option><option value={0.5}>50%</option><option value={0.35}>35% (lowest GPU load)</option>
-      </select>
-    </label>
-    <label className="row">Frame rate
-      <select value={u.fps} onChange={(e) => u.setFps(+e.target.value)}>
-        <option value={0}>Unlimited (screen speed)</option><option value={60}>60 FPS</option><option value={45}>45 FPS</option><option value={30}>30 FPS (saves GPU)</option><option value={20}>20 FPS</option>
-      </select>
-    </label>
-    <label className="check"><input type="checkbox" checked={u.showFps} onChange={(e) => u.setShowFps(e.target.checked)} /> Show FPS counter</label>
-    <label className="check" title="Lets Claude (Claude Code with the flat-planner MCP server, see app/mcp) read this flat and edit its furniture from the chat. Local only.">
-      <input type="checkbox" checked={u.mcp} onChange={(e) => u.setMcp(e.target.checked)} /> Claude connection (MCP)
-      {u.mcp && <em className="pill" style={{ marginLeft: 6, color: u.mcpOn ? '#3a9d5d' : '#e08a1e' }}>{u.mcpOn ? 'connected' : 'waiting for server…'}</em>}
-    </label>
-    <DoorLightControls />
-    {u.on2d && <label className="check"><input type="checkbox" checked={u.ceiling2d} onChange={(e) => u.setCeiling2d(e.target.checked)} /> Show the ceiling in the 2D view</label>}
-    <div className="row2">
-      <button className="btn" onClick={s.goTop}>Top view</button>
-      <button className={'btn' + (u.overlay ? ' on' : '')} onClick={() => { u.setOverlay(!u.overlay); if (!u.overlay) u.setOn2d(true) }}><Icon n="image" size={15} /> Plan overlay</button>
-    </div>
+    <button className={'btn wide' + (u.overlay ? ' on' : '')} onClick={() => { u.setOverlay(!u.overlay); if (!u.overlay) u.setOn2d(true) }}><Icon n="image" size={15} /> Plan overlay</button>
     {u.overlay && (
       <label className="slider">3D flat opacity {Math.round(u.flatOpacity * 100)}%
         <input type="range" min={0} max={100} value={Math.round(u.flatOpacity * 100)} onChange={(e) => u.setFlatOpacity(+e.target.value / 100)} />
-        <small>0% = only your plan · 100% = only the 3D flat</small>
       </label>
     )}
+    <details className="more">
+      <summary>Building &amp; surroundings</summary>
+      <label className="slider">Flat floor: {u.floor} / {u.totalFloors}
+        <input type="range" min={1} max={25} step={1} value={u.floor} onChange={(e) => u.setFloor(+e.target.value)} />
+      </label>
+      <label className="slider">Building floors: {u.totalFloors}
+        <input type="range" min={1} max={25} step={1} value={u.totalFloors} onChange={(e) => u.setTotalFloors(+e.target.value)} />
+      </label>
+      <label className="check"><input type="checkbox" checked={u.parking} onChange={(e) => u.setParking(e.target.checked)} /> Parking &amp; cars around building</label>
+    </details>
+    <details className="more">
+      <summary>Performance &amp; advanced</summary>
+      <label className="row">Resolution
+        <select value={u.res} onChange={(e) => u.setRes(+e.target.value)}>
+          <option value={0}>Automatic</option>{!isTouch && <option value={1}>Full (100%)</option>}<option value={0.75}>75%</option><option value={0.5}>50%</option><option value={0.35}>35% (lowest GPU load)</option>
+        </select>
+      </label>
+      <label className="row">Frame rate
+        <select value={u.fps} onChange={(e) => u.setFps(+e.target.value)}>
+          <option value={0}>Unlimited (screen speed)</option><option value={60}>60 FPS</option><option value={45}>45 FPS</option><option value={30}>30 FPS (saves GPU)</option><option value={20}>20 FPS</option>
+        </select>
+      </label>
+      <label className="check"><input type="checkbox" checked={u.showFps} onChange={(e) => u.setShowFps(e.target.checked)} /> Show FPS counter</label>
+      {u.on2d && <label className="check"><input type="checkbox" checked={u.ceiling2d} onChange={(e) => u.setCeiling2d(e.target.checked)} /> Show the ceiling in the 2D view</label>}
+      <DoorLightControls />
+      <label className="check" title="Lets Claude (Claude Code with the flat-planner MCP server, see app/mcp) read this flat and edit its furniture from the chat. Local only.">
+        <input type="checkbox" checked={u.mcp} onChange={(e) => u.setMcp(e.target.checked)} /> Claude connection (MCP)
+        {u.mcp && <em className="pill" style={{ marginLeft: 6, color: u.mcpOn ? '#3a9d5d' : '#e08a1e' }}>{u.mcpOn ? 'connected' : 'waiting for server…'}</em>}
+      </label>
+    </details>
   </>)
 }
 
-function Library() {
+export function Library() {
   const u = useUI()
   const s = useStore()
   useUI((x) => x.flatsVersion)
   const file = useRef<HTMLInputElement>(null)
   return (<>
     <div className="flats">
-      {FLATS.filter((f) => !isOnlineFlat(f.id)).map((f) => {
+      {FLATS.filter((f) => !f.id.startsWith('online-')).map((f) => {
         const mine = isUserFlat(f.id)
         return (
           <div key={f.id} className={'flat' + (f.id === s.flatId ? ' on' : '')}>
@@ -281,49 +267,27 @@ function Library() {
     <button className="btn primary wide" onClick={() => u.openTracer(null)}><Icon n="plus" size={16} /> New flat from a plan image</button>
     <button className="btn wide" onClick={() => file.current?.click()}><Icon n="upload" size={15} /> Import a flat file</button>
     <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) importFlatFile(f); e.target.value = '' }} />
-    <small className="muted">Your flats are kept in this browser. Export a flat to send it to a friend.</small>
   </>)
 }
 
-function Share() {
+export function Share() {
   const u = useUI()
   const f = useRef<HTMLInputElement>(null)
   return (<>
-    <div className="row2">
-      <button className="btn" onClick={() => { navigator.clipboard?.writeText(shareLink()); u.showToast('Link copied: it contains your current layout.') }}><Icon n="copy" size={15} /> Copy link</button>
-      <button className="btn" onClick={() => document.dispatchEvent(new Event('planner-screenshot'))}><Icon n="camera" size={15} /> Screenshot</button>
-    </div>
+    <button className="btn wide" onClick={() => { navigator.clipboard?.writeText(shareLink()); u.showToast('Link copied: it contains your current layout.') }}><Icon n="copy" size={15} /> Copy link</button>
     <div className="row2">
       <button className="btn" onClick={exportProject}><Icon n="download" size={15} /> Export project</button>
       <button className="btn" onClick={() => f.current?.click()}><Icon n="upload" size={15} /> Import project</button>
     </div>
     <input ref={f} type="file" accept=".json,application/json" hidden onChange={(e) => { const x = e.target.files?.[0]; if (x) importProject(x); e.target.value = '' }} />
-    <small className="muted">"Copy link" works when the app is on a web address. Export / import works everywhere and includes your own flats.</small>
     <button className="btn wide" onClick={() => u.setRenderOpen(true)}><Icon n="camera" size={15} /> Render in Blender</button>
   </>)
 }
 
 export const EDIT_MODES: string[] = ['walls', 'furniture', 'move', 'rooms', 'style', 'openings', 'dims', ...MODS.map((q) => q.id)]
-const narrow = () => typeof window !== 'undefined' && window.innerWidth < 760
+export const narrow = () => typeof window !== 'undefined' && window.innerWidth < 760
 
-/** The part of the menu that is the same in every mode: flat, overview, scene, my flats, share. */
-function GeneralCards() {
-  const mode = useStore((s) => s.mode)
-  const verCount = useStore((s) => s.versions.length)
-  const editing = EDIT_MODES.includes(mode)
-  return (<>
-    <StageBanner />
-    <Card id="versions" title="Furniture layouts" icon="layers" badge={<em className="pill">{verCount}</em>}><VersionsPanel /></Card>
-    {!editing && <Card id="controls" title="How to move around" icon="orbit"><ModePanel /></Card>}
-    <Card id="overview" title="Overview" icon="home"><Overview /></Card>
-    <Card id="scene" title="Scene & view" icon="sun" dflt={false}><Scene /></Card>
-    <Card id="flats" title="My flats" icon="layers" dflt={false} badge={<em className="pill">{FLATS.length}</em>}><Library /></Card>
-    {onlineConfigured && <Card id="public" title="Public flats" icon="globe" dflt={false}><PublicFlats /></Card>}
-    <Card id="share" title="Share & backup" icon="share" dflt={false}><Share /></Card>
-  </>)
-}
-
-/** Tools that only make sense in the current edit mode. */
+/** Everything the current mode needs: its tools and settings (AI furnish in Furniture). */
 function ToolCards() {
   const mode = useStore((s) => s.mode)
   return (<>
@@ -332,74 +296,52 @@ function ToolCards() {
   </>)
 }
 
+/** Phones only: the settings of the current mode in a bottom sheet (on a computer they are in the right-hand panel). */
 export function Sidebar() {
   const menuOpen = useUI((s) => s.menuOpen)
   const setMenuOpen = useUI((s) => s.setMenuOpen)
   const sheetFull = useUI((s) => s.sheetFull)
   const setSheetFull = useUI((s) => s.setSheetFull)
-  const sheetTab = useUI((s) => s.sheetTab)
-  const setSheetTab = useUI((s) => s.setSheetTab)
   const mode = useStore((s) => s.mode)
-  const flatId = useStore((s) => s.flatId)
-  const switchFlat = useStore((s) => s.switchFlat)
-  useUI((x) => x.flatsVersion)
-  const hasTools = EDIT_MODES.includes(mode)
-  const phone = narrow()
-  const tab = phone && hasTools ? sheetTab : 'general'
-  const [title] = MODE_TITLES[mode] ?? ['Tools']
+  if (!narrow()) return null
+  const [title, icon] = MODE_TITLES[mode] ?? ['Tools', 'sliders']
   return (
-    <aside className={'side' + (menuOpen ? '' : ' closed') + (sheetFull ? ' full' : '')} aria-label="Menu">
+    <aside className={'side' + (menuOpen ? '' : ' closed') + (sheetFull ? ' full' : '')} aria-label={title}>
       <header className="side-h">
-        <div className="logo"><Icon n="home" size={18} /></div>
-        <div className="side-t"><b>Flat Planner</b><small>3D layouts for your new home</small></div>
-        <button className="ibtn" onClick={() => setMenuOpen(false)} title="Hide menu (H)"><Icon n="left" /></button>
+        <div className="logo tool"><Icon n={icon} size={18} /></div>
+        <div className="side-t"><b>{title}</b></div>
+        <button className="ibtn" onClick={() => setMenuOpen(false)} title="Hide"><Icon n="left" /></button>
       </header>
       <button className="grab-handle" aria-label="Expand or collapse" onClick={() => setSheetFull(!sheetFull)}><i /></button>
-      {phone && hasTools && (
-        <div className="seg tabs">
-          <button className={tab === 'general' ? 'on' : ''} onClick={() => setSheetTab('general')}>General</button>
-          <button className={tab === 'tools' ? 'on' : ''} onClick={() => setSheetTab('tools')}>{title}</button>
-        </div>
-      )}
-      {tab === 'general' && (
-        <div className="flat-pick">
-          <select value={flatId} onChange={(e) => switchFlat(e.target.value)} aria-label="Flat">
-            {FLATS.some((f) => BUILTIN_IDS.has(f.id)) && <optgroup label="Examples">{FLATS.filter((f) => BUILTIN_IDS.has(f.id)).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</optgroup>}
-            {FLATS.some((f) => isOnlineFlat(f.id)) && <optgroup label="Online">{FLATS.filter((f) => isOnlineFlat(f.id)).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</optgroup>}
-            {FLATS.some((f) => !BUILTIN_IDS.has(f.id) && !isOnlineFlat(f.id)) && <optgroup label="My flats">{FLATS.filter((f) => !BUILTIN_IDS.has(f.id) && !isOnlineFlat(f.id)).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</optgroup>}
-          </select>
-          <OnlineBar />
-        </div>
-      )}
-      <div className="side-body">{tab === 'general' ? <GeneralCards /> : <ToolCards />}</div>
+      <div className="side-body"><ToolCards /></div>
     </aside>
   )
 }
 
-/** Right-hand panel: only for the edit modes (Openings, Furniture, Move, Rooms, Style, Sizes). On phones these tools are a tab of the bottom sheet. */
+/** Right-hand panel: the settings of the current mode. */
 export function ToolPanel() {
   const toolsOpen = useUI((s) => s.toolsOpen)
   const setToolsOpen = useUI((s) => s.setToolsOpen)
   const mode = useStore((s) => s.mode)
   const [title, icon] = MODE_TITLES[mode] ?? ['Tools', 'sliders']
-  if (!EDIT_MODES.includes(mode) || narrow()) return null
+  if (narrow()) return null
   return (
     <aside className={'side tools' + (toolsOpen ? '' : ' closed')} aria-label={title}>
       <header className="side-h">
         <div className="logo tool"><Icon n={icon} size={18} /></div>
-        <div className="side-t"><b>{title}</b><small>tools for this mode</small></div>
-        <button className="ibtn" onClick={() => setToolsOpen(false)} title="Hide tools"><Icon n="right" /></button>
+        <div className="side-t"><b>{title}</b></div>
+        <button className="ibtn" onClick={() => setToolsOpen(false)} title="Hide (H)"><Icon n="right" /></button>
       </header>
       <div className="side-body"><ToolCards /></div>
     </aside>
   )
 }
 
-/** Small button that brings the tool panel back after it was hidden. */
+/** Small button that brings the right-hand panel back after it was hidden. */
 export function ToolsTab() {
   const u = useUI()
   const mode = useStore((s) => s.mode)
-  if (!EDIT_MODES.includes(mode) || u.toolsOpen || narrow()) return null
+  if (u.toolsOpen || narrow()) return null
   const [title, icon] = MODE_TITLES[mode] ?? ['Tools', 'sliders']
-  return <button className="fab-tools" onClick={() => u.setToolsOpen(true)} title="Show tools"><Icon n={icon} size={18} /><span>{title}</span></button>
+  return <button className="fab-tools" onClick={() => u.setToolsOpen(true)} title="Show settings (H)"><Icon n={icon} size={18} /><span>{title}</span></button>
 }

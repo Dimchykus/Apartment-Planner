@@ -17,7 +17,7 @@ import type { Climate } from './lib/climate'
 export { CATALOG }
 export type { FType, Furn }
 
-export type Mode = 'view' | 'sun' | 'walk' | 'fly' | 'walls' | 'furniture' | 'move' | 'dims' | 'rooms' | 'style' | 'openings' | 'utilities' | 'wifi' | 'climate' | 'online'
+export type Mode = 'view' | 'sun' | 'walk' | 'fly' | 'walls' | 'furniture' | 'move' | 'dims' | 'rooms' | 'style' | 'openings' | 'utilities' | 'wifi' | 'climate'
 export type DoorSt = { state: 0 | 1 | 2; hinge?: 'a' | 'b'; swing?: 1 | -1; slide?: boolean } // 0 closed, 1 half open, 2 open
 export type RoomStyle = { wall?: string; floor?: FloorId; finish?: WallFinish }
 export type Tool = 'move' | 'add'
@@ -135,7 +135,7 @@ const KEY = 'planner-v2'
 export const ONLINE_PREFIX = 'online-'
 export const isOnlineFlat = (id: string) => id.startsWith(ONLINE_PREFIX)
 /** The modes in which a flat of somebody else can be used: nothing here changes the flat itself. */
-const LOOK_MODES: Mode[] = ['view', 'sun', 'walk', 'fly', 'climate', 'wifi', 'online']
+const LOOK_MODES: Mode[] = ['view', 'sun', 'walk', 'fly', 'climate', 'wifi']
 /** Flats of other people that were unlocked with the password (or are the user's own): these can be edited, but only in memory until "Save to server". */
 const editableOnline = new Set<string>()
 export const setOnlineEditable = (id: string, on: boolean) => { if (on) editableOnline.add(id); else editableOnline.delete(id) }
