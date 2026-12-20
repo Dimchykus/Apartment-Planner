@@ -48,8 +48,8 @@ try {
   const { misplacedReason, overflowZones, fitFurn } = autoMod
   const { roomSize, itemWallDistances } = dimsMod
 
-  test('First start: the bundled flat 48 is the only flat, comes furnished and cannot be lost', () => {
-    assert.deepEqual(FLATS.map((f) => f.name), ['48'])
+  test('First start: the bundled flats (48 and Apartment 29) come furnished and cannot be lost', () => {
+    assert.deepEqual(FLATS.map((f) => f.name), ['48', 'Apartment 29'])
     const s = useStore.getState()
     assert.equal(s.flatId, FLATS[0].id)
     assert.equal(s.stage, 'design')
