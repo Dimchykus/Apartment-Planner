@@ -106,10 +106,7 @@ declare f public.flats%rowtype; st text; t timestamptz;
 begin
   select * into f from public.flats where id = p_id;
   if not found then return jsonb_build_object('ok', false, 'error', 'missing'); end if;
-  if f.owner is distinct from auth.uid() then
-    st := public._flat_pw(p_id, p_password);
-    if st <> 'ok' then return jsonb_build_object('ok', false, 'error', case when st = 'none' then 'wrong' else st end); end if;
-  end if;
+  if f.owner is distinct from auth.uid() then return jsonb_build_object('ok', false, 'error', 'wrong'); end if;  -- only the author edits (the password feature was removed from the app)
   if pg_column_size(p_data) >= 4000000 then return jsonb_build_object('ok', false, 'error', 'toobig'); end if;
   if p_base is not null and f.updated_at > p_base then return jsonb_build_object('ok', false, 'error', 'conflict'); end if;
   update public.flats set data = p_data where id = p_id returning updated_at into t;
@@ -135,3 +132,6 @@ begin
   return 'ok';
 end $$;
 grant execute on function public.register_user(text, text) to anon, authenticated;
+
+-- Editing by password is no longer used by the app: only the author (signed in) can save changes.
+revoke execute on function public.check_flat_password(uuid, text), public.set_flat_password(uuid, text) from public, anon, authenticated;

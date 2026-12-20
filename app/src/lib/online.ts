@@ -1,4 +1,4 @@
-// Online mod: publish flats to Supabase, look at the public ones, and edit them with the owner's account or the password.
+// Online mod: publish flats to Supabase, look at the public ones, and edit your own (signed in as the author).
 // The supabase client is loaded on first use, so the app does not carry it until the mod is opened.
 // Nothing is saved online by itself: changes stay local until "Save to server" (saveToServer).
 import type { SupabaseClient, User } from '@supabase/supabase-js'
@@ -23,7 +23,7 @@ export function db(): Promise<SupabaseClient> {
 }
 
 /** What the app knows about flats that are online. `meta` is for flats of other people that are open; `dirty` = changed here since they were opened / saved. */
-export type Meta = { row: string; owner: string; title: string; hasPassword: boolean; allowCopy: boolean; base: string; rec: UserFlat; password?: string }
+export type Meta = { row: string; owner: string; title: string; allowCopy: boolean; base: string; rec: UserFlat }
 export const useOnline = create<{ user: User | null; meta: Record<string, Meta>; dirty: Record<string, boolean>; busy: boolean }>(() => ({ user: null, meta: {}, dirty: {}, busy: false }))
 const patch = (p: Partial<ReturnType<typeof useOnline.getState>>) => useOnline.setState(p)
 const setDirty = (id: string, v: boolean) => { if (!!useOnline.getState().dirty[id] !== v) patch({ dirty: { ...useOnline.getState().dirty, [id]: v } }) }
@@ -80,17 +80,16 @@ export const publishedAs = (flatId: string) => readMap()[flatId]?.id ?? null
 const localOf = (row: string) => Object.entries(readMap()).find(([, v]) => v.id === row)?.[0] ?? null
 
 const WHY: Record<string, string> = {
-  wrong: 'Wrong password.', locked: 'Too many wrong tries. Try again in 10 minutes.', missing: 'This flat is not online any more.',
+  wrong: 'You are not the author of this flat.', locked: 'Too many tries. Try again later.', missing: 'This flat is not online any more.',
   toobig: 'The flat is too big to save online (4 MB).', conflict: 'conflict',
 }
 
 // ───────── publishing (the owner) ─────────
 /** Publish one of "My flats" (or update what is online: plan, doors and windows, furniture, layouts, settings, the plan image). */
-export async function publish(flatId: string, o: { title: string; author: string; isPublic: boolean; allowCopy: boolean; password: string }): Promise<string | null> {
+export async function publish(flatId: string, o: { title: string; author: string; isPublic: boolean; allowCopy: boolean }): Promise<string | null> {
   const rec = getUserFlat(flatId), def = FLATS.find((f) => f.id === flatId)
   if (!rec || !def) return 'Only your own flats can be published.'
   if (!useOnline.getState().user) return 'Sign in first.'
-  if (o.password && o.password.length < 4) return 'The password must have at least 4 characters.'
   const c = await db(), link = readMap()[flatId]
   const meta = {
     owner_name: o.author.trim().slice(0, 40) || 'Anonymous', title: o.title.trim().slice(0, 80) || def.name,
@@ -114,18 +113,11 @@ export async function publish(flatId: string, o: { title: string; author: string
     row = ins.id
     writeMap({ ...readMap(), [flatId]: { id: ins.id, base: ins.updated_at } })
   }
-  if (o.password) { const e = await setPassword(row!, o.password); if (e) return e }
   setDirty(flatId, false)
   return null
 }
 export async function setAccess(id: string, p: { is_public?: boolean; allow_copy?: boolean }): Promise<string | null> {
   const { error } = await (await db()).from('flats').update(p).eq('id', id)
-  return error?.message ?? null
-}
-/** Set or change the password; empty = remove it. */
-export async function setPassword(id: string, password: string): Promise<string | null> {
-  if (password && password.length < 4) return 'The password must have at least 4 characters.'
-  const { error } = await (await db()).rpc('set_flat_password', { p_id: id, p_password: password })
   return error?.message ?? null
 }
 export async function unpublish(id: string): Promise<string | null> {
@@ -144,7 +136,6 @@ async function fetchRow(id: string): Promise<{ row: Listed; data: Payload }> {
   if (error) throw new Error(error.message)
   return { row: data as unknown as Listed, data: (data as unknown as { data: Payload }).data }
 }
-const pwKey = (row: string) => 'planner-pw:' + row // kept for this tab only
 
 /** Open a public flat. Your own flat opens as the copy you have in "My flats"; anybody else's is view only until it is unlocked. */
 export async function openOnline(id: string): Promise<string | null> {
@@ -160,39 +151,25 @@ export async function openOnline(id: string): Promise<string | null> {
     const j = FLATS.findIndex((f) => f.id === fid)
     if (j >= 0) FLATS[j] = def; else FLATS.push(def)
     putFlatSave(fid, data.save)
-    const me = useOnline.getState().user, pw = sessionStorage.getItem(pwKey(id)) ?? undefined
-    patch({ meta: { ...useOnline.getState().meta, [fid]: { row: id, owner: row.owner, title: row.title, hasPassword: row.has_password, allowCopy: row.allow_copy, base: row.updated_at, rec: data.rec, password: pw } } })
-    setOnlineEditable(fid, !!me && me.id === row.owner || !!pw)
+    const me = useOnline.getState().user
+    patch({ meta: { ...useOnline.getState().meta, [fid]: { row: id, owner: row.owner, title: row.title, allowCopy: row.allow_copy, base: row.updated_at, rec: data.rec } } })
+    setOnlineEditable(fid, !!me && me.id === row.owner)
     setDirty(fid, false)
     useStore.getState().switchFlat(fid)
     useUI.getState().bumpFlats()
     return null
   } catch (e) { return e instanceof Error ? e.message : 'Could not open it.' } finally { patch({ busy: false }) }
 }
-/** Can this open flat be changed (the author is signed in, or the password was entered)? */
+/** Can this open flat be changed? Only by its author, signed in. */
 export const canEdit = (fid: string): boolean => {
   const m = useOnline.getState().meta[fid], me = useOnline.getState().user
-  return !!m && (!!m.password || (!!me && me.id === m.owner))
+  return !!m && !!me && me.id === m.owner
 }
-/** Enter the password of the flat that is open. */
-export async function unlockOnline(fid: string, password: string): Promise<string | null> {
-  const m = useOnline.getState().meta[fid]
-  if (!m) return 'This flat is not open.'
-  const { data, error } = await (await db()).rpc('check_flat_password', { p_id: m.row, p_password: password })
-  if (error) return error.message
-  if (data !== 'ok') return WHY[data as string] ?? 'Wrong password.'
-  sessionStorage.setItem(pwKey(m.row), password)
-  patch({ meta: { ...useOnline.getState().meta, [fid]: { ...m, password } } })
-  setOnlineEditable(fid, true)
-  useUI.getState().bumpFlats()
-  return null
-}
-
 /** Put the changes made here onto the server. Returns an error text, 'conflict' when somebody saved in between, or null. */
 export async function saveToServer(fid: string, force = false): Promise<string | null> {
   const c = await db(), me = useOnline.getState().meta[fid]
-  let row: string, rec: UserFlat | null, password: string | null = null, base: string | null | undefined
-  if (me) { row = me.row; rec = me.rec; password = me.password ?? null; base = me.base }
+  let row: string, rec: UserFlat | null, base: string | null | undefined
+  if (me) { row = me.row; rec = me.rec; base = me.base }
   else {
     const link = readMap()[fid]
     if (!link) return 'This flat is not published.'
@@ -201,7 +178,7 @@ export async function saveToServer(fid: string, force = false): Promise<string |
   if (!rec) return 'Flat not found.'
   patch({ busy: true })
   try {
-    const { data, error } = await c.rpc('edit_flat', { p_id: row, p_password: password, p_data: { rec, save: getFlatSave(fid) ?? {} }, p_base: force ? null : base ?? null })
+    const { data, error } = await c.rpc('edit_flat', { p_id: row, p_password: null, p_data: { rec, save: getFlatSave(fid) ?? {} }, p_base: force ? null : base ?? null })
     if (error) return error.message
     if (!data.ok) return WHY[data.error] ?? data.error
     if (me) patch({ meta: { ...useOnline.getState().meta, [fid]: { ...me, base: data.updated_at } } })
@@ -246,13 +223,13 @@ useStore.subscribe((s, prev) => {
 })
 if (typeof addEventListener === 'function') addEventListener('beforeunload', (e) => { if (Object.values(useOnline.getState().dirty).some(Boolean)) e.preventDefault() })
 
-/** A flat of somebody else that this user cannot change (no password entered, not the author): the editing buttons are hidden. */
+/** A flat of somebody else that this user cannot change (not the author): the editing buttons are hidden. */
 export function useLocked(): boolean {
   const flatId = useStore((s) => s.flatId)
   useOnline((s) => s.meta); useOnline((s) => s.user)
   return isOnlineFlat(flatId) && !canEdit(flatId)
 }
-// signing in or entering a password changes what may be edited in the flats that are open
+// signing in changes what may be edited in the flats that are open
 useOnline.subscribe((s, prev) => {
   if (s.user === prev.user && s.meta === prev.meta) return
   for (const fid of Object.keys(s.meta)) setOnlineEditable(fid, canEdit(fid))
