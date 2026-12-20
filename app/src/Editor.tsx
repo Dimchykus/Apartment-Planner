@@ -618,6 +618,7 @@ export function Keys() {
         }
         return
       }
+      if (s.mode === 'climate') { if (e.key === 'Escape') useUI.getState().setClimateView({ place: null }); return }
       if (s.mode === 'wifi') { if (e.key === 'Escape') useUI.getState().setWifiView({ place: false }); return }
       if (s.mode === 'utilities') { // wires and pipes
         const u = useUI.getState()

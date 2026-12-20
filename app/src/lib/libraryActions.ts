@@ -62,7 +62,7 @@ function migrateSave(oldDef: FlatDef, sv: FlatSave, newDef: FlatDef): FlatSave {
     assign: n.assign && Object.fromEntries(Object.entries(n.assign).flatMap(([id, k]) => { const q = key(k); return q ? [[id, q]] : [] })),
   }
   return {
-    nets, wifi: sv.wifi /* in metres */, furniture: sv.furniture, versions: sv.versions, activeVer: sv.activeVer, hintOv: sv.hintOv, criteria: sv.criteria, stage: sv.stage,
+    nets, wifi: sv.wifi /* in metres */, climate: sv.climate /* by furniture item */, furniture: sv.furniture, versions: sv.versions, activeVer: sv.activeVer, hintOv: sv.hintOv, criteria: sv.criteria, stage: sv.stage,
     roomKinds: remap(sv.roomKinds), roomStyle: remap(sv.roomStyle), doorState,
     north: sv.north, look: sv.look, lightOv: Object.fromEntries(Object.entries(sv.lightOv ?? {}).flatMap(([k, v]) => { const [r, g] = k.split(':'); const n = room(r); return n ? [[n + ':' + g, v]] : [] })),
   }

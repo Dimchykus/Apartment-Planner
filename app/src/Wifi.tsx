@@ -4,6 +4,7 @@ import { Html } from '@react-three/drei'
 import * as THREE from 'three'
 import { CEILING } from './plan'
 import { floorDrag } from './floorDrag'
+import { roomMask } from './lib/roomMask'
 import { useStore } from './store'
 import { isTouch, useUI } from './ui/uiStore'
 import { useField, useRouter, useWifiScene } from './useWifi'
@@ -79,13 +80,7 @@ type Share = Record<'uMap' | 'uGrid' | 'uRamp' | 'uSrc' | 'uT' | 'uLen', THREE.I
 function FloorMap({ share, plan2d }: { share: Share; plan2d: boolean }) {
   const scene = useWifiScene(), waves = useUI((s) => s.wifi.waves), low = useUI((s) => s.quality === 'low') || isTouch
   const [x0, z0, x1, z1] = scene.box, w = x1 - x0, d = z1 - z0
-  const mask = useMemo(() => { // the rooms, drawn fine, so that the edge is clean
-    const k = Math.min(48, 1600 / Math.max(w, d)), c = document.createElement('canvas'); c.width = Math.ceil(w * k); c.height = Math.ceil(d * k)
-    const g = c.getContext('2d')!; g.fillStyle = '#fff'
-    for (const r of scene.rooms) { g.beginPath(); r.full.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](((x - x0) / w) * c.width, ((z - z0) / d) * c.height)); g.fill() }
-    const t = new THREE.CanvasTexture(c); t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter
-    return t
-  }, [scene, x0, z0, w, d])
+  const mask = useMemo(() => roomMask(scene.rooms, scene.box), [scene])
   const geo = useMemo(() => { const n = plan2d || low ? 1 : 22; return new THREE.PlaneGeometry(w, d, Math.ceil(w * n), Math.ceil(d * n)).rotateX(-Math.PI / 2).translate(x0 + w / 2, 0.02, z0 + d / 2) }, [w, d, x0, z0, plan2d, low])
   const mat = useMemo(() => new THREE.ShaderMaterial({ vertexShader: FLOOR_V, fragmentShader: FLOOR_F, transparent: true, side: THREE.DoubleSide, toneMapped: false,
     uniforms: { ...share, uMask: { value: null }, uBox: { value: new THREE.Vector4() }, uWaves: { value: 1 }, uLift: { value: 0 } } }), [share])

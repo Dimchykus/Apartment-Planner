@@ -127,3 +127,15 @@ App lives in `app/`. Run: `cd app && npm run dev` → http://localhost:5173
 
 ## Kitchen light (done)
 - [x] LED strip along the whole worktop under the wall cabinets and a row of downlights on the ceiling over it; each has a switch of its own (on the tiles; next to the light switch of the room) on the lighting circuit of the panel, with its own buttons next to "Lights" in the Scene card
+
+## Climate: cooling and heating (done)
+- [x] "Climate" mode in 3D and 2D: temperature map, moving air, temperatures written on the floor and under the pointer, for feet / sitting / head / ceiling height
+- [x] Every air conditioner: wanted temperature, fan, direction, power, on / off; move it to another wall, add or remove one; doors open and close with a click
+- [x] Time runs (1 or 5 minutes a second, +30 min): when the wanted temperature is reached, course of every room, electricity used
+- [x] Street temperature and time of day as sliders; the sun stands where it does in the Sun mode (north, town, date), moves with the clock, shines through the real windows and shows as yellow stripes on the floor
+- [x] Size and kind of the windows count: for every room its window area, the watts of the sun and of the weather; temperature at the start, people
+- [x] Electric radiators (add, move, thermostat, counted in the electricity) and the floor heating of Utilities warm the flat too; a warm floor is felt at the feet
+- [x] Windows open with a click in every view (closed / tilted / open); the street comes in through them
+- [x] For every room: temperature of its walls, whether it warms or cools and why, and the watts that come and go (street, windows, sun, people, air conditioner, radiators, walls, other rooms)
+- [x] Walls, floor and ceiling to the neighbours hold an average temperature (22° in winter, 24° in summer); only street walls and windows bring in the weather
+- [ ] Not yet: curtains, wind, draught between two open windows

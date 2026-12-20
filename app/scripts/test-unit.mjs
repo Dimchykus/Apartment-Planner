@@ -546,6 +546,145 @@ try {
     assert.equal(fh.roomOfZone([[0, 0], [1, 0], [1, 1]], plan48().heatRooms), null)
   })
 
+  // ── climate
+  const cl = await server.ssrLoadModule('/src/lib/climate.ts')
+  const fresh = () => { useStore.setState({ climate: {} }); useStore.getState().switchFlat(FLATS[0].id); return useStore.getState() }
+  const radOf = () => useStore.getState().furniture.find((f) => f.type === 'radiator').id
+  const acOf = () => useStore.getState().furniture.find((f) => f.type === 'ac')
+  /** Flat 48 after `min` minutes. `doors`: 0 all inner doors shut, 2 open. */
+  const climate48 = (c = {}, min = 30, unit = {}, doors) => {
+    const s = fresh(), doorState = doors === undefined ? s.doorState : { ...Object.fromEntries(planMod.walls.map((w) => [w.id + ':0', { state: doors }])), 'w9:0': { state: 0 } }
+    const sim = new cl.ClimateSim(cl.climateGrid({ ...s, doorState }), cl.conditions({ ...c, units: { [acOf().id]: unit } }, s.furniture))
+    for (let i = 0; i < min * 30; i++) sim.step(2)
+    return sim
+  }
+  const roomT = (sim, n) => sim.byRoom().find((r) => r.name === n).mean
+
+  test('Climate: cooling and heating bring the room to the wanted temperature and keep it there', () => {
+    for (const [c, target] of [[{}, 24], [{}, 21], [{ mode: 'heat', start: 16 }, 22], [{ mode: 'heat', start: 16 }, 19]]) {
+      const sim = climate48(c, 120, { target }), t = roomT(sim, 'Kitchen-living')
+      assert.ok(Math.abs(t - target) < 0.5, `${JSON.stringify(c)} ${target}: ${t.toFixed(1)}`)
+      const at = Object.values(sim.reached)[0]; assert.ok(at > 120 && at < 5400, 'after minutes, not at once: ' + at)
+      assert.ok(sim.kwh > 0.3 && sim.kwh < 3.5)
+    }
+  })
+  test('Climate: rooms behind a door get less of it, and nothing through a shut one', () => {
+    const open = climate48({}, 60, {}, 2), shut = climate48({}, 60, {}, 0)
+    assert.ok(roomT(open, 'Bedroom') > roomT(open, 'Kitchen-living') + 1); assert.ok(roomT(shut, 'Bedroom') > roomT(open, 'Bedroom') + 0.4)
+    assert.equal(shut.byRoom().find((r) => r.name === 'Loggia').mean, 33, 'the open loggia is the street')
+    for (const sim of [open, shut]) for (const k of sim.g.rooms.flatMap((r) => (r.open ? [] : r.cells))) { assert.ok(Number.isFinite(sim.T[k]) && sim.T[k] > 5 && sim.T[k] < 45); if (!sim.g.fx[k]) assert.equal(sim.u[k], 0, 'no air through a wall'); if (!sim.g.fz[k]) assert.equal(sim.v[k], 0) }
+  })
+  test('Climate: without a unit the flat drifts to the weather; a small unit, sun, people and the street all count', () => {
+    const off = climate48({ people: 0, sun: 0 }, 120, { off: true }); assert.equal(off.kwh, 0); assert.ok(roomT(off, 'Bedroom') > 29 && roomT(off, 'Bedroom') < 33)
+    const cold = climate48({ mode: 'heat', out: -10, people: 0, rads: { [(fresh(), radOf())]: { on: false } } }, 120, { off: true }); assert.ok(roomT(cold, 'Bedroom') < 17, String(roomT(cold, 'Bedroom')))
+    const at = (c, u) => roomT(climate48(c, 8, u), 'Kitchen-living')
+    assert.ok(at({}, { kw: 2 }) > at({}, { kw: 5.3 }) + 0.3, 'a bigger unit is quicker'); assert.ok(at({ people: 8 }, { kw: 2 }) > at({ people: 0 }, { kw: 2 }))
+    assert.ok(roomT(climate48({ sun: 2 }, 60), 'Bedroom') > roomT(climate48({ sun: 0 }, 60), 'Bedroom') + 0.3)
+  })
+  test('Climate: the air blows where the unit points, cold near the floor, warm under the ceiling', () => {
+    const ac = (fresh(), acOf())
+    const sim = climate48({}, 4), ahead = sim.at(ac.x + 1, ac.z, 1.1), far = sim.at(13.2, 2.6, 1.1)
+    assert.ok(ahead.speed > 0.2 && ahead.speed > far.speed && ahead.t < far.t, 'in front of it: ' + JSON.stringify([ahead.speed, ahead.t, far.speed, far.t]))
+    const up = (blow) => { const q = climate48({}, 3, { blow }), k = cl.cellAt(q.g, ac.x + 0.45, ac.z); return q.wind(k)[1] }
+    assert.ok(up('left') * up('right') < 0, 'left and right are opposite')
+    const p = [11, 4]; assert.ok(sim.at(...p, 2.5).t > sim.at(...p, 0.1).t); assert.equal(sim.at(0, 0), null)
+  })
+  test('Climate: units hang on free walls, settings are saved with the flat, and every example flat works', () => {
+    const s = fresh(), at = cl.hangAc(9, 8, s.nodes, s.customWalls, 0.9, 0.22), bed = cl.climateGrid(s)
+    assert.ok(at && bed.rooms[bed.room[cl.cellAt(bed, at.x + Math.sin(at.rot) * 0.2, at.z + Math.cos(at.rot) * 0.2)]].name === 'Bedroom', 'it looks into the room that was pointed at'); assert.equal(cl.hangAc(0, 0, s.nodes, s.customWalls, 0.9, 0.22), null)
+    s.setClimate({ units: { [acOf().id]: { target: 20 } } }); useStore.getState().undo(); assert.deepEqual(useStore.getState().climate, {}); useStore.getState().redo()
+    assert.equal(cl.conditions(useStore.getState().climate, useStore.getState().furniture).units[0].target, 20)
+    assert.ok(JSON.parse(decodeURIComponent(atob(storeMod.shareLink().split('#s=')[1]))).climate.units)
+    for (const f of EXAMPLE_FLATS) {
+      useStore.getState().switchFlat(f.id); assert.deepEqual(useStore.getState().climate, {}, 'every flat has its own')
+      const q = useStore.getState(), r = planMod.rooms.find((x) => x.floor === 'parquet' && !x.skip), c = planMod.insetRoom(r, q.nodes).reduce((a, p, _, l) => [a[0] + p[0] / l.length / planMod.PX_PER_M, a[1] + p[1] / l.length / planMod.PX_PER_M], [0, 0]), hang = cl.hangAc(...c, q.nodes, q.customWalls, 0.9, 0.22)
+      const furniture = [...q.furniture.filter((x) => x.type !== 'ac'), ...(hang ? [{ id: 'new', type: 'ac', ...hang }] : [])], sim = new cl.ClimateSim(cl.climateGrid({ ...q, furniture }), cl.conditions({}, furniture))
+      for (let i = 0; i < 200; i++) sim.step(2)
+      assert.ok(sim.byRoom().every((x) => Number.isFinite(x.mean) && x.mean > 10 && x.mean < 40), f.name); if (hang && sim.jets.length) assert.ok(sim.meanOf(sim.jets[0].room) < 28.5, f.name)
+    }
+    fresh()
+  })
+
+  test('Climate: the sun comes through the windows it really shines into, and moves with the clock', () => {
+    const s = fresh(), g = cl.climateGrid(s), at = (hour, north, p = {}) => { const l = cl.sunLoad(g, { ...cl.conditions(p, s.furniture), north }, hour), of = (n) => g.rooms.find((r) => r.name === n).cells.reduce((t, k) => t + l.beam[k], 0); return { bed: of('Bedroom'), living: of('Kitchen-living'), bath: of('Bathroom'), all: l.all.reduce((a, b) => a + b, 0), alt: l.pos.alt } }
+    // the windows of flat 48 look to the left of the plan: to the west when north is up
+    assert.equal(at(9, 0).bed, 0, 'no morning sun in a west window'); assert.ok(at(17, 0).bed > 600, 'afternoon sun'); assert.ok(at(8, 180).bed > 600, 'turned round it is an east window'); assert.equal(at(17, 180).bed, 0)
+    assert.equal(at(17, 0).bath, 0, 'a room without a window gets none'); assert.equal(at(14, 0).living, 0, 'the loggia over the window keeps the high sun out'); assert.ok(at(17.5, 0).living > 100)
+    assert.equal(at(17, 0, { sun: 0 }).bed, 0, 'clouds'); assert.ok(at(17, 0, { sun: 0 }).all > 50); const night = at(1, 0); assert.ok(night.alt < 0 && night.all < 30)
+    const warm = (hour) => { const c = cl.conditions({ hour, people: 0, units: { [acOf().id]: { off: true } } }, s.furniture, { place: cl.conditions({}, []).place, north: 0 }), sim = new cl.ClimateSim(g, c); for (let i = 0; i < 1800; i++) sim.step(2); assert.ok(Math.abs(sim.clock() - hour - 1) < 0.01); return roomT(sim, 'Bedroom') }
+    assert.ok(warm(16.5) > warm(8) + 0.8, 'an hour of afternoon sun warms the bedroom')
+  })
+  test('Climate: the bigger the windows and the simpler their glass, the faster the weather gets in', () => {
+    const s = fresh(), w = planMod.walls.find((q) => q.id === 'w1'), o = openingsOf(w, s.nodes)[0], mid = (o.from + o.to) / 2, run = (size, c, glass) => {
+      planMod.setOpeningOv({ ...s.openings, w1: [{ ...o, from: mid - ((o.to - o.from) / 2) * size, to: mid + ((o.to - o.from) / 2) * size }] })
+      const g = cl.climateGrid({ ...s, glass }), sim = new cl.ClimateSim(g, cl.conditions({ people: 0, units: { [acOf().id]: { off: true } }, rads: { [radOf()]: { on: false } }, ...c }, s.furniture), glass)
+      for (let i = 0; i < 2700; i++) sim.step(2)
+      planMod.setOpeningOv(s.openings)
+      return { t: roomT(sim, 'Bedroom'), r: sim.byRoom().find((q) => q.name === 'Bedroom') }
+    }
+    const frost = { mode: 'heat', out: -10, start: 20, sun: 0, hour: 22 }, small = run(0.4, frost), big = run(1, frost)
+    assert.ok(big.r.glass > small.r.glass * 2.3 && big.r.through < small.r.through * 2); assert.ok(big.t < small.t - 0.2, `${big.t} ${small.t}`)
+    assert.ok(run(1, frost, 'plain').t < big.t - 0.2 && run(1, frost, 'triple').t > big.t)
+    assert.ok(run(1, { ...frost, out: 5 }).t > big.t + 0.3, 'the street temperature counts')
+    const sunny = { hour: 16, start: 24, out: 24 }; assert.ok(run(1, sunny).t > run(0.4, sunny).t + 0.5, 'and so does the sun')
+  })
+
+  /** Flat 48 in winter without the air conditioner. `win`: states of windows; `floors`: rooms with a warm floor. */
+  const winter = (c = {}, { win = {}, floors = [], min = 60 } = {}) => {
+    const s = fresh(), plan = netMod.planNets({ ...s, nets: {} }), heat = floors.map((n) => ({ id: n, pts: plan.heatRooms.find((r) => r.name === n).poly, w: 150 })), laid = netMod.planNets({ ...s, nets: { heat } }).heat
+    const sim = new cl.ClimateSim(cl.climateGrid({ ...s, doorState: { ...s.doorState, ...win } }), cl.conditions({ mode: 'heat', sun: 0, units: { [acOf().id]: { off: true } }, ...c }, s.furniture, undefined, laid.map((h) => ({ room: h.room, name: h.name, watts: h.watts, warm: h.warm }))))
+    for (let i = 0; i < min * 30; i++) sim.step(2)
+    return sim
+  }
+  const room1 = (sim, n) => sim.byRoom().find((r) => r.name === n)
+
+  test('Climate: an electric radiator warms its room, a bigger one more, and its thermostat turns it down', () => {
+    fresh(); const id = radOf(), cold = winter({ rads: { [id]: { on: false } } }), warm = winter({ out: -10, rads: { [id]: { target: 28 } } }), chilly = winter({ out: -10, rads: { [id]: { on: false } } })
+    assert.equal(cold.warmers[0].watts, 0); assert.equal(cold.kwh, 0); assert.ok(roomT(warm, 'Bedroom') > roomT(chilly, 'Bedroom') + 2)
+    const w = warm.warmers[0].watts; assert.ok(w > 1100 && w <= 1248 + 1, 'it works at full power: ' + w); assert.ok(Math.abs(warm.kwh - 1.2) < 0.12, 'and that is on the meter: ' + warm.kwh)
+    assert.ok(roomT(warm, 'Bedroom') > roomT(warm, 'Kitchen-living') + 2, 'the radiator is in the bedroom')
+    const low = winter({ rads: { [id]: { target: 20 } } }, { min: 180 }); assert.ok(Math.abs(roomT(low, 'Bedroom') - 20) < 0.8, String(roomT(low, 'Bedroom'))); assert.ok(low.warmers[0].watts < 900)
+    const s = fresh(), big = s.furniture.map((f) => (f.id === id ? { ...f, w: 1.2 } : f)); assert.ok(cl.conditions({}, big).rads[0].kw > cl.conditions({}, s.furniture).rads[0].kw * 1.4); assert.equal(cl.conditions({}, s.furniture).rads[0].on, false, 'off in summer by itself')
+  })
+  test('Climate: floor heating is slow, warmest at the feet, and keeps its temperature without burning the floor', () => {
+    const fl = ['Bathroom'], early = winter({}, { floors: fl, min: 10 }), late = winter({ floors: {} }, { floors: fl, min: 240 }), none = winter({}, { min: 240 }), room = late.g.rooms.findIndex((r) => r.name === 'Bathroom')
+    assert.ok(roomT(early, 'Bathroom') < 19.2, 'ten minutes are not enough'); assert.ok(roomT(late, 'Bathroom') > roomT(none, 'Bathroom') + 1.5 && Math.abs(roomT(late, 'Bathroom') - 22) < 1, `${roomT(late, 'Bathroom')} ${roomT(none, 'Bathroom')}`)
+    const busy = winter({}, { floors: fl, min: 100 }), src = busy.warmers.find((w) => w.floor), k = src.mass.reduce((b, q) => (q.w > b.w ? q : b)).c; // not a cell the mat only touches
+    assert.ok(busy.M[k] > busy.T[k] + 1 && src.mass.every((q) => busy.M[q.c] < 31 && late.M[q.c] < 31), 'the floor is warmer than the air, below 31 °C: ' + [busy.M[k], busy.T[k]])
+    assert.ok(busy.lift(k, 0.1) > 0.2 && busy.byRoom(0.1)[room].mean > busy.byRoom(1.1)[room].mean, 'warm feet'); assert.ok(late.kwh > 0.5)
+    const id = late.g.rooms[room].id, off = winter({ floors: { [id]: { on: false } } }, { floors: fl }); assert.equal(off.warmers.find((w) => w.floor).watts, 0)
+  })
+  test('Climate: an open window lets the street in, a tilted one a little, and the bigger the sash the more', () => {
+    const shut = winter(), tilted = winter({}, { win: { 'w1:0': { state: 1 } } }), open = winter({}, { win: { 'w1:0': { state: 2 } } }), b = (q) => roomT(q, 'Bedroom')
+    assert.ok(b(shut) > b(tilted) + 0.7 && b(tilted) > b(open) + 2, [shut, tilted, open].map((q) => b(q).toFixed(1)).join()); assert.ok(b(shut) - b(open) > 2 * (roomT(shut, 'Kitchen-living') - roomT(open, 'Kitchen-living')), 'mostly in its own room')
+    assert.equal(room1(shut, 'Bedroom').air, 0); assert.ok(room1(open, 'Bedroom').air < -800)
+    const ac = climate48({}, 60), s = fresh(), waste = new cl.ClimateSim(cl.climateGrid({ ...s, doorState: { ...s.doorState, 'w18:0': { state: 2 } } }), cl.conditions({}, s.furniture)); for (let i = 0; i < 1800; i++) waste.step(2)
+    assert.ok(waste.kwh > ac.kwh * 1.2 && roomT(waste, 'Kitchen-living') > roomT(ac, 'Kitchen-living') + 0.7, 'cooling the street')
+    const p = cl.climateGrid(s).panes; assert.deepEqual(p.map((q) => q.state), [0, 0], 'windows are shut until someone opens them'); assert.ok(p.every((q) => q.front.length > 3 && q.sash < q.w))
+  })
+  test('Climate: switched off at 45 °C outside, a warmed room hardly cools into its walls, then warms; the balance says so', () => {
+    const s = fresh(), id = acOf().id, rad = radOf(), g = cl.climateGrid(s), cond = (c) => cl.conditions({ mode: 'heat', ...c }, s.furniture), sim = new cl.ClimateSim(g, cond({})), go = (min) => { for (let i = 0; i < min * 30; i++) sim.step(2); return room1(sim, 'Kitchen-living') }
+    const hot = go(60); assert.ok(hot.walls < hot.mean - 2, 'the walls lag behind')
+    sim.set(cond({ out: 45, units: { [id]: { off: true } }, rads: { [rad]: { on: false } } }))
+    const soon = go(6), sum = (r) => Object.values(r.flows).reduce((a, b) => a + b, 0)
+    assert.ok(soon.mean > hot.mean - 0.5, `${hot.mean} ${soon.mean}`); assert.ok(soon.flows.walls < -300 && soon.flows.street > 50 && soon.flows.ac === 0, JSON.stringify(soon.flows))
+    const later = go(90); assert.ok(later.mean > hot.mean + 0.3 && later.trend > 0, 'and then the street wins'); assert.ok(later.flows.walls > soon.flows.walls, 'the walls take less and less')
+    for (const r of sim.byRoom()) if (!r.open) { // what comes in and goes out is what warms the air
+      const air = 1.2 * 1005 * 2.7 * g.h * g.h * g.rooms.find((q) => q.id === r.id).cells.length; assert.ok(Math.abs(sum(r) - (r.trend / 3600) * air) < 1, r.name)
+    }
+    const bath = sim.byRoom().find((r) => r.name === 'Bathroom'); assert.ok(Math.abs(bath.flows.rooms) < 400 && bath.flows.window === 0)
+  })
+  test('Climate: the neighbours hold an average temperature: an unheated flat stays between theirs and the street', () => {
+    const s = fresh(), g = cl.climateGrid(s), sum = (a) => a.reduce((x, y) => x + y, 0), run = (start) => { const sim = new cl.ClimateSim(g, cl.conditions({ mode: 'heat', out: 0, start, sun: 0, people: 0, units: { [acOf().id]: { off: true } }, rads: { [radOf()]: { on: false } } }, s.furniture)); for (let i = 0; i < 36 * 1440; i += 2) sim.step(2.5); return roomT(sim, 'Bedroom') }
+    assert.ok(sum(g.next) > 60 && g.rooms.every((r) => r.open || r.cells.some((k) => g.next[k] > 0)))
+    const cold = run(8), warm = run(26); assert.ok(cold > 11 && warm < 21, `${cold} ${warm}`); assert.ok(warm - cold < 8, 'both come closer to the same')
+    assert.equal(cl.conditions({}, []).next, 24); assert.equal(cl.conditions({ mode: 'heat' }, []).next, 22)
+  })
+  test('Climate: warmth never crosses a shut door by itself', () => {
+    const sim = winter({}, { win: { 'w18:0': { state: 2 } }, min: 90 }); assert.ok(roomT(sim, 'Bathroom') < 19, 'nothing but the neighbours warms the bathroom: ' + roomT(sim, 'Bathroom'))
+    for (const r of sim.g.rooms) if (!r.open) for (const k of r.cells) assert.ok(sim.T[k] > -1 && sim.T[k] < 40)
+  })
+
   // ── Wi-Fi
   const wf = await server.ssrLoadModule('/src/lib/wifi.ts')
   const scene48 = (wifi = {}, p = {}) => { useStore.getState().switchFlat(FLATS[0].id); return wf.wifiScene({ ...useStore.getState(), ...p, wifi }) }

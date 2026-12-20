@@ -14,6 +14,7 @@ export type HeatLayout = {
   cable: number      // metres of heating cable
   loops: V[][]       // the cable, as it lies; the first point is where the cold lead comes in
   starts: V[]        // one for every piece that does not touch the others: each is a mat of its own with its own cold lead
+  warm: V[]          // the middle of every 5 × 5 cm of it
   cut: boolean       // furniture takes a part of the drawn shape
 }
 
@@ -42,7 +43,7 @@ export function roomOfZone(pts: V[], rooms: HeatRoom[]): HeatRoom | null {
 /** `from`: where the thermostat is; the cable starts at that end. `others`: areas drawn before this one, which keep their floor. */
 export function layHeat(zone: HeatZone, rooms: HeatRoom[], furniture: Furn[], from?: V, others: V[][] = []): HeatLayout {
   const room = roomOfZone(zone.pts, rooms), w = zone.w ?? DENSITY, step = PER_METRE / w
-  const none: HeatLayout = { room: room?.id ?? null, area: 0, watts: 0, step, cable: 0, loops: [], starts: [], cut: false }
+  const none: HeatLayout = { room: room?.id ?? null, area: 0, watts: 0, step, cable: 0, loops: [], starts: [], warm: [], cut: false }
   if (!room) return none
   const xs = zone.pts.map((p) => p[0]), zs = zone.pts.map((p) => p[1]), x0 = Math.min(...xs), z0 = Math.min(...zs), nx = Math.ceil((Math.max(...xs) - x0) / CELL), nz = Math.ceil((Math.max(...zs) - z0) / CELL)
   if (nx < 1 || nz < 1 || nx * nz > 400000) return none
@@ -90,8 +91,10 @@ export function layHeat(zone: HeatZone, rooms: HeatRoom[], furniture: Furn[], fr
     loops.push(pts)
     if (!starts.has(first.part)) starts.set(first.part, pts[0])
   }
+  const warm: V[] = []
+  cell.forEach((id, q) => { if (id > 0 && keep[id]) warm.push([x0 + ((q % nx) + 0.5) * CELL, z0 + (Math.floor(q / nx) + 0.5) * CELL]) })
   const area = total * CELL * CELL, watts = Math.round((area * w) / 5) * 5
-  return { room: room.id, area, watts, step, cable: watts / PER_METRE, loops, starts: [...starts.values()], cut: total < want * 0.97 }
+  return { room: room.id, area, watts, step, cable: watts / PER_METRE, loops, starts: [...starts.values()], warm, cut: total < want * 0.97 }
 }
 
 // ───────────── editing a shape

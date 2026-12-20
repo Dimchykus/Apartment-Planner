@@ -67,7 +67,19 @@ export type WifiView = {
   busy: number | null             // share of the search that is done
   best: { list: Rated[]; goal: Goal; key: unknown[] /* what it was worked out from */ } | null
 }
+/** What the Climate mode shows. Nothing of it is saved. */
+export type ClimateView = {
+  play: boolean                   // time goes on
+  speed: number                   // seconds of the flat in one second on the screen
+  flow: boolean                   // the moving air is drawn
+  numbers: boolean                // temperatures written on the floor
+  y: number                       // height the temperature is shown for, m
+  solid: number                   // how visible walls and furniture are (0..1)
+  place: string | null            // the next click on the floor hangs this unit ('new' = one more) on the nearest wall
+}
 type UI = {
+  climate: ClimateView
+  setClimateView: (p: Partial<ClimateView>) => void
   wifi: WifiView
   setWifiView: (p: Partial<WifiView>) => void
   net: NetView
@@ -159,6 +171,8 @@ export const useUI = create<UI>((set, get) => ({
   net: { power: true, light: true, earth: true, feed: true, water: true, drain: true, vent: true, heat: true, cores: false, line: null, point: null, place: null, solid: 0.2, edit: null, zone: null },
   setNet: (p) => set((s) => ({ net: { ...s.net, ...p } })),
   wifi: { band: '5', goal: 'both', play: !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches), waves: true, solid: 0.15, place: false, drag: null, busy: null, best: null },
+  climate: { play: true, speed: 60, flow: true, numbers: true, y: 1.1, solid: 0.15, place: null },
+  setClimateView: (p) => set((s) => ({ climate: { ...s.climate, ...p } })),
   setWifiView: (p) => set((s) => ({ wifi: { ...s.wifi, ...p } })),
   page: qs.get('page') === 'panel' ? 'panel' : null,
   setPage: (page) => {

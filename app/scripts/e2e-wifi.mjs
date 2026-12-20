@@ -17,13 +17,13 @@ try {
 
   // the list of mods: opens, closes on Esc and on a click outside, marks the mode that is on
   await press('Mods', "document.querySelector('.modebar')")
-  assert.deepEqual(await b.eval("[...document.querySelectorAll('.mods b')].map((e) => e.textContent)"), ['Sun', 'Utilities', 'Wi-Fi'])
+  assert.deepEqual(await b.eval("[...document.querySelectorAll('.mods b')].map((e) => e.textContent)"), ['Sun', 'Utilities', 'Climate', 'Wi-Fi'])
   await shot('mods')
   await b.key('Escape'); await b.sleep(100)
   assert.equal(await b.eval("!!document.querySelector('.mods')"), false, 'Esc closes the list')
   await press('Mods', "document.querySelector('.modebar')"); await b.click(700, 200); await b.sleep(100)
   assert.equal(await b.eval("!!document.querySelector('.mods')"), false, 'a click outside closes the list')
-  for (const [name, id] of [['Sun', 'sun'], ['Utilities', 'utilities'], ['Wi-Fi', 'wifi']]) {
+  for (const [name, id] of [['Sun', 'sun'], ['Utilities', 'utilities'], ['Climate', 'climate'], ['Wi-Fi', 'wifi']]) {
     await b.eval("document.querySelector('.modebar .mgroup .mbtn[aria-haspopup]').click()"); await b.sleep(100); await press(name, "document.querySelector('.mods')"); await b.sleep(400)
     assert.equal(await mode(), id)
     assert.ok((await b.eval("document.querySelector('.modebar .mbtn[aria-haspopup]').textContent")).includes(name), 'the button shows the mode that is on')

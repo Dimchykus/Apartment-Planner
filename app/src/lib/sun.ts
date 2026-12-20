@@ -63,7 +63,7 @@ const inside = (x: number, z: number, p: [number, number][]) => { let c = false;
 type Sides = Record<string, [string | null, string | null]> // rooms on both sides of a wall (wallSides), null = outside
 type Plan = { rooms: Room[]; walls: Wall[]; nodes: Record<string, Pt>; sides: Sides; closed: (wall: string, i: number) => boolean }
 /** Is there a clear line from a point in the flat to the sun? Walls let it through only where they have a window, a railing or an open door; the ceiling covers every room. */
-function tracer({ rooms, walls, nodes, sides, closed }: Plan) {
+export function tracer({ rooms, walls, nodes, sides, closed }: Plan) {
   const segs = walls.flatMap((w) => {
     const A = nodes[w.a], B = nodes[w.b], L = A && B ? Math.hypot(B[0] - A[0], B[1] - A[1]) : 0
     if (L < 1) return []

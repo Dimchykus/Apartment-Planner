@@ -86,8 +86,8 @@ export function wifiScene({ nodes, customWalls, furniture, roomKinds, doorState,
     if (L < 0.03) continue
     const [ra, rb] = sides[w.id] ?? [null, null], ux = (bx - ax) / L, uz = (bz - az) / L
     const holes = openingsOf(w, nodes).map((o): Hole => {
-      const state = doorState[w.id + ':' + (o.i ?? 0)]?.state ?? (t >= 0.21 ? 0 : 1), pane = o.kind === 'window' || o.glass
-      const kind: HoleKind = o.rail ? 'air' : o.kind === 'door' && state === 2 ? 'air' : o.kind === 'door' && state === 1 ? 'ajar' : pane ? (!wifi.plainGlass && (cold.has(ra) || cold.has(rb)) ? 'coated' : 'glass') : !ra || !rb ? 'steel' : 'door'
+      const set = doorState[w.id + ':' + (o.i ?? 0)]?.state, state = set ?? (t >= 0.21 ? 0 : 1), pane = o.kind === 'window' || o.glass
+      const kind: HoleKind = o.rail || (o.kind === 'window' && set === 2) ? 'air' : o.kind === 'door' && state === 2 ? 'air' : o.kind === 'door' && state === 1 ? 'ajar' : pane ? (!wifi.plainGlass && (cold.has(ra) || cold.has(rb)) ? 'coated' : 'glass') : !ra || !rb ? 'steel' : 'door'
       return { from: o.from / PX_PER_M, to: o.to / PX_PER_M, y0: o.sill, y1: o.top, kind }
     })
     for (const h of holes) if (ra && rb && h.kind !== 'steel' && h.to - h.from > 0.4) gaps.push({ seg: segs.length, x: ax + (ux * (h.from + h.to)) / 2, z: az + (uz * (h.from + h.to)) / 2, y0: h.y0 + 0.1, y1: h.y1 - 0.1 })

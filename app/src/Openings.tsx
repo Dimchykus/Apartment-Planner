@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
-import { openingsOf, m, PX_PER_M, doorSwing } from './plan'
+import { openingsOf, m, PX_PER_M, doorSwing, rooms } from './plan'
 import { useStore, useAllWalls } from './store'
 import { useUI } from './ui/uiStore'
 import { doorKey } from './wiring'
@@ -10,6 +10,7 @@ import { wallSides } from './lib/wallGeom'
 import { roundedBox } from './lib/geo'
 import { attach, shown } from './lib/cutaway'
 import { Baked } from './modelKit'
+import { sashes } from './lib/climate'
 
 const FRAME = TRIM, LEAF = '#c3b7a2', ENTRANCE = '#3d3c3e', PANE = '#3c4046', RAIL = '#b49c82', BRASS = '#b3924f'
 const HW = { c: '#2b2c30', metal: 0.75, rough: 0.35 }   // handles and hinges
@@ -34,29 +35,40 @@ const Ring = ({ w, h, f, t, z = 0, c, bottom = true }: { w: number; h: number; f
   <Bar p={[0, h - f / 2, z]} s={[w - 2 * f, f, t]} c={c} />{bottom && <Bar p={[0, f / 2, z]} s={[w - 2 * f, f, t]} c={c} />}
 </>)
 
-/** Frame, sashes with their own profile and handle, inner window board and outer sill. */
-function WindowMesh({ w, sill, top, thick, fancy }: { w: number; sill: number; top: number; thick: number; fancy: boolean }) {
-  const h = top - sill, f = 0.045, t = Math.min(thick, 0.08)
-  const n = w > 1.45 ? Math.max(2, Math.round(w / 0.95)) : 1
-  const iw = w - 2 * f, sw = iw / n, sf = 0.05, sh = h - 2 * f
+/** One sash with its profile, glass and handle; its middle is at x = 0, its lower edge at y = 0. `open`: the side of the handle. */
+function Sash({ w, h, t, at, fancy, open, handle }: { w: number; h: number; t: number; at: number /* height of the handle */; fancy: boolean; open: 1 | -1; handle: boolean }) {
+  const f = 0.05
+  return (<>
+    <Ring w={w - 0.006} h={h} f={f} t={t * 0.72} />
+    <group position={[0, f, 0]}><Glass w={w - 2 * f} h={h - 2 * f} fancy={fancy} /></group>
+    {[-1, 1].map((s) => <Bar key={s} p={[s * (w / 2 - f - 0.003), h / 2, 0]} s={[0.006, h - 2 * f, 0.022]} c={PANE} />)}
+    {[0, 1].map((k) => <Bar key={k} p={[0, k ? h - f - 0.003 : f + 0.003, 0]} s={[w - 2 * f, 0.006, 0.022]} c={PANE} />)}
+    {handle && [1, -1].map((z) => <group key={z} position={[open * (w / 2 - f / 2), at, z * (t * 0.36 + 0.004)]}>
+      <Bar p={[0, 0, 0]} s={[0.024, 0.07, 0.008]} c="#d4d6d8" /><Bar p={[0, -0.045, z * 0.02]} s={[0.018, 0.12, 0.012]} c="#d4d6d8" />
+    </group>)}
+  </>)
+}
+
+/** Frame, sashes, inner window board and outer sill. The first sash opens into the room: tilted (1) or turned (2). `into`: the side of the room, +1 or -1 along z. */
+function WindowMesh({ w, sill, top, thick, fancy, state, into, keyId, interactive }: { w: number; sill: number; top: number; thick: number; fancy: boolean; state: 0 | 1 | 2; into: 1 | -1; keyId: string; interactive: boolean }) {
+  const h = top - sill, f = 0.045, t = Math.min(thick, 0.08), n = sashes(w), iw = w - 2 * f, sw = iw / n, sh = h - 2 * f, at = Math.min(sh * 0.45, Math.max(0.2, 1.05 - sill))
+  const turn = useRef<THREE.Group>(null), tilt = useRef<THREE.Group>(null), cur = useRef<[number, number] | null>(null), invalidate = useThree((s) => s.invalidate)
+  useFrame((_, dt) => {
+    const to: [number, number] = [state === 2 ? 1.35 : 0, state === 1 ? 0.13 : 0], c = (cur.current ??= [...to])
+    for (const k of [0, 1] as const) { const d = to[k] - c[k]; if (Math.abs(d) > 0.001) { c[k] += d * Math.min(1, dt * 6); invalidate() } else c[k] = to[k] }
+    if (turn.current) turn.current.rotation.y = -into * c[0] // the hinges are on the left
+    if (tilt.current) tilt.current.rotation.x = into * c[1]
+  })
+  const cycle = interactive ? (e: ThreeEvent<MouseEvent>) => { if (e.delta > 5 || !shown(e.eventObject.parent)) return; e.stopPropagation(); const s = useStore.getState(); s.setDoor(keyId, { state: (((s.doorState[keyId]?.state ?? 0) + 1) % 3) as 0 | 1 | 2 }) } : undefined
   return (
     <group position={[0, sill, 0]}>
-      <Ring w={w} h={h} f={f} t={t} />
-      {Array.from({ length: n }, (_, i) => {
-        const x = -iw / 2 + sw * (i + 0.5), open = i % 2 === 0 ? 1 : -1
-        return (
-          <group key={i} position={[x, f, 0]}>
-            <Ring w={sw - 0.006} h={sh} f={sf} t={t * 0.72} />
-            <group position={[0, sf, 0]}><Glass w={sw - 2 * sf} h={sh - 2 * sf} fancy={fancy} /></group>
-            {[[-1, 0], [1, 0]].map(([s]) => <Bar key={s} p={[s * (sw / 2 - sf - 0.003), sh / 2, 0]} s={[0.006, sh - 2 * sf, 0.022]} c={PANE} />)}
-            {[0, 1].map((k) => <Bar key={k} p={[0, k ? sh - sf - 0.003 : sf + 0.003, 0]} s={[sw - 2 * sf, 0.006, 0.022]} c={PANE} />)}
-            {(n === 1 || i < n - 1 || n % 2 === 0) && [1, -1].map((z) => <group key={z} position={[open * (sw / 2 - sf / 2), Math.min(sh * 0.45, Math.max(0.2, 1.05 - sill)), z * (t * 0.36 + 0.004)]}>
-              <Bar p={[0, 0, 0]} s={[0.024, 0.07, 0.008]} c="#d4d6d8" /><Bar p={[0, -0.045, z * 0.02]} s={[0.018, 0.12, 0.012]} c="#d4d6d8" />
-            </group>)}
-          </group>
-        )
-      })}
-      {sill > 0.3 && [1, -1].map((z) => <Bar key={z} p={[0, -0.012, z * (thick / 2 + 0.02)]} s={[w + 0.1, 0.03, 0.18 + 0.04 * z]} />)}
+      <Baked deps={[w, sill, top, thick, fancy]}>
+        <Ring w={w} h={h} f={f} t={t} />
+        {Array.from({ length: n - 1 }, (_, q) => q + 1).map((i) => <group key={i} position={[-iw / 2 + sw * (i + 0.5), f, 0]}><Sash w={sw} h={sh} t={t} at={at} fancy={fancy} open={i % 2 === 0 ? 1 : -1} handle={i < n - 1 || n % 2 === 0} /></group>)}
+        {sill > 0.3 && [1, -1].map((z) => <Bar key={z} p={[0, -0.012, z * (thick / 2 + 0.02)]} s={[w + 0.1, 0.03, 0.18 + 0.04 * z]} />)}
+      </Baked>
+      <group ref={turn} position={[-iw / 2, f, 0]}><group ref={tilt}><group position={[sw / 2, 0, 0]}><Baked deps={[w, sill, top, thick, fancy]}><Sash w={sw} h={sh} t={t} at={at} fancy={fancy} open={1} handle /></Baked></group></group></group>
+      <mesh visible={false} position={[0, h / 2, 0]} onClick={cycle} userData={{ interact: { type: 'window', key: keyId } }}><boxGeometry args={[w, h, 0.1]} /><meshBasicMaterial /></mesh>
     </group>
   )
 }
@@ -145,7 +157,7 @@ function DoorMesh({ w, top, thick, state, hinge, swing, glass, slide, keyId, fan
   )
 }
 
-/** Every window and door of the flat: frames, glass, door leaves (closed / half open / open), click targets for the "Doors & windows" mode. */
+/** Every window and door of the flat: frames, glass, sashes and door leaves (closed / tilted or half open / open), click targets for the "Doors & windows" mode. */
 export function Openings() {
   const nodes = useStore((s) => s.nodes)
   const walls = useAllWalls()
@@ -157,6 +169,8 @@ export function Openings() {
   const sel = useStore((s) => s.selOpening)
   const fancy = useUI((s) => s.quality) === 'high'
   const sides = useMemo(() => wallSides(walls, nodes), [walls, nodes])
+  const live = mode === 'view' || mode === 'sun' || mode === 'wifi' || mode === 'climate' // doors and windows open with a click; while walking with E
+  const indoor = (id: string | null | undefined) => !!id && rooms.find((r) => r.id === id)?.floor !== 'loggia'
   const editing = mode === 'openings' || (mode === 'walls' && wallTool === 'move')
   const canSelect = mode === 'openings' ? tool === 'select' : mode === 'walls' && wallTool === 'move'
 
@@ -180,9 +194,9 @@ export function Openings() {
             <group key={key} ref={attach(o.rail ? null : w.id, 'on')} position={[cx, 0, cz]} rotation={[0, -ang, 0]}>
               {o.rail ? <Baked deps={[width]}><Railing w={width} /></Baked>
                 : o.kind === 'window'
-                ? <Baked deps={[width, o.sill, o.top, thick, fancy]}><WindowMesh w={width} sill={o.sill} top={o.top} thick={thick} fancy={fancy} /></Baked>
+                ? <WindowMesh w={width} sill={o.sill} top={o.top} thick={thick} fancy={fancy} state={cfg?.state ?? 0} into={indoor(sides[w.id]?.[0]) || !indoor(sides[w.id]?.[1]) ? 1 : -1} keyId={key} interactive={live} />
                 : mode === 'utilities' ? null /* a door leaf would hide the wires and the panel behind it */
-                : <DoorMesh w={width} top={o.top} thick={thick} state={state} hinge={hinge} swing={swing} glass={o.glass} slide={cfg?.slide} keyId={key} fancy={fancy} interactive={mode === 'view' || mode === 'sun' || mode === 'wifi'} entrance={!o.glass && (w.thick / PX_PER_M >= 0.21 || !sides[w.id]?.[0] || !sides[w.id]?.[1])} />}
+                : <DoorMesh w={width} top={o.top} thick={thick} state={state} hinge={hinge} swing={swing} glass={o.glass} slide={cfg?.slide} keyId={key} fancy={fancy} interactive={live} entrance={!o.glass && (w.thick / PX_PER_M >= 0.21 || !sides[w.id]?.[0] || !sides[w.id]?.[1])} />}
               {editing && ((hi: number) => (
                 <>
                   <mesh position={[0, (o.sill + hi) / 2, 0]} onPointerDown={canSelect ? (e) => { e.stopPropagation(); useStore.getState().select(null); useStore.getState().selectOpening({ wall: w.id, i }) } : undefined}>

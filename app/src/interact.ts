@@ -14,6 +14,7 @@ export function interactAhead(camera: THREE.Camera, scene: THREE.Scene): boolean
     if (!data) { if ((h.object as THREE.Mesh).material && ((h.object as THREE.Mesh).material as THREE.Material).transparent) continue; return false } // something solid is in the way
     const s = useStore.getState()
     if (data.type === 'door' && data.key) { const c = s.doorState[data.key]; s.setDoor(data.key, { state: (((c?.state ?? 1) + 1) % 3) as 0 | 1 | 2 }); return true }
+    if (data.type === 'window' && data.key) { s.setDoor(data.key, { state: (((s.doorState[data.key]?.state ?? 0) + 1) % 3) as 0 | 1 | 2 }); return true }
     if (data.type === 'switch' && data.rooms) { for (const r of data.rooms) s.toggleLight(r, data.group ?? 'main'); return true }
     return false
   }

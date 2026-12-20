@@ -365,3 +365,17 @@ a.btn { text-decoration: none; margin-top: 7px; }
 /* ───────── floor heating ───────── */
 .lbl.net.heat { background: #a6330be6; } .heat-view { flex: none; } .heat-view button { min-width: 42px; } .heat-tools { flex-wrap: nowrap; } .heat-tools button { font-size: 12.5px; padding: 4px 5px; }
 .tools .side-body > .seg { flex: none; }
+
+/* ───────── climate ───────── */
+.clim-n { font: 600 11px system-ui; font-variant-numeric: tabular-nums; color: #161b22; background: #ffffffb8; border-radius: 6px; padding: 1px 5px; white-space: nowrap; }
+.lbl.net.clim-cool { background: #1d63b8; font-size: 13px; } .lbl.net.clim-heat { background: #b8451a; font-size: 13px; }
+.clim-target { display: flex; align-items: center; gap: 8px; } .clim-target .ibtn { width: 44px; height: 44px; border: 1px solid var(--line); background: var(--card); font-size: 22px; line-height: 1; } .clim-target label { flex: 1; display: grid; justify-items: center; } .clim-target output { font-size: 34px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; } .clim-target input { width: 100%; } .clim-target.off output { color: var(--muted); }
+.clim-now { margin: 0; display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+.clim-time { display: flex; align-items: center; gap: 8px; } .clim-time > span { flex: 1; } .clim-time b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; } .clim-time small { font-size: 11.5px; }
+.clim-course { width: 100%; } .clim-course path { fill: none; stroke-linejoin: round; } .clim-course .main { stroke: var(--accent); stroke-width: 2; } .clim-course .other { stroke: var(--muted); stroke-width: 1; opacity: .55; } .clim-course .goal { stroke: var(--text); stroke-width: 1; stroke-dasharray: 3 3; opacity: .6; } .clim-course text { font: 10px system-ui; fill: var(--muted); }
+.clim-out span { display: flex; justify-content: space-between; align-items: baseline; } .clim-out output { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.clim-sun { display: flex; align-items: center; gap: 4px; background: #ffd257; color: #3a2a00; border-radius: 999px; padding: 4px 9px; font: 700 12px system-ui; box-shadow: 0 0 22px #ffd257aa; }
+.clim-more { display: flex; flex-direction: column; gap: 7px; padding-top: 5px; }
+.lbl.net.clim-heat.small { font-size: 11px; } .clim-warm { display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 7px; } .clim-warm .btn { justify-content: center; }
+.clim-heat-of { font-size: 12px; } .clim-heat-of summary { cursor: pointer; padding: 2px 0; } .clim-heat-of ul { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; }
+.clim-heat-of li { display: grid; grid-template-columns: minmax(0, 1fr) 84px 58px; gap: 8px; align-items: center; } .wifi-rooms .clim-heat-of i { position: relative; display: block; height: 8px; margin: 0; background: linear-gradient(var(--muted), var(--muted)) 50% 0 / 1px 100% no-repeat; } .wifi-rooms .clim-heat-of u { position: absolute; top: 1px; bottom: 1px; min-width: 2px; border-radius: 2px; } .clim-heat-of .in { left: 50%; background: #dd6a33; } .clim-heat-of .out { right: 50%; background: #3f7fd0; } .wifi-rooms .clim-heat-of em { text-align: right; font-variant-numeric: tabular-nums; }
