@@ -156,7 +156,7 @@ export function FurnPanel({ sel }: { sel: Furn }) {
   const cmv = (v: number) => Math.round(v * 100)
   const wide = sel.type === 'kitchen' || sel.type === 'wardrobe'
   const range = (base: number, lo: number, hi: number): [number, number] => [Math.round(Math.max(0.2, base * lo) * 100), Math.round(base * hi * 100)]
-  const [wMin, wMax] = wide ? [60, 450] : sel.type === 'shelf' ? [30, 240] : sel.type === 'vanity' ? [40, 240] : sel.type === 'wc' ? [36, 100] : range(cat.w, 0.5, 2)
+  const [wMin, wMax] = wide ? [60, 450] : sel.type === 'wallCabinet' ? [40, 320] : sel.type === 'shelf' ? [30, 240] : sel.type === 'vanity' ? [40, 240] : sel.type === 'wc' ? [36, 100] : range(cat.w, 0.5, 2)
   const [dMin, dMax] = range(cat.d, 0.5, 2)
   const [hMin, hMax] = range(cat.h, 0.5, 1.6)
   const presetIdx = presets?.findIndex((p) => Math.abs(p.w - size.w) < 0.005 && Math.abs(p.d - size.d) < 0.005 && (p.h === undefined || Math.abs(p.h - size.h) < 0.005)) ?? -1
@@ -184,7 +184,8 @@ export function FurnPanel({ sel }: { sel: Furn }) {
             const p = presets[+e.target.value]
             if (!p) return
             const ceilScreen = sel.type === 'projectorScreen' && !(sel.style ?? 'ceilingOpen').startsWith('wall') && p.h !== undefined
-            patch(ceilScreen ? { w: p.w, d: p.d, h: p.h, y: Math.max(0.2, +(CEILING - p.h!).toFixed(2)) } : { w: p.w, d: p.d, h: p.h })
+            const ceilCab = sel.type === 'wallCabinet' && p.h !== undefined && (sel.y ?? cat.mountAt ?? 0) + size.h >= CEILING - 0.04
+            patch(ceilScreen || ceilCab ? { w: p.w, d: p.d, h: p.h, y: Math.max(0.2, +(CEILING - p.h!).toFixed(2)) } : { w: p.w, d: p.d, h: p.h })
           }}>
             {presetIdx < 0 && <option value={-1}>Custom</option>}
             {presets.map((p, k) => <option key={p.label} value={k}>{p.label} ({cmv(p.w)}×{cmv(p.d)})</option>)}
@@ -215,6 +216,11 @@ export function FurnPanel({ sel }: { sel: Furn }) {
           </div>
         )
       })()}
+      {sel.type === 'wallCabinet' && (
+        <div className="row2">
+          <button onClick={() => patch({ y: Math.max(0.2, +(CEILING - size.h).toFixed(2)) })}>▲ Snap to ceiling</button>
+        </div>
+      )}
       <label className="row">Finish
         <select value={sel.finish ?? ''} onChange={(e) => patch({ finish: (e.target.value || undefined) as Furn['finish'] })}>
           <option value="">Default</option>
@@ -223,9 +229,10 @@ export function FurnPanel({ sel }: { sel: Furn }) {
       </label>
       <Slider label="Width" v={cmv(size.w)} min={wMin} max={wMax} on={(x) => patch({ w: x })} />
       <Slider label="Depth" v={cmv(size.d)} min={dMin} max={dMax} on={(x) => patch({ d: x })} />
-      {(!isWallMounted(sel.type) || sel.type === 'projectorScreen') && sel.type !== 'rug' && <Slider label="Height" v={cmv(size.h)} min={hMin} max={hMax} on={(x) => {
+      {(!isWallMounted(sel.type) || sel.type === 'projectorScreen' || sel.type === 'wallCabinet') && sel.type !== 'rug' && <Slider label="Height" v={cmv(size.h)} min={hMin} max={hMax} on={(x) => {
         const ceilScreen = sel.type === 'projectorScreen' && !(sel.style ?? 'ceilingOpen').startsWith('wall')
-        patch(ceilScreen ? { h: x, y: Math.max(0.2, +(CEILING - x).toFixed(2)) } : { h: x })
+        const ceilCab = sel.type === 'wallCabinet' && (sel.y ?? cat.mountAt ?? 0) + size.h >= CEILING - 0.04
+        patch(ceilScreen || ceilCab ? { h: x, y: Math.max(0.2, +(CEILING - x).toFixed(2)) } : { h: x })
       }} />}
       {isWallMounted(sel.type) && <Slider label="Mounted at" v={cmv(sel.y ?? CATALOG[sel.type].mountAt ?? (sel.type === 'ac' ? 2.25 : sel.type === 'shelf' ? 1.5 : sel.type === 'towelWarmer' ? 1.0 : 0.9))} min={20} max={265} on={(x) => patch({ y: x })} />}
       <div>

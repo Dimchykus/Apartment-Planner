@@ -1116,6 +1116,55 @@ function ProjectorScreen({ color, style }: { color: string; style?: string }) {
   </>)
 }
 
+/** Ceiling-hung upper wall cabinet (120×38×48 cm default, flush under 270 cm ceiling). Front faces +z. */
+function WallCabinet({ color, style, w = 1.2 }: { color: string; style?: string; w?: number }) {
+  const W = 1.2, H = 0.48, D = 0.38, f = D / 2
+  const n = Math.max(1, Math.min(5, Math.round(w / 0.55))), dw = (W - 0.024) / n
+  if (style === 'lift') return (<>
+    <B p={[0, H / 2, -0.01]} s={[W, H, D - 0.02]} c={color} r={0.005} rough={0.45} />
+    <Bx p={[0, H / 2, f - 0.019]} s={[W - 0.022, H - 0.022, 0.003]} c={GAP} tex="plain" />
+    {n <= 2 ? (
+      <Front p={[0, H / 2, f]} w={W - 0.016} h={H - 0.016} c={color} />
+    ) : (
+      [-W / 4, W / 4].map((x) => <Front key={x} p={[x, H / 2, f]} w={W / 2 - 0.012} h={H - 0.016} c={color} />)
+    )}
+    <Bx p={[0, 0.024, f + 0.004]} s={[0.16, 0.01, 0.008]} c={DARK} metal={0.65} rough={0.35} />
+    <Bx p={[0, 0.002, -0.05]} s={[W - 0.12, 0.006, 0.026]} c="#ffe9c8" glow="#ffd9a0" gi={1.3} />
+  </>)
+  if (style === 'glass') return (<>
+    {/* Open carcass + interior shelf behind tinted glass doors */}
+    <Bx p={[0, H / 2, -D / 2 + 0.008]} s={[W, H, 0.016]} c={shade(color, 0.88)} rough={0.6} />
+    {[-W / 2 + 0.01, W / 2 - 0.01].map((x) => <Bx key={x} p={[x, H / 2, -0.008]} s={[0.02, H, D - 0.016]} c={color} rough={0.5} />)}
+    {[0.01, H - 0.01].map((y) => <Bx key={y} p={[0, y, -0.008]} s={[W - 0.04, 0.02, D - 0.016]} c={color} rough={0.5} />)}
+    <Bx p={[0, H / 2, -0.02]} s={[W - 0.04, 0.016, D - 0.06]} c={shade(color, 0.92)} rough={0.55} />
+    <Bx p={[0, H - 0.022, -0.04]} s={[W - 0.1, 0.005, 0.02]} c="#fff1d8" glow="#ffd9a0" gi={0.9} />
+    {Array.from({ length: n }, (_, i) => {
+      const cx = -(W - 0.024) / 2 + (i + 0.5) * dw
+      return (
+        <group key={i} position={[cx, H / 2, f - 0.008]}>
+          {[-1, 1].map((s) => <Bx key={'v' + s} p={[s * (dw / 2 - 0.016), 0, 0]} s={[0.022, H - 0.016, 0.018]} c={DARK} metal={0.6} rough={0.35} />)}
+          {[-1, 1].map((s) => <Bx key={'h' + s} p={[0, s * (H / 2 - 0.018), 0]} s={[dw - 0.01, 0.022, 0.018]} c={DARK} metal={0.6} rough={0.35} />)}
+          <Bx p={[0, 0, 0]} s={[dw - 0.054, H - 0.058, 0.006]} c="#39444c" rough={0.08} metal={0.15} alpha={0.38} />
+        </group>
+      )
+    })}
+  </>)
+  return (<>
+    <B p={[0, H / 2, -0.01]} s={[W, H, D - 0.02]} c={color} r={0.005} rough={0.45} />
+    <Bx p={[0, H / 2, f - 0.019]} s={[W - 0.022, H - 0.022, 0.003]} c={GAP} tex="plain" />
+    {Array.from({ length: n }, (_, i) => {
+      const cx = -(W - 0.024) / 2 + (i + 0.5) * dw
+      const hx = cx + (i % 2 === 0 ? dw / 2 - 0.038 : -dw / 2 + 0.038)
+      return (
+        <group key={i}>
+          <Front p={[cx, H / 2, f]} w={dw} h={H - 0.016} c={color} />
+          {style === 'handles' && <B p={[n === 1 ? cx + dw / 2 - 0.038 : hx, 0.1, f + 0.007]} s={[0.01, 0.12, 0.014]} c={DARK} r={0.003} metal={0.65} rough={0.35} />}
+        </group>
+      )
+    })}
+  </>)
+}
+
 /** Model of a newer catalog item, or null when the type is not one of these. */
 export function MoreModel({ type, color, style, w, h }: { type: FType; color: string; style?: string; w?: number; h?: number }) {
   const p = { color, style }
@@ -1166,6 +1215,7 @@ export function MoreModel({ type, color, style, w, h }: { type: FType; color: st
     case 'simCockpit': return <SimCockpit {...p} />
     case 'projector': return <Projector {...p} />
     case 'projectorScreen': return <ProjectorScreen {...p} />
+    case 'wallCabinet': return <WallCabinet {...p} w={w} />
     default: return null
   }
 }
