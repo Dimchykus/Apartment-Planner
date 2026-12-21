@@ -194,11 +194,27 @@ export function FurnPanel({ sel }: { sel: Furn }) {
       )}
       {styles && (
         <label className="row">Type
-          <select value={sel.style ?? styles[0].id} onChange={(e) => patch({ style: e.target.value })}>
+          <select value={sel.type === 'shower' ? (sel.style ?? styles[0].id).split(':')[0] : (sel.style ?? styles[0].id)} onChange={(e) => {
+            if (sel.type === 'shower') {
+              const mods = (sel.style ?? '').split(':').slice(1)
+              patch({ style: [e.target.value, ...mods].join(':') })
+            } else patch({ style: e.target.value })
+          }}>
             {styles.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
           </select>
         </label>
       )}
+      {sel.type === 'shower' && (() => {
+        const parts = (sel.style ?? 'cornerSlide').split(':')
+        const base = parts[0] || 'cornerSlide', isL = parts.includes('L'), isOpen = parts.includes('open')
+        const setMod = (nextL: boolean, nextOpen: boolean) => patch({ style: [base, ...(nextL ? ['L'] : []), ...(nextOpen && base !== 'walkIn' ? ['open'] : [])].join(':') })
+        return (
+          <div className="row2">
+            <button onClick={() => setMod(!isL, isOpen)}>⇄ Side: {isL ? 'Left' : 'Right'}</button>
+            {base !== 'walkIn' && <button onClick={() => setMod(isL, !isOpen)}>{isOpen ? 'Close door' : 'Open door'}</button>}
+          </div>
+        )
+      })()}
       {sel.type === 'projectorScreen' && (() => {
         const cur = sel.style ?? 'ceilingOpen'
         const isWall = cur.startsWith('wall')

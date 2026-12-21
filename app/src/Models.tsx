@@ -1,4 +1,5 @@
 import { useContext } from 'react'
+import * as THREE from 'three'
 import type { FType } from './store'
 import { kitchenPlan } from './catalog'
 import { MoreModel } from './ModelsMore'
@@ -808,23 +809,221 @@ function Washer({ color }: P) {
     <Bx p={[-0.2, 0.06, 0.2885]} s={[0.12, 0.06, 0.003]} c={shade(color, 0.93)} rough={0.3} />
   </>)
 }
-function Shower({ color }: P) {
-  const g = { ...GLASS, c: color }
-  return (<>
+const SHOWER_GEO = new Map<string, THREE.BufferGeometry>()
+function trayGeo(key: string, make: (s: THREE.Shape) => void, depth = 0.04): THREE.BufferGeometry {
+  let g = SHOWER_GEO.get(key)
+  if (!g) {
+    const s = new THREE.Shape()
+    make(s)
+    g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 32 })
+    g.rotateX(Math.PI / 2)
+    SHOWER_GEO.set(key, g)
+  }
+  return g
+}
+function arcGlass(key: string, r: number, h: number, start: number, len: number): THREE.BufferGeometry {
+  let g = SHOWER_GEO.get(key)
+  if (!g) { g = new THREE.CylinderGeometry(r, r, h, 32, 1, true, start, len); SHOWER_GEO.set(key, g) }
+  return g
+}
+
+function Shower({ color, style }: PS) {
+  const tokens = (style ?? 'cornerSlide').split(':')
+  const kind = tokens[0] || 'cornerSlide'
+  const flip = tokens.includes('L')
+  const open = tokens.includes('open')
+  const sx = flip ? -1 : 1
+  const g = { ...GLASS, c: color, side: true }
+  const isPent = kind === 'pentagon', isQuad = kind === 'quadrant'
+  const isNiche = kind.startsWith('niche'), isWalk = kind === 'walkIn'
+
+  // Standard shower column, mixer, handheld hose & shelf on the -z back wall
+  const fixtures = (<>
+    <Tube pts={[[-0.1 * sx, 1.05, -0.43], [-0.1 * sx, 1.92, -0.43], [-0.1 * sx, 1.97, -0.38], [-0.1 * sx, 1.97, -0.16]]} r={0.011} {...CHROME} />
+    <Cy p={[-0.1 * sx, 1.95, -0.14]} r={0.12} h={0.012} seg={40} {...CHROME} />
+    <Bx p={[-0.1 * sx, 1.08, -0.42]} s={[0.26, 0.045, 0.05]} {...CHROME} />
+    {[-1, 1].map((s) => <Cy key={s} p={[-0.1 * sx + s * 0.14, 1.08, -0.42]} rot={[0, 0, X]} r={0.024} h={0.04} {...CHROME} />)}
+    <Tube pts={[[-0.1 * sx, 1.05, -0.41], [-0.16 * sx, 0.7, -0.36], [-0.04 * sx, 0.62, -0.36], [0.02 * sx, 1.2, -0.39], [0.02 * sx, 1.5, -0.4]]} r={0.006} {...CHROME} />
+    <Cy p={[0.02 * sx, 1.54, -0.37]} rot={[1.1, 0, 0]} r={0.045} h={0.018} {...CHROME} />
+    <Bx p={[0.24 * sx, 1.15, -0.39]} s={[0.24, 0.012, 0.09]} {...MATT} />
+    {[[0.16, '#c98a6a', 0.16], [0.23, '#f1ede4', 0.19], [0.3, '#6f8f86', 0.14]].map(([x, c, h]) => <Cy key={x as number} p={[(x as number) * sx, 1.156 + (h as number) / 2, -0.39]} r={0.026} h={h as number} c={c as string} rough={0.35} tex="plain" />)}
+  </>)
+
+  // Tray & drain
+  const tray = isPent ? (<>
+    <Geo g={trayGeo('pent' + sx, (s) => {
+      const pts: [number, number][] = [[-0.45 * sx, -0.45], [0.45 * sx, -0.45], [0.45 * sx, 0.02], [0.02 * sx, 0.45], [-0.45 * sx, 0.45]]
+      if (flip) pts.reverse()
+      s.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(([x, y]) => s.lineTo(x, y)); s.closePath()
+    })} p={[0, 0.04, 0]} c="#f2f2f0" rough={0.3} />
+    <Cy p={[-0.12 * sx, 0.043, -0.18]} r={0.045} h={0.004} seg={24} {...STEEL} />
+  </>) : isQuad ? (<>
+    <Geo g={trayGeo('quad' + sx, (s) => {
+      if (!flip) { s.moveTo(-0.45, -0.45); s.lineTo(0.45, -0.45); s.absarc(-0.45, -0.45, 0.9, 0, Math.PI / 2, false); s.closePath() }
+      else { s.moveTo(0.45, -0.45); s.lineTo(0.45, 0.45); s.absarc(0.45, -0.45, 0.9, Math.PI / 2, Math.PI, false); s.closePath() }
+    })} p={[0, 0.04, 0]} c="#f2f2f0" rough={0.3} />
+    <Cy p={[-0.16 * sx, 0.043, -0.18]} r={0.045} h={0.004} seg={24} {...STEEL} />
+  </>) : (<>
     <B p={[0, 0.02, 0]} s={[0.9, 0.04, 0.9]} c="#f2f2f0" r={0.008} rough={0.3} tex="plain" />
     <Bx p={[0, 0.0405, 0]} s={[0.82, 0.002, 0.82]} c="#e4e5e4" rough={0.5} />
     <Bx p={[0, 0.043, -0.3]} s={[0.5, 0.003, 0.05]} {...STEEL} />
-    <Bx p={[0, 1.02, 0.44]} s={[0.88, 1.94, 0.008]} {...g} /><Bx p={[0.44, 1.02, 0]} s={[0.008, 1.94, 0.88]} {...g} />
-    {[[0, 0.44, 0.9, 0.016], [0.44, 0, 0.016, 0.9]].flatMap(([x, z, a, b], i) => [0.05, 1.99].map((y) => <Bx key={i + '' + y} p={[x, y, z]} s={[a, 0.022, b]} {...MATT} />))}
-    {[[0.44, 0.44], [-0.44, 0.44], [0.44, -0.44]].map(([x, z], i) => <Bx key={i} p={[x, 1.02, z]} s={[0.018, 1.96, 0.018]} {...MATT} />)}
-    <Bx p={[0.05, 1.02, 0.44]} s={[0.014, 1.94, 0.016]} {...MATT} /><Handle p={[-0.02, 1.05, 0.445]} w={0.3} up c={DARK} />
-    <Tube pts={[[-0.1, 1.05, -0.43], [-0.1, 1.92, -0.43], [-0.1, 1.97, -0.38], [-0.1, 1.97, -0.16]]} r={0.011} {...CHROME} />
-    <Cy p={[-0.1, 1.95, -0.14]} r={0.12} h={0.012} seg={40} {...CHROME} />
-    <Bx p={[-0.1, 1.08, -0.42]} s={[0.26, 0.045, 0.05]} {...CHROME} />{[-1, 1].map((s) => <Cy key={s} p={[-0.1 + s * 0.14, 1.08, -0.42]} rot={[0, 0, X]} r={0.024} h={0.04} {...CHROME} />)}
-    <Tube pts={[[-0.1, 1.05, -0.41], [-0.16, 0.7, -0.36], [-0.04, 0.62, -0.36], [0.02, 1.2, -0.39], [0.02, 1.5, -0.4]]} r={0.006} {...CHROME} /><Cy p={[0.02, 1.54, -0.37]} rot={[1.1, 0, 0]} r={0.045} h={0.018} {...CHROME} />
-    <Bx p={[0.28, 1.15, -0.39]} s={[0.24, 0.012, 0.09]} {...MATT} />
-    {[[0.2, '#c98a6a', 0.16], [0.27, '#f1ede4', 0.19], [0.34, '#6f8f86', 0.14]].map(([x, c, h]) => <Cy key={x as number} p={[x as number, 1.156 + (h as number) / 2, -0.39]} r={0.026} h={h as number} c={c as string} rough={0.35} tex="plain" />)}
   </>)
+
+  // Helper: metallic hinge pair on a vertical axis
+  const hinges = (x: number, z: number) => [0.34, 1.66].map((y) => <Bx key={y} p={[x, y, z]} s={[0.026, 0.06, 0.026]} {...MATT} />)
+  // Helper: sliding roller pair on top track
+  const rollers = (x0: number, x1: number, z: number, alongZ = false) => [x0, x1].map((v, i) => (
+    <Cy key={i} p={alongZ ? [z, 1.985, v] : [v, 1.985, z]} rot={alongZ ? [0, 0, X] : [X, 0, 0]} r={0.015} h={0.014} seg={14} {...CHROME} />
+  ))
+  // Helper: fixed glass wall along +x (or -x when flipped)
+  const sideWall = (<>
+    <Bx p={[0.44 * sx, 1.02, 0]} s={[0.008, 1.94, 0.88]} {...g} />
+    {[0.05, 1.99].map((y) => <Bx key={y} p={[0.44 * sx, y, 0]} s={[0.016, 0.022, 0.9]} {...MATT} />)}
+    {[0.44, -0.44].map((z) => <Bx key={z} p={[0.44 * sx, 1.02, z]} s={[0.018, 1.96, 0.018]} {...MATT} />)}
+  </>)
+  // Helper: front sliding enclosure (used by cornerSlide & nicheSlide)
+  const frontSlide = (() => {
+    const shift = open ? 0.34 * sx : 0
+    return (<>
+      {[0.05, 1.99].map((y) => <Bx key={y} p={[0, y, 0.44]} s={[0.9, 0.024, 0.026]} {...MATT} />)}
+      {[-0.44, 0.44].map((x) => <Bx key={x} p={[x, 1.02, 0.44]} s={[0.018, 1.96, 0.022]} {...MATT} />)}
+      {/* Fixed pane on +sx side */}
+      <Bx p={[0.22 * sx, 1.02, 0.434]} s={[0.44, 1.93, 0.008]} {...g} />
+      {/* Sliding door on -sx side (slides over fixed pane when open) */}
+      <group position={[shift, 0, 0]}>
+        <Bx p={[-0.21 * sx, 1.02, 0.448]} s={[0.46, 1.93, 0.008]} {...g} />
+        <Bx p={[-0.435 * sx, 1.02, 0.448]} s={[0.012, 1.93, 0.014]} {...MATT} />
+        {rollers(-0.36 * sx, -0.06 * sx, 0.448)}
+        <Handle p={[-0.35 * sx, 1.05, 0.454]} w={0.28} up c={DARK} />
+      </group>
+    </>)
+  })()
+  // Helper: front hinged enclosure (used by cornerHinge & nicheHinge)
+  const frontHinge = (() => {
+    const ang = open ? -1.05 * sx : 0
+    return (<>
+      <Bx p={[-0.44 * sx, 1.02, 0.44]} s={[0.018, 1.96, 0.018]} {...MATT} />
+      <Bx p={[0.44 * sx, 1.02, 0.44]} s={[0.018, 1.96, 0.018]} {...MATT} />
+      {/* Fixed narrow side panel on +sx */}
+      <Bx p={[0.3 * sx, 1.02, 0.44]} s={[0.28, 1.94, 0.008]} {...g} />
+      <Bx p={[0.16 * sx, 1.02, 0.44]} s={[0.014, 1.94, 0.016]} {...MATT} />
+      {/* Hinged pivot door swinging outward from -0.43*sx */}
+      <group position={[-0.43 * sx, 0, 0.44]} rotation={[0, ang, 0]}>
+        {hinges(0.01 * sx, 0)}
+        <Bx p={[0.29 * sx, 1.02, 0]} s={[0.58, 1.93, 0.008]} {...g} />
+        <Bx p={[0.575 * sx, 1.02, 0]} s={[0.01, 1.93, 0.012]} {...MATT} />
+        <Handle p={[0.51 * sx, 1.05, 0.008]} w={0.3} up c={DARK} />
+      </group>
+    </>)
+  })()
+  // Helper: front bi-fold accordion door (used by cornerFold & nicheFold)
+  const frontFold = (() => {
+    const a = open ? 1.25 : 0.12
+    const w = 0.42
+    return (<>
+      {[0.05, 1.99].map((y) => <Bx key={y} p={[0, y, 0.44]} s={[0.9, 0.02, 0.02]} {...MATT} />)}
+      {[-0.44, 0.44].map((x) => <Bx key={x} p={[x, 1.02, 0.44]} s={[0.018, 1.96, 0.018]} {...MATT} />)}
+      <group position={[-0.43 * sx, 0, 0.44]} rotation={[0, a * sx, 0]}>
+        {hinges(0.01 * sx, 0)}
+        <Bx p={[(w / 2) * sx, 1.02, 0]} s={[w, 1.92, 0.008]} {...g} />
+        <group position={[w * sx, 0, 0]} rotation={[0, -2 * a * sx, 0]}>
+          {hinges(0, 0)}
+          <Bx p={[(w / 2) * sx, 1.02, 0]} s={[w, 1.92, 0.008]} {...g} />
+          <Handle p={[(w - 0.06) * sx, 1.05, 0.008]} w={0.26} up c={DARK} />
+        </group>
+      </group>
+    </>)
+  })()
+
+  let glass = null
+  if (isWalk) {
+    glass = (<>
+      {/* Open walk-in frameless glass screen on -sx side + overhead stabilizer bar */}
+      <Bx p={[-0.44 * sx, 1.02, 0.44]} s={[0.018, 1.96, 0.02]} {...MATT} />
+      <Bx p={[-0.16 * sx, 1.02, 0.44]} s={[0.56, 1.94, 0.01]} {...g} />
+      <Bx p={[-0.16 * sx, 0.05, 0.44]} s={[0.56, 0.016, 0.016]} {...MATT} />
+      <Cy p={[0.1 * sx, 1.96, 0.0]} rot={[X, 0, 0]} r={0.009} h={0.88} seg={12} {...MATT} />
+    </>)
+  } else if (isNiche) {
+    glass = kind === 'nicheHinge' ? frontHinge : kind === 'nicheFold' ? frontFold : frontSlide
+  } else if (kind === 'cornerDouble') {
+    const sh = open ? 0.32 : 0
+    glass = (<>
+      {[0.05, 1.99].map((y) => <group key={y}>
+        <Bx p={[0, y, 0.44]} s={[0.9, 0.024, 0.026]} {...MATT} />
+        <Bx p={[0.44 * sx, y, 0]} s={[0.026, 0.024, 0.9]} {...MATT} />
+      </group>)}
+      {[[-0.44 * sx, 0.44], [0.44 * sx, -0.44]].map(([x, z], i) => <Bx key={i} p={[x, 1.02, z]} s={[0.018, 1.96, 0.018]} {...MATT} />)}
+      {/* Fixed panels near the two walls */}
+      <Bx p={[-0.22 * sx, 1.02, 0.434]} s={[0.44, 1.93, 0.008]} {...g} />
+      <Bx p={[0.434 * sx, 1.02, -0.22]} s={[0.008, 1.93, 0.44]} {...g} />
+      {/* Front sliding door meeting at corner (0.44*sx, 0.44) */}
+      <group position={[-sh * sx, 0, 0]}>
+        <Bx p={[0.21 * sx, 1.02, 0.448]} s={[0.45, 1.93, 0.008]} {...g} />
+        {rollers(0.06 * sx, 0.36 * sx, 0.448)}
+        <Handle p={[0.35 * sx, 1.05, 0.454]} w={0.26} up c={DARK} />
+      </group>
+      {/* Side sliding door meeting at corner */}
+      <group position={[0, 0, -sh]}>
+        <Bx p={[0.448 * sx, 1.02, 0.21]} s={[0.008, 1.93, 0.45]} {...g} />
+        {rollers(0.06, 0.36, 0.448 * sx, true)}
+        <group position={[0.454 * sx, 1.05, 0.35]} rotation={[0, X * sx, 0]}><Handle p={[0, 0, 0]} w={0.26} up c={DARK} /></group>
+      </group>
+    </>)
+  } else if (kind === 'cornerHingeSide') {
+    const ang = open ? 1.05 * sx : 0
+    glass = (<>
+      {/* Fixed glass front wall */}
+      <Bx p={[0, 1.02, 0.44]} s={[0.88, 1.94, 0.008]} {...g} />
+      {[0.05, 1.99].map((y) => <Bx key={y} p={[0, y, 0.44]} s={[0.9, 0.022, 0.016]} {...MATT} />)}
+      {[[-0.44 * sx, 0.44], [0.44 * sx, 0.44], [0.44 * sx, -0.44]].map(([x, z], i) => <Bx key={i} p={[x, 1.02, z]} s={[0.018, 1.96, 0.018]} {...MATT} />)}
+      {/* Fixed narrow side strip + hinged door on side wall */}
+      <Bx p={[0.44 * sx, 1.02, 0.3]} s={[0.008, 1.94, 0.28]} {...g} />
+      <Bx p={[0.44 * sx, 1.02, 0.16]} s={[0.016, 1.94, 0.014]} {...MATT} />
+      <group position={[0.44 * sx, 0, -0.43]} rotation={[0, ang, 0]}>
+        {hinges(0, 0.01)}
+        <Bx p={[0, 1.02, 0.29]} s={[0.008, 1.93, 0.58]} {...g} />
+        <group position={[0.008 * sx, 1.05, 0.5]} rotation={[0, X * sx, 0]}><Handle p={[0, 0, 0]} w={0.3} up c={DARK} /></group>
+      </group>
+    </>)
+  } else if (isPent) {
+    const ang = open ? -1.0 * sx : 0
+    glass = (<>
+      {/* Two fixed short side panes */}
+      <Bx p={[-0.21 * sx, 1.02, 0.44]} s={[0.46, 1.94, 0.008]} {...g} />
+      <Bx p={[0.44 * sx, 1.02, -0.21]} s={[0.008, 1.94, 0.46]} {...g} />
+      {[[-0.44 * sx, 0.44], [0.02 * sx, 0.44], [0.44 * sx, 0.02], [0.44 * sx, -0.44]].map(([x, z], i) => <Bx key={i} p={[x, 1.02, z]} s={[0.018, 1.96, 0.018]} {...MATT} />)}
+      {/* 45° diagonal hinged door */}
+      <group position={[0.02 * sx, 0, 0.44]} rotation={[0, (Math.PI / 4) * sx + ang, 0]}>
+        {hinges(0.01 * sx, 0)}
+        <Bx p={[0.3 * sx, 1.02, 0]} s={[0.59, 1.93, 0.008]} {...g} />
+        <Handle p={[0.5 * sx, 1.05, 0.008]} w={0.28} up c={DARK} />
+      </group>
+    </>)
+  } else if (isQuad) {
+    const cx = -0.44 * sx, cz = -0.44, baseA = flip ? -Math.PI / 2 : 0
+    const gap = open ? 0.44 : 0.01
+    glass = (<>
+      {[[-0.44 * sx, 0.44], [0.44 * sx, -0.44]].map(([x, z], i) => <Bx key={i} p={[x, 1.02, z]} s={[0.018, 1.96, 0.018]} {...MATT} />)}
+      {/* Top & bottom curved aluminum rails */}
+      {[0.05, 1.99].map((y) => <Geo key={y} g={arcGlass('qrail' + sx, 0.88, 0.024, baseA, Math.PI / 2)} p={[cx, y, cz]} {...MATT} side />)}
+      {/* Two fixed curved side panes */}
+      <Geo g={arcGlass('qfix1' + sx, 0.874, 1.93, baseA, Math.PI / 8)} p={[cx, 1.02, cz]} {...g} />
+      <Geo g={arcGlass('qfix2' + sx, 0.874, 1.93, baseA + (3 * Math.PI) / 8, Math.PI / 8)} p={[cx, 1.02, cz]} {...g} />
+      {/* Two curved sliding doors meeting in the middle of the arc */}
+      <Geo g={arcGlass('qdoor1' + sx + open, 0.888, 1.93, baseA + Math.PI / 8 - gap * 0.5, Math.PI / 8)} p={[cx, 1.02, cz]} {...g} />
+      <Geo g={arcGlass('qdoor2' + sx + open, 0.888, 1.93, baseA + Math.PI / 4 + gap * 0.5, Math.PI / 8)} p={[cx, 1.02, cz]} {...g} />
+      {/* Handles on the two curved doors */}
+      {[-1, 1].map((s) => {
+        const a = baseA + Math.PI / 4 + s * (0.08 + gap * 0.5)
+        return <group key={s} position={[cx + Math.sin(a) * 0.895, 1.05, cz + Math.cos(a) * 0.895]} rotation={[0, a, 0]}><Handle p={[0, 0, 0]} w={0.26} up c={DARK} /></group>
+      })}
+    </>)
+  } else {
+    glass = (<>{sideWall}{kind === 'cornerHinge' ? frontHinge : kind === 'cornerFold' ? frontFold : frontSlide}</>)
+  }
+
+  return (<>{tray}{fixtures}{glass}</>)
 }
 function TowelWarmer({ color, style }: PS) {
   const bars = style === 'minimal' ? [0.22, 0.44, 0.66, 0.84] : [0.14, 0.24, 0.34, 0.44, 0.56, 0.66, 0.76, 0.86]
@@ -1002,7 +1201,7 @@ function Parts({ type, color, w, h, style }: ModelProps) {
     case 'wc': return <Wc color={color} style={style} w={w} />
     case 'vanity': return <Vanity color={color} style={style} w={w} />
     case 'washer': return <Washer color={color} />
-    case 'shower': return <Shower color={color} />
+    case 'shower': return <Shower color={color} style={style} />
     case 'shelf': return <Shelf color={color} />
     case 'tv': return <Tv color={color} />
     case 'mirror': return <Mirror color={color} style={style} />
