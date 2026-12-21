@@ -962,14 +962,12 @@ try {
         for (const d of w.doors) {
           const open = left.get(d.key) ?? sim.rest(d)
           if (side(o, d) > 0 !== side(b, d) > 0 && along(b, d) < d.w / 2) { through++; if (lf.pet(b)) pets++; assert.ok(open > 0.85, `${b.r.name} through ${d.key}, open ${open} (${b.phase}, ${b.step?.label})`) }
-          if (!d.leaf || moved < 1e-4 || b.phase !== 'walk') continue
-          const [[ax, az], [tx, tz]] = d.leaf, len = d.w - 0.07, ux = d.n[1], uz = -d.n[0], h = (ax - d.x) * ux + (az - d.z) * uz > 0 ? -1 : 1, a = open * Math.PI / 2, ex = Math.cos(a) * h * ux + Math.sin(a) * (tx - ax) / len, ez = Math.cos(a) * h * uz + Math.sin(a) * (tz - az) / len
-          const k = Math.max(0, Math.min(len, (b.x - ax) * ex + (b.z - az) * ez)); if (Math.hypot(b.x - ax - ex * k, b.z - az - ez * k) < 0.08) hits.push([b.r.name, d.key, open.toFixed(2), b.step?.label].join(' '))
+          if ((b.phase === 'walk' || b.phase === 'out') && b.y < 0.05 && (lf.pet(b) ? [0.3, 0, -0.25].some((k) => lw.leafDist(d, open, b.x + Math.sin(b.rot) * k, b.z + Math.cos(b.rot) * k) < 0.06) : lw.leafDist(d, open, b.x, b.z) < 0.2)) hits.push([b.r.name, d.key, open.toFixed(2), b.phase, b.step?.label].join(' ')) // standing or walking, the leaf at rest or moving
         }
       }
     }
     assert.ok(through > 40 && pets > 3, `doors are used: ${through}, by pets ${pets}`)
-    assert.deepEqual([...new Set(hits)], [], 'nobody walks into the leaf')
+    assert.deepEqual([...new Set(hits)], [], 'nobody touches the leaf, and it goes through nobody')
     assert.ok(far < 200, 'nobody waits for ever')
   })
   test('Life: two days of eating, sleeping, washing and work, with nobody left starving', () => {

@@ -34,7 +34,7 @@ const NIGHT = 60
 
 /** The same flat gets the same family after a reload. */
 const seeded = (id: string) => { let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 2147483647; return () => (h = (h * 48271) % 2147483647) / 2147483647 }
-const restOf = (d: LifeDoor) => { const st = useStore.getState().doorState[d.key]?.state; return st === undefined ? d.rest : d.glazed ? (st === 2 ? 1 : 0) : st / 2 }
+const restOf = (d: LifeDoor) => { const st = useStore.getState().doorState[d.key]?.state; return st === undefined ? d.rest : d.glazed ? (st === 2 ? 1 : 0) : st ? 1 : 0 } // a door that is ajar stands wide open while people are at home: nobody has to squeeze past it
 let sim: LifeSim | null = null, flat = '', doors = new Map<string, number>()
 export const theLife = () => sim
 /** How far a door stands open because of the residents: 0 = shut … 1 = wide open, undefined = as it was left. Read on every frame by the doors. */

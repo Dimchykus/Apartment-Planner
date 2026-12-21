@@ -55,7 +55,7 @@ function WindowMesh({ w, sill, top, thick, fancy, state, into, keyId, interactiv
   const h = top - sill, f = 0.045, t = Math.min(thick, 0.08), n = sashes(w), iw = w - 2 * f, sw = iw / n, sh = h - 2 * f, at = Math.min(sh * 0.45, Math.max(0.2, 1.05 - sill))
   const turn = useRef<THREE.Group>(null), tilt = useRef<THREE.Group>(null), cur = useRef<[number, number] | null>(null), invalidate = useThree((s) => s.invalidate)
   useFrame((_, dt) => {
-    const live = lifeDoor(keyId), to: [number, number] = [live !== undefined ? live * 1.35 : state === 2 ? 1.35 : 0, state === 1 && !live ? 0.13 : 0], c = (cur.current ??= [...to])
+    const live = lifeDoor(keyId), to: [number, number] = [live !== undefined ? (live * Math.PI) / 2 : state === 2 ? 1.35 : 0, state === 1 && !live ? 0.13 : 0], c = (cur.current ??= [...to])
     if (live !== undefined) c[0] = to[0] // a resident goes through: exactly as far as the simulation has it
     for (const k of [0, 1] as const) { const d = to[k] - c[k]; if (Math.abs(d) > 0.001) { c[k] += d * Math.min(1, dt * 6); invalidate() } else c[k] = to[k] }
     if (turn.current) turn.current.rotation.y = -into * c[0] // the hinges are on the left

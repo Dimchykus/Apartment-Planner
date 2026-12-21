@@ -19,7 +19,7 @@ export type Spot = {
 }
 export type LifeRoom = { id: string; name: string; kind: string; loggia: boolean; poly: V[]; cells: number[] }
 export type LifeDoor = { key: string; x: number; z: number; n: V; rooms: [number, number] /* on the side of the normal, on the other side; -1 = outside */; entrance: boolean
-  w: number; swing: 1 | -1; leaf: [V, V] | null /* the open leaf, from the hinge to its edge; null = it slides */; rest: 0 | 0.5 /* how far it stands open when nobody has touched it */; glazed: boolean }
+  w: number; swing: 1 | -1; leaf: [V, V] | null /* the open leaf, from the hinge to its edge; null = it slides */; rest: 0 | 1 /* how far it stands open when nobody has touched it */; glazed: boolean }
 export type World = {
   h: number; x0: number; z0: number; nx: number; nz: number
   room: Int16Array; cost: Uint8Array /* 0 = wall, 1 = free, 4 = tight, 40 = through furniture */; main: Uint8Array /* 1 = can be reached without climbing over furniture */
@@ -68,7 +68,7 @@ export function buildWorld({ nodes, customWalls, furniture, kind }: WorldInput):
       const to = glazed ? from + 0.045 + (W - 0.09) / sashes(W) : o.to / PX_PER_M, mid = (from + to) / 2, x = ax + ux * mid, z = az + uz * mid, side = (s: number) => { const X = x - uz * s * (t / 2 + 0.3), Z = z + ux * s * (t / 2 + 0.3); return list.findIndex((r) => inPoly(X, Z, r.full)) }
       const a = side(1) >= 0 ? side(1) : no(ra), b = side(-1) >= 0 ? side(-1) : no(rb), entrance = o.kind === 'door' && !o.glass && a < 0 !== b < 0 && !list[Math.max(a, b)]?.loggia, key = q.id + ':' + (o.i ?? 0), W2 = to - from
       const swing = glazed ? (list[a]?.loggia ? -1 : 1) : doorSwing(q, o, nodes), hk = !glazed && doorStateOv[key]?.hinge === 'b' ? W2 / 2 - 0.035 : 0.035 - W2 / 2, hinge: V = [x + ux * hk, z + uz * hk], len = W2 - 0.07
-      const door: LifeDoor = { key, x, z, n: [-uz, ux], rooms: [a, b], entrance, w: W2, swing, leaf: !glazed && isSliding(q, o) ? null : [hinge, [hinge[0] - uz * swing * len, hinge[1] + ux * swing * len]], rest: glazed || t >= 0.21 ? 0 : 0.5, glazed }
+      const door: LifeDoor = { key, x, z, n: [-uz, ux], rooms: [a, b], entrance, w: W2, swing, leaf: !glazed && isSliding(q, o) ? null : [hinge, [hinge[0] - uz * swing * len, hinge[1] + ux * swing * len]], rest: glazed || t >= 0.21 ? 0 : 1, glazed }
       w.doors.push(door)
       if (a >= 0 && b >= 0) { const cut = Math.min(BODY, Math.max(0, (to - from - 0.22) / 2)); gaps.push([from + cut, to - cut]) }
       if (entrance && !w.exit) { const s = a >= 0 ? 1 : -1, p = (d: number): V => [x + door.n[0] * s * d, z + door.n[1] * s * d]; w.exit = { inside: p(door.leaf && swing === s ? t / 2 + W2 + 0.2 : t / 2 + 0.45), outside: p(-t / 2 - 0.55), rot: Math.atan2(-door.n[0] * s, -door.n[1] * s), room: Math.max(a, b), key: door.key } }
@@ -106,7 +106,8 @@ export function buildWorld({ nodes, customWalls, furniture, kind }: WorldInput):
     for (let c = 0; c < n; c++) {
       if (!w.cost[c]) continue
       const [x, z] = cellPos(w, c), k = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2))
-      if (Math.hypot(x - ax - (bx - ax) * k, z - az - (bz - az) * k) < BODY) w.cost[c] = Math.max(w.cost[c], 12)
+      const d = Math.hypot(x - ax - (bx - ax) * k, z - az - (bz - az) * k)
+      if (d < 0.33) w.cost[c] = Math.max(w.cost[c], d < 0.26 ? 30 : 8) // room for the shoulders
     }
   }
 
@@ -131,11 +132,21 @@ export function nearest(w: World, x: number, z: number, room = -1, main = true, 
   for (let j = Math.max(0, cj - R); j <= Math.min(w.nz - 1, cj + R); j++) for (let i = Math.max(0, ci - R); i <= Math.min(w.nx - 1, ci + R); i++) {
     const c = j * w.nx + i
     if (!w.cost[c] || w.cost[c] >= OVER || (main && !w.main[c]) || (room >= 0 && w.room[c] !== room)) continue
-    const d = Math.hypot(w.x0 + (i + 0.5) * w.h - x, w.z0 + (j + 0.5) * w.h - z) + (w.cost[c] > FREE ? 0.08 : 0)
+    const d = Math.hypot(w.x0 + (i + 0.5) * w.h - x, w.z0 + (j + 0.5) * w.h - z) + (w.cost[c] >= 30 ? 0.6 : w.cost[c] > FREE ? 0.08 : 0)
     if (d < bd) { bd = d; best = c }
   }
   return best
 }
+
+/** How far a point is from the leaf of a door that stands open by `open` (0..1). */
+export function leafDist(d: LifeDoor, open: number, x: number, z: number) {
+  if (!d.leaf) return 9
+  const [[ax, az], [tx, tz]] = d.leaf, len = Math.hypot(tx - ax, tz - az), ux = d.n[1], uz = -d.n[0], h = (ax - d.x) * ux + (az - d.z) * uz > 0 ? -1 : 1, a = (open * Math.PI) / 2
+  const ex = Math.cos(a) * h * ux + (Math.sin(a) * (tx - ax)) / len, ez = Math.cos(a) * h * uz + (Math.sin(a) * (tz - az)) / len, k = Math.max(0, Math.min(len, (x - ax) * ex + (z - az) * ez))
+  return Math.hypot(x - ax - ex * k, z - az - ez * k)
+}
+/** How far a point is from everything the leaf sweeps over. */
+export const sweepDist = (d: LifeDoor, x: number, z: number) => { let m = 9; for (let i = 0; i <= 8; i++) m = Math.min(m, leafDist(d, i / 8, x, z)); return m }
 
 function addSpots(w: World, furniture: Furn[]) {
   const taken = new Set<string>() // chairs that belong to a table or a desk

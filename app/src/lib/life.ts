@@ -1,6 +1,6 @@
 // Life in the flat, like in The Sims: residents with needs, a job and a character of their own choose what to do next, walk there and use the
 // furniture. Pure logic (no React, no three.js): `LifeSim.step()` moves the clock; run by lifeRun.ts, drawn by Life.tsx.
-import { cellAt, cellPos, findPath, nearest, roomAt, type LifeDoor, type Pose, type Spot, type Use, type V, type World } from './lifeWorld'
+import { leafDist, sweepDist, cellAt, cellPos, findPath, nearest, roomAt, type LifeDoor, type Pose, type Spot, type Use, type V, type World } from './lifeWorld'
 import { CATALOG } from '../catalog'
 
 export type Need = 'energy' | 'hunger' | 'hygiene' | 'bladder' | 'fun' | 'social'
@@ -25,6 +25,7 @@ export type Being = {
   phase: Phase; steps: Step[]; step: Step | null; next: Step[] | null // `next`: what was ordered meanwhile
   path: V[]; k: number; until: number; from: [number, number, number, number]; waits: number; asked: boolean // asked: ordered by the user
   away: boolean; last: ActId[]; bed: Spot | null; wake: number; sleepy: number; out: [number, number]; gone: number; walked: number; hello: number
+  aside: string; after: number // the door they have made way for, and how many corners of the path come after that
 }
 export type LogLine = { id: number; t: number; who: string; icon: string; text: string }
 export type Stats = { rooms: Record<string, number>; used: Record<string, number>; waited: number; trail: Float32Array }
@@ -133,7 +134,7 @@ export class LifeSim {
   }
   private born(r: Resident, guest = false): Being {
     const j = (v: number, d: number) => v + (this.rnd() - 0.5) * 2 * d, any = this.randomCell(), [x, z] = any < 0 ? [0, 0] : cellPos(this.w, any), early = r.job === 'office' || r.job === 'school'
-    return { id: r.id, r, guest, leaves: 0, needs: { energy: j(88, 8), hunger: j(58, 10), hygiene: j(60, 15), bladder: j(48, 14), fun: j(65, 15), social: j(65, 15) }, x, y: 0, z, rot: this.rnd() * 6, pose: 'stand', hands: 'none', moving: 0, phase: 'idle', steps: [], step: null, next: null, path: [], k: 0, until: 0, from: [x, 0, z, 0], waits: 0, asked: false, away: false, last: [], bed: null, wake: early ? j(6.9, 0.3) : j(7.8, 0.7), sleepy: r.kind === 'child' ? j(21, 0.4) : j(22.9, 0.7), out: r.job === 'school' ? [j(8, 0.1), j(14.8, 0.4)] : [j(8.4, 0.3), j(17.8, 0.6)], gone: -1, walked: 0, hello: 0 }
+    return { id: r.id, r, guest, leaves: 0, needs: { energy: j(88, 8), hunger: j(58, 10), hygiene: j(60, 15), bladder: j(48, 14), fun: j(65, 15), social: j(65, 15) }, x, y: 0, z, rot: this.rnd() * 6, pose: 'stand', hands: 'none', moving: 0, phase: 'idle', steps: [], step: null, next: null, path: [], k: 0, until: 0, from: [x, 0, z, 0], waits: 0, asked: false, away: false, last: [], bed: null, wake: early ? j(6.9, 0.3) : j(7.8, 0.7), sleepy: r.kind === 'child' ? j(21, 0.4) : j(22.9, 0.7), out: r.job === 'school' ? [j(8, 0.1), j(14.8, 0.4)] : [j(8.4, 0.3), j(17.8, 0.6)], gone: -1, walked: 0, hello: 0, aside: '', after: 0 }
   }
   private giveBeds() {
     const beds = this.w.spots.filter((s) => s.use === 'bed'), left = new Set(beds)
@@ -201,7 +202,7 @@ export class LifeSim {
       this.glide(b, b.from, [s.spot.x, s.spot.y, s.spot.z, s.spot.rot], b.k)
       if (b.k > 0.35) { b.pose = s.pose ?? s.spot.pose; b.hands = s.hands }
       if (b.k >= 1) { b.phase = 'act'; b.until = this.t + s.mins; this.begin(b, s) }
-    } else if (b.phase === 'act' && s) { if (this.over(b, s)) { if (this.t < b.until) b.steps = []; else this.end(b, s); b.phase = 'out'; b.k = 0; b.from = [b.x, b.y, b.z, b.rot]; b.pose = 'stand'; b.hands = 'none'; b.away = false } }
+    } else if (b.phase === 'act' && s) { if (this.over(b, s)) { if (this.t < b.until) b.steps = []; else this.end(b, s); b.phase = 'out'; b.k = 0; b.from = [b.x, b.y, b.z, s.spot.id === 'exit' ? this.w.exit!.rot + Math.PI : b.rot]; /* they come in face first */ b.pose = 'stand'; b.hands = 'none'; b.away = false } }
     else if (b.phase === 'out' && s) {
       if (s.spot.id === 'exit' && b.k >= 0 && !this.passable(this.w.exit!.key)) return
       b.k += dt * (s.spot.id === 'exit' ? 1 : 2.2)
@@ -223,7 +224,12 @@ export class LifeSim {
         if (pet(b)) { this.stand(b); return }
         if (b.step && b.step.spot.room === into) { this.free(b); b.phase = 'queue'; b.waits = 0; return }
         left = 0
-      } else if (!this.passable(d.key)) left = Math.max(0, Math.min(left, far - (d.leaf && (b.x - d.x) * d.n[0] * d.swing + (b.z - d.z) * d.n[1] * d.swing > 0 ? d.w + 0.2 : 0.4))) // out of the way of the leaf until it is open
+      } else if (!this.passable(d.key)) {
+        const front = d.leaf && (b.x - d.x) * d.n[0] * d.swing + (b.z - d.z) * d.n[1] * d.swing > 0
+        if (!front) left = Math.max(0, Math.min(left, far - (b.r.kind === 'dog' ? 0.6 : 0.42)))
+        else if (b.aside !== d.key && away(b, (x, z) => sweepDist(d, x, z)) < girth(b)) this.stepAside(b, d) // it opens towards them
+        else if (b.aside !== d.key || b.path.length === b.after) { const [X, Z] = b.path[0], L = Math.hypot(X - b.x, Z - b.z) || 1, k = left / L; if (far < 0.4 || away(b, (x, z) => sweepDist(d, x, z), b.x + (X - b.x) * k, b.z + (Z - b.z) * k) < girth(b) + 0.02) left = 0 }
+      }
     }
     const held = cap - left
     while (left > 0 && b.path.length) {
@@ -269,6 +275,19 @@ export class LifeSim {
     }
     return null
   }
+  /** Out of the way of a door that is about to open, and then on to where they were going. */
+  private stepAside(b: Being, d: LifeDoor) {
+    const room = roomAt(this.w, b.x, b.z), r = b.r.kind === 'dog' ? 0.5 : pet(b) ? 0.38 : girth(b) + 0.06; b.aside = d.key; b.after = b.path.length
+    let best = -1, bd = 2.5
+    for (const c of this.w.rooms[room]?.cells ?? []) {
+      if (!this.w.main[c] || this.w.cost[c] > 12) continue
+      const [x, z] = cellPos(this.w, c), k = Math.hypot(x - b.x, z - b.z)
+      if (k < bd && sweepDist(d, x, z) > r) { bd = k; best = c }
+    }
+    const to = b.path.at(-1)!, spot = best < 0 ? null : cellPos(this.w, best), p = spot && findPath(this.w, [b.x, b.z], spot), q = spot && findPath(this.w, spot, to)
+    if (p && q) { b.path = [...p.slice(1), ...q.slice(1)]; b.after = q.length - 1 }
+  }
+  private halted = new Map<string, number>() // how long a door has been held up by somebody in its way
   private moveDoors(dt: number) {
     const need = new Set<string>()
     for (const b of this.beings) {
@@ -280,16 +299,19 @@ export class LifeSim {
       const rest = this.rest(d), now = this.open.get(d.key) ?? rest, locked = d.rooms.some((r) => this.shutBy(r))
       let to = need.has(d.key) ? 1 : locked ? 0 : rest
       if (to < now && this.beings.some((b) => !b.away && (b.phase !== 'act' || !b.step?.spot.item) && Math.hypot(b.x - d.x, b.z - d.z) < d.w + 0.15)) to = now // it does not hit whoever is still in its way
-      this.open.set(d.key, now + Math.max(-dt * 1.6, Math.min(dt * 2.6, to - now)))
+      const next = now + Math.max(-dt * 1.6, Math.min(dt * 2.6, to - now)), held = this.halted.get(d.key) ?? 0
+      if (next !== now && held < 4 && this.beings.some((b) => { if (b.away || b.y > 0.05) return false; const k = away(b, (x, z) => leafDist(d, next, x, z)); return k < girth(b) && k < away(b, (x, z) => leafDist(d, now, x, z)) })) { this.halted.set(d.key, held + dt); this.open.set(d.key, now); continue } // never through a person
+      if (next === now) this.halted.delete(d.key)
+      this.open.set(d.key, next)
     }
   }
   /** The doors that do not stand as the user has left them. */
-  doors(): Map<string, number> { return new Map(this.w.doors.flatMap((d) => { const v = this.open.get(d.key); return v === undefined || Math.abs(v - this.rest(d)) < 1e-3 ? [] : [[d.key, v] as [string, number]] })) }
+  doors(): Map<string, number> { return new Map(this.w.doors.flatMap((d) => { const v = this.open.get(d.key); return v === undefined || (Math.abs(v - this.rest(d)) < 1e-3 && !(d.glazed && v > 0)) /* a sash left open by the user leans into the way */ ? [] : [[d.key, v] as [string, number]] })) }
 
   private feel(b: Being, min: number) {
     const s = b.phase === 'act' ? b.step : null, h = min / 60, asleep = s?.act === 'sleep' || s?.act === 'nap'
     for (const { id } of NEEDS) {
-      const down = asleep ? ASLEEP[id] ?? DECAY[id] : b.away && id !== 'energy' ? (id === 'bladder' && b.needs.bladder < 60 ? 0 : DECAY[id] * 0.4) /* they eat and go to the toilet there */ : DECAY[id]
+      const down = asleep ? (id === 'hunger' && b.needs.hunger < 15 ? 0 : ASLEEP[id] ?? DECAY[id]) : b.away && id !== 'energy' ? ((id === 'bladder' && b.needs.bladder < 60) || (id === 'hunger' && b.needs.hunger < 25) ? 0 : DECAY[id] * 0.4) /* they eat and go to the toilet there */ : DECAY[id]
       const up = s ? (s.gain ?? ACTS[s.act].gain)[id] ?? 0 : 0
       b.needs[id] = Math.max(0, Math.min(100, b.needs[id] + (up > 0 ? up : up - down) * h))
     }
@@ -313,6 +335,7 @@ export class LifeSim {
     if (b.guest && this.t > b.leaves + 20) return true
     if (b.away || pet(b) || s.act === 'toilet') return false
     if (s.act === 'talk') { const q = this.beings.find((x) => x.id === s.with); if (!q || q.away || q.phase === 'walk' || Math.hypot(q.x - b.x, q.z - b.z) > 2) return true }
+    if (b.needs.hunger < 18 && !b.asked && !['eat', 'cook', 'snack', 'shower', 'tub', 'nap'].includes(s.act) && this.w.spots.some((q) => q.use === 'cook')) return true // leaves it for something to eat
     return b.needs.bladder < 8 || (!!this.duty(b) && !b.asked) || (b.needs.energy < 4 && s.act !== 'nap')
   }
   private begin(b: Being, s: Step) {
@@ -341,7 +364,9 @@ export class LifeSim {
     return this.w.spots.filter((s) => uses.includes(s.use) && (!item || s.item === item || s.chair?.id === item) && !(s.small && b.r.kind === 'adult' && s.use !== 'bed') && (!this.taken.has(s.id) || this.taken.get(s.id) === b.id))
       .map((s) => ({ s, d: Math.hypot(s.x - b.x, s.z - b.z) + this.rnd() * 3.5 })).sort((p, q) => p.d - q.d).map((q) => q.s)
   }
-  private randomCell(room = -1) { const all = (room >= 0 ? [this.w.rooms[room]] : this.w.rooms.filter((r) => r.kind !== 'bath')).flatMap((r) => r.cells).filter((c) => this.w.main[c] && this.w.cost[c] === 1), clear = all.filter((c) => { const [x, z] = cellPos(this.w, c); return !this.w.doors.some((d) => Math.hypot(x - d.x, z - d.z) < d.w + 0.2) }); if (clear.length) return clear[Math.floor(this.rnd() * clear.length)] /* nobody stands in a doorway */; return all.length ? all[Math.floor(this.rnd() * all.length)] : -1 }
+  /** Nobody stands or lies in a doorway or beside a door. */
+  private noDoor(c: number) { const [x, z] = cellPos(this.w, c); return !this.w.doors.some((d) => { const k = Math.hypot(x - d.x, z - d.z); return k < d.w + 0.2 || (k < d.w + 0.8 && sweepDist(d, x, z) < 0.55) }) }
+  private randomCell(room = -1) { const all = (room >= 0 ? [this.w.rooms[room]] : this.w.rooms.filter((r) => r.kind !== 'bath')).flatMap((r) => r.cells).filter((c) => this.w.main[c] && this.w.cost[c] === 1), clear = all.filter((c) => this.noDoor(c)); if (clear.length) return clear[Math.floor(this.rnd() * clear.length)]; return all.length ? all[Math.floor(this.rnd() * all.length)] : -1 }
   private floorSpot(c: number, use: Use = 'air', pose: Pose = 'stand'): Spot { const [x, z] = cellPos(this.w, c); return { id: 'floor/' + ++this.n, item: null, use, room: this.w.room[c], x, y: 0, z, rot: this.rnd() * 6.28, pose, ax: x, az: z } }
 
   // ───────── what to do
@@ -431,6 +456,7 @@ export class LifeSim {
       for (const [k, f] of Object.entries(A.fills ?? {})) v += f * ((100 - n[k as Need]) / 100) ** 2 * (A.traits?.[b.r.trait] ? Math.sqrt(A.traits[b.r.trait]!) : 1)
       v *= A.when?.(h, weekend) ?? 1
       if (id === 'eat') v *= this.meals > 0 ? 1 : 0
+      if (n.hunger < 36 && (id === 'eat' || id === 'snack' || id === 'cook')) v = (v + 1) * (id === 'eat' && !this.meals ? 0 : 1) // too hungry for anything else
       if (id === 'cook' && this.meals > 1) v *= 0.1
       if (id === 'snack' && this.meals > 0) v *= 0.4
       if (id === 'dishes') v = this.dirty > 1 ? 0.25 * this.dirty * (A.traits?.[b.r.trait] ?? 1) : 0
@@ -450,7 +476,7 @@ export class LifeSim {
     if (n.hunger < 35) { const s = pick(['fridge', 'cook']); if (s && go({ ...s, x: s.ax, z: s.az }, 'eating', '🐟', 8, { hunger: 420 }, 'crouch')) return }
     if (n.energy < 60 || r < 0.35) { const s = r < 0.5 ? pick(['petBed']) ?? (cat ? pick(['cat']) : undefined) : cat ? pick(['cat', 'seat', 'petBed']) : pick(['petBed']); if (go(s, 'sleeping', '💤', 60 + this.rnd() * 120, { energy: 34 })) return }
     const friend = this.beings.filter((q) => !pet(q) && !q.away && q.phase === 'act' && q.step?.act !== 'toilet' && q.step?.act !== 'shower')[Math.floor(this.rnd() * 4)]
-    if (friend && r < 0.7) { const c = nearest(this.w, friend.x, friend.z, roomAt(this.w, friend.x, friend.z)); if (c >= 0 && go({ ...this.floorSpot(c), rot: Math.atan2(friend.x - cellPos(this.w, c)[0], friend.z - cellPos(this.w, c)[1]) }, 'keeping ' + friend.r.name + ' company', '🐾', 15 + this.rnd() * 40, { fun: 40 }, this.rnd() < 0.5 ? 'lie' : 'sit')) return }
+    if (friend && r < 0.7) { const c = nearest(this.w, friend.x, friend.z, roomAt(this.w, friend.x, friend.z)); if (c >= 0 && this.noDoor(c) && go({ ...this.floorSpot(c), rot: Math.atan2(friend.x - cellPos(this.w, c)[0], friend.z - cellPos(this.w, c)[1]) }, 'keeping ' + friend.r.name + ' company', '🐾', 15 + this.rnd() * 40, { fun: 40 }, this.rnd() < 0.5 ? 'lie' : 'sit')) return }
     const c = this.randomCell(); if (c >= 0) go(this.floorSpot(c), cat ? 'exploring' : 'sniffing around', '🐾', 3 + this.rnd() * 12, { fun: 60 }, this.rnd() < 0.5 ? 'sit' : 'stand')
   }
 
@@ -466,7 +492,7 @@ export class LifeSim {
     if (busy) { const d = this.w.doors.find((q) => q.rooms.includes(s.spot.room) && q.rooms.some((r) => r >= 0 && r !== s.spot.room)), o = d ? d.rooms.find((r) => r !== s.spot.room)! : -1, k = d && d.rooms[0] === s.spot.room ? -1 : 1, c = d ? nearest(this.w, d.x + d.n[0] * k * 0.7 + this.rnd() * 0.3, d.z + d.n[1] * k * 0.7 + this.rnd() * 0.3, o) : -1; if (c >= 0) to = cellPos(this.w, c) }
     const p = findPath(this.w, [b.x, b.z], to)
     if (!p) { this.free(b); this.stand(b); [b.x, b.z] = [s.spot.ax, s.spot.az]; return } // shut in: put on the other side instead of standing there for ever
-    b.path = p.slice(1); b.phase = 'walk'
+    b.path = p.slice(1); b.phase = 'walk'; b.aside = ''; b.after = 0
   }
 
   // ───────── orders of the user
@@ -493,6 +519,11 @@ export class LifeSim {
   screens(): Set<string> { return new Set(this.beings.flatMap((b) => (b.phase === 'act' && b.step?.on ? [b.step.on] : []))) }
   private say(b: Being | null, icon: string, text: string) { this.log = [{ id: ++this.n, t: this.t, who: b?.r.name ?? '', icon, text }, ...this.log].slice(0, 80) }
 }
+/** Half the width of somebody, with the arms. */
+const girth = (b: Being) => (pet(b) ? 0.1 : b.r.kind === 'child' ? 0.18 : 0.24)
+/** The points of a body: a person is as good as round, a cat or a dog is long. */
+const body = (b: Being, x = b.x, z = b.z): V[] => (pet(b) ? [0.3, 0.15, 0, -0.12, -0.25].map((k) => { const l = k * (b.r.kind === 'dog' ? 1.45 : 1); return [x + Math.sin(b.rot) * l, z + Math.cos(b.rot) * l] }) : [[x, z]])
+const away = (b: Being, f: (x: number, z: number) => number, x?: number, z?: number) => Math.min(...body(b, x, z).map((p) => f(...p)))
 export const pet = (b: Being) => b.r.kind === 'cat' || b.r.kind === 'dog'
 const mealOf = (h: number) => (h >= 4 && h < 11 ? 'breakfast' : h < 16 && h >= 11 ? 'lunch' : 'dinner')
 /** A free cell in the room where a place of this kind is. */
