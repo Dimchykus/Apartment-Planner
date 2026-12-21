@@ -93,7 +93,7 @@ const Lever = ({ z, dir, m = HW }: { z: 1 | -1; dir: number; m?: typeof HW }) =>
   </group>
 )
 
-function DoorMesh({ w, top, thick, state, hinge, swing, glass, slide, keyId, fancy, interactive, entrance }: { slide?: boolean; w: number; top: number; thick: number; state: 0 | 1 | 2; hinge: 'a' | 'b'; swing: 1 | -1; glass?: boolean; keyId: string; fancy: boolean; interactive: boolean; entrance: boolean }) {
+function DoorMesh({ w, top, thick, state, hinge, swing, glass, slide, roto, keyId, fancy, interactive, entrance }: { slide?: boolean; roto?: boolean; w: number; top: number; thick: number; state: 0 | 1 | 2; hinge: 'a' | 'b'; swing: 1 | -1; glass?: boolean; keyId: string; fancy: boolean; interactive: boolean; entrance: boolean }) {
   const pivot = useRef<THREE.Group>(null)
   const invalidate = useThree((s) => s.invalidate)
   const cur = useRef<number | null>(null)
@@ -105,16 +105,25 @@ function DoorMesh({ w, top, thick, state, hinge, swing, glass, slide, keyId, fan
     if (Math.abs(d) > 0.002) { cur.current += d * Math.min(1, dt * 7); invalidate() } else cur.current = target
     if (!pivot.current) return
     const edge = hinge === 'a' ? -w / 2 + 0.035 : w / 2 - 0.035
-    // sliding: the leaf runs on the wall face towards the hinge end; swinging: it turns around the hinge
-    pivot.current.rotation.y = slide ? 0 : (hinge === 'a' ? -swing : swing) * cur.current
-    pivot.current.position.x = slide ? edge - dir * lw * (cur.current / DOOR_ANGLE[2]) : edge
-    pivot.current.position.z = slide ? swing * (thick / 2 + 0.035) : 0
+    const rotY = (hinge === 'a' ? -swing : swing) * cur.current
+    if (roto && !slide) {
+      // roto door: pivots around its centre while sliding to the hinge jamb (half leaf protrusion on each side)
+      const cx = (edge + dir * 0.03) * (1 - Math.cos(cur.current))
+      pivot.current.rotation.y = rotY
+      pivot.current.position.x = cx - (dir * lw / 2) * Math.cos(cur.current)
+      pivot.current.position.z = (dir * lw / 2) * Math.sin(rotY)
+    } else {
+      // sliding: the leaf runs on the wall face towards the hinge end; swinging: it turns around the hinge
+      pivot.current.rotation.y = slide ? 0 : rotY
+      pivot.current.position.x = slide ? edge - dir * lw * (cur.current / DOOR_ANGLE[2]) : edge
+      pivot.current.position.z = slide ? swing * (thick / 2 + 0.035) : 0
+    }
   })
   const cycle = interactive ? (e: ThreeEvent<MouseEvent>) => { if (!shown(e.eventObject)) return; e.stopPropagation(); const s = useStore.getState(); const c = s.doorState[keyId]; s.setDoor(keyId, { state: (((c?.state ?? state) + 1) % 3) as 0 | 1 | 2 }) } : undefined
   const color = entrance ? ENTRANCE : LEAF, casing = entrance ? ENTRANCE : CASING, groove = entrance ? '#262628' : '#948873', st = 0.105 // stile of a glazed leaf
   return (
     <group>
-      <Baked deps={[w, top, thick, slide, swing, dir]}>
+      <Baked deps={[w, top, thick, slide, roto, swing, dir]}>
       {/* frame through the wall and casing on both faces */}
       <Ring w={w} h={top} f={0.035} t={t + 0.012} bottom={false} c={casing} />
       {[1, -1].map((z) => slide && z === swing ? null : <group key={z} position={[0, 0, z * (thick / 2 + 0.008)]}>
@@ -122,9 +131,10 @@ function DoorMesh({ w, top, thick, state, hinge, swing, glass, slide, keyId, fan
         <Bar p={[0, top + 0.024, 0]} s={[w - 0.027, 0.075, 0.018]} c={casing} />
       </group>)}
       {slide && <><Bar p={[-dir * w / 2, top + 0.05, swing * (thick / 2 + 0.03)]} s={[w * 2, 0.035, 0.03]} {...HW} />{[-0.95, -0.35, 0.35, 0.95].map((k) => <Bar key={k} p={[-dir * w / 2 + k * w, top + 0.05, swing * (thick / 2 + 0.02)]} s={[0.04, 0.05, 0.04]} {...HW} />)}</>}
+      {roto && !slide && <Bar p={[0, top - 0.038, 0]} s={[lw, 0.016, 0.026]} {...HW} />}
       </Baked>
       <group ref={pivot} position={[hinge === 'a' ? -w / 2 + 0.035 : w / 2 - 0.035, 0, 0]} userData={{ interact: { type: 'door', key: keyId } }}>
-        <group position={[dir * lw / 2, lh / 2 + 0.01, 0]}><Baked deps={[lw, lh, dir, slide, swing, glass, entrance, fancy]}>
+        <group position={[dir * lw / 2, lh / 2 + 0.01, 0]}><Baked deps={[lw, lh, dir, slide, roto, swing, glass, entrance, fancy]}>
           {glass ? (
             <group onClick={cycle} userData={{ interact: { type: 'door', key: keyId } }}>
               {[-1, 1].map((s) => <Bar key={s} p={[s * (lw / 2 - st / 2), 0, 0]} s={[st, lh, 0.04]} c={FRAME} />)}
@@ -150,7 +160,8 @@ function DoorMesh({ w, top, thick, state, hinge, swing, glass, slide, keyId, fan
           {slide
             ? <Bar p={[dir * (lw / 2 - 0.06), -lh / 2 + 1.0, swing * 0.035]} s={[0.018, 0.3, 0.022]} {...HW} />
             : <group position={[dir * (lw / 2 - 0.06), -lh / 2 + 1.0, 0]}><Lever z={1} dir={-dir} m={entrance ? { ...HW, c: BRASS } : HW} /><Lever z={-1} dir={-dir} m={entrance ? { ...HW, c: BRASS } : HW} /></group>}
-          {!slide && [-0.38, 0, 0.38].map((y) => <Bar key={y} p={[-dir * (lw / 2 + 0.004), y * lh, swing * 0.018]} s={[0.014, 0.09, 0.014]} {...HW} />)}
+          {!slide && !roto && [-0.38, 0, 0.38].map((y) => <Bar key={y} p={[-dir * (lw / 2 + 0.004), y * lh, swing * 0.018]} s={[0.014, 0.09, 0.014]} {...HW} />)}
+          {roto && !slide && <Bar p={[0, lh / 2 + 0.012, 0]} s={[0.05, 0.024, 0.024]} {...HW} />}
         </Baked></group>
       </group>
     </group>
@@ -196,7 +207,7 @@ export function Openings() {
                 : o.kind === 'window'
                 ? <WindowMesh w={width} sill={o.sill} top={o.top} thick={thick} fancy={fancy} state={cfg?.state ?? 0} into={indoor(sides[w.id]?.[0]) || !indoor(sides[w.id]?.[1]) ? 1 : -1} keyId={key} interactive={live} />
                 : mode === 'utilities' ? null /* a door leaf would hide the wires and the panel behind it */
-                : <DoorMesh w={width} top={o.top} thick={thick} state={state} hinge={hinge} swing={swing} glass={o.glass} slide={cfg?.slide} keyId={key} fancy={fancy} interactive={live} entrance={!o.glass && (w.thick / PX_PER_M >= 0.21 || !sides[w.id]?.[0] || !sides[w.id]?.[1])} />}
+                : <DoorMesh w={width} top={o.top} thick={thick} state={state} hinge={hinge} swing={swing} glass={o.glass} slide={cfg?.slide} roto={cfg?.roto} keyId={key} fancy={fancy} interactive={live} entrance={!o.glass && (w.thick / PX_PER_M >= 0.21 || !sides[w.id]?.[0] || !sides[w.id]?.[1])} />}
               {editing && ((hi: number) => (
                 <>
                   <mesh position={[0, (o.sill + hi) / 2, 0]} onPointerDown={canSelect ? (e) => { e.stopPropagation(); useStore.getState().select(null); useStore.getState().selectOpening({ wall: w.id, i }) } : undefined}>

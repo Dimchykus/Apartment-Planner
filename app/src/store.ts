@@ -19,7 +19,7 @@ export { CATALOG }
 export type { FType, Furn }
 
 export type Mode = 'view' | 'sun' | 'walk' | 'fly' | 'walls' | 'furniture' | 'move' | 'dims' | 'rooms' | 'style' | 'openings' | 'utilities' | 'wifi' | 'climate' | 'money' | 'ai'
-export type DoorSt = { state: 0 | 1 | 2; hinge?: 'a' | 'b'; swing?: 1 | -1; slide?: boolean } // 0 closed, 1 half open, 2 open
+export type DoorSt = { state: 0 | 1 | 2; hinge?: 'a' | 'b'; swing?: 1 | -1; slide?: boolean; roto?: boolean } // 0 closed, 1 half open, 2 open
 export type RoomStyle = { wall?: string; floor?: FloorId; finish?: WallFinish }
 export type Tool = 'move' | 'add'
 

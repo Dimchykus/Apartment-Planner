@@ -96,8 +96,8 @@ export function roomAreas(nodes: Record<string, Pt>, custom: Wall[] = []) {
 export let openingOv: Record<string, Opening[]> = {}
 export function setOpeningOv(o: Record<string, Opening[]>) { openingOv = o }
 
-/** Door state overrides (open/closed, hinge, swing side) synced from the store. */
-export type DoorCfg = { state?: 0 | 1 | 2; hinge?: 'a' | 'b'; swing?: 1 | -1; slide?: boolean }
+/** Door state overrides (open/closed, hinge, swing side, mechanism) synced from the store. */
+export type DoorCfg = { state?: 0 | 1 | 2; hinge?: 'a' | 'b'; swing?: 1 | -1; slide?: boolean; roto?: boolean }
 export let doorStateOv: Record<string, DoorCfg> = {}
 export function setDoorStateOv(d: Record<string, DoorCfg>) { doorStateOv = d }
 
@@ -125,6 +125,8 @@ export function doorSwing(w: Wall, o: Opening, nodes: Record<string, Pt>, ov: Re
 
 /** A sliding door runs along the wall face (the `swing` side, towards the `hinge` end): it needs no swing area. */
 export const isSliding = (w: Wall, o: Opening, ov: Record<string, DoorCfg> = doorStateOv) => !!ov[w.id + ':' + (o.i ?? 0)]?.slide
+/** A roto door pivots around its centre while sliding to the jamb: it protrudes only half its leaf width into each room. */
+export const isRoto = (w: Wall, o: Opening, ov: Record<string, DoorCfg> = doorStateOv) => !!ov[w.id + ':' + (o.i ?? 0)]?.roto
 
 /** Openings of a wall as absolute distances (px) from node a. A "doorway" wall gets a 90 cm door in the middle. */
 export function openingsOf(w: Wall, nodes: Record<string, Pt>): Opening[] {

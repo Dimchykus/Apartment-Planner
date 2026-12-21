@@ -1,6 +1,6 @@
 // Rule-based furnishing. Everything works in metres on the *clear* room outline (wall thickness already removed),
 // so nothing can end up inside a wall. Items shrink step by step (sizes lists) until they fit.
-import { rooms, walls as baseWalls, insetRoom, openingsOf, areaM2, flat, PX_PER_M, doorSwing, isSliding, type Pt, type Wall, type Room, type Opening } from './plan'
+import { rooms, walls as baseWalls, insetRoom, openingsOf, areaM2, flat, PX_PER_M, doorSwing, isSliding, isRoto, type Pt, type Wall, type Room, type Opening } from './plan'
 import { CATALOG, PRESETS, sizeOf, partBoxes, type FType, type Furn } from './catalog'
 import { DEFAULT_CRITERIA, type Criteria } from './criteria'
 
@@ -116,8 +116,10 @@ function doorOBB(w: Wall, o: Opening, nodes: Record<string, Pt>): OBB | null {
   const lw = Math.max(0.35, (b - a) - 0.07) // exact door leaf width (frame takes 3.5 cm per side)
   const hx = (b - a) / 2 // exact doorway opening half-width (no extra sideways overhang)
   const mid = (a + b) / 2
-  const backOut = ht + 0.04 // 4 cm threshold clearance on the non-swing side so items cannot block the doorway
-  const swingOut = isSliding(w, o) ? ht + 0.06 : Math.max(ht + 0.06, lw) // exact 90° leaf reach on the swing side
+  const roto = isRoto(w, o) && !isSliding(w, o)
+  const rotoOut = Math.max(ht + 0.06, lw / 2 + 0.02)
+  const backOut = roto ? rotoOut : ht + 0.04 // 4 cm threshold clearance on the non-swing side (or half-leaf for roto)
+  const swingOut = isSliding(w, o) ? ht + 0.06 : roto ? rotoOut : Math.max(ht + 0.06, lw) // exact 90° leaf reach on the swing side
   const off = sg * (swingOut - backOut) / 2
   const hz = (swingOut + backOut) / 2
   return { c: [A[0] + u[0] * mid + v[0] * off, A[1] + u[1] * mid + v[1] * off], ax: u, az: v, hx, hz }
