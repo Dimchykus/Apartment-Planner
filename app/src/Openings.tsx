@@ -11,6 +11,7 @@ import { roundedBox } from './lib/geo'
 import { attach, shown } from './lib/cutaway'
 import { Baked } from './modelKit'
 import { sashes } from './lib/climate'
+import { lifeDoor } from './lifeRun'
 
 const FRAME = TRIM, LEAF = '#c3b7a2', ENTRANCE = '#3d3c3e', PANE = '#3c4046', RAIL = '#b49c82', BRASS = '#b3924f'
 const HW = { c: '#2b2c30', metal: 0.75, rough: 0.35 }   // handles and hinges
@@ -54,7 +55,8 @@ function WindowMesh({ w, sill, top, thick, fancy, state, into, keyId, interactiv
   const h = top - sill, f = 0.045, t = Math.min(thick, 0.08), n = sashes(w), iw = w - 2 * f, sw = iw / n, sh = h - 2 * f, at = Math.min(sh * 0.45, Math.max(0.2, 1.05 - sill))
   const turn = useRef<THREE.Group>(null), tilt = useRef<THREE.Group>(null), cur = useRef<[number, number] | null>(null), invalidate = useThree((s) => s.invalidate)
   useFrame((_, dt) => {
-    const to: [number, number] = [state === 2 ? 1.35 : 0, state === 1 ? 0.13 : 0], c = (cur.current ??= [...to])
+    const live = lifeDoor(keyId), st = live === undefined ? state : live ? 2 : 0 // a resident goes through
+    const to: [number, number] = [st === 2 ? 1.35 : 0, st === 1 ? 0.13 : 0], c = (cur.current ??= [...to])
     for (const k of [0, 1] as const) { const d = to[k] - c[k]; if (Math.abs(d) > 0.001) { c[k] += d * Math.min(1, dt * 6); invalidate() } else c[k] = to[k] }
     if (turn.current) turn.current.rotation.y = -into * c[0] // the hinges are on the left
     if (tilt.current) tilt.current.rotation.x = into * c[1]
@@ -97,9 +99,10 @@ function DoorMesh({ w, top, thick, state, hinge, swing, glass, slide, keyId, fan
   const pivot = useRef<THREE.Group>(null)
   const invalidate = useThree((s) => s.invalidate)
   const cur = useRef<number | null>(null)
-  const target = DOOR_ANGLE[state]
+  const left = DOOR_ANGLE[state]
   const lw = w - 0.07, lh = top - 0.045, t = thick, dir = hinge === 'a' ? 1 : -1
   useFrame((_, dt) => {
+    const live = lifeDoor(keyId), target = live === undefined ? left : DOOR_ANGLE[live ? 2 : 0]
     if (cur.current === null) cur.current = target
     const d = target - cur.current
     if (Math.abs(d) > 0.002) { cur.current += d * Math.min(1, dt * 7); invalidate() } else cur.current = target
@@ -169,7 +172,7 @@ export function Openings() {
   const sel = useStore((s) => s.selOpening)
   const fancy = useUI((s) => s.quality) === 'high'
   const sides = useMemo(() => wallSides(walls, nodes), [walls, nodes])
-  const live = mode === 'view' || mode === 'sun' || mode === 'wifi' || mode === 'climate' // doors and windows open with a click; while walking with E
+  const live = mode === 'view' || mode === 'sun' || mode === 'wifi' || mode === 'climate' || mode === 'life' // doors and windows open with a click; while walking with E
   const indoor = (id: string | null | undefined) => !!id && rooms.find((r) => r.id === id)?.floor !== 'loggia'
   const editing = mode === 'openings' || (mode === 'walls' && wallTool === 'move')
   const canSelect = mode === 'openings' ? tool === 'select' : mode === 'walls' && wallTool === 'move'

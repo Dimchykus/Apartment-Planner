@@ -140,6 +140,14 @@ App lives in `app/`. Run: `cd app && npm run dev` → http://localhost:5173
 - [x] Walls, floor and ceiling to the neighbours hold an average temperature (22° in winter, 24° in summer); only street walls and windows bring in the weather
 - [ ] Not yet: curtains, wind, draught between two open windows
 
+## Life: people live in the flat (done)
+- [x] "Life" mode (Mods popup) in 3D, 2D and Walk: residents sleep, wash, cook, eat, work, watch TV, read, play, clean, leave for work or school and come back; time, sun and lamps go with them (1, 5 or 15 minutes a second, nights run faster)
+- [x] They decide by their needs, the time of day, their character and chance, so no two days are the same; the bathroom is locked, doors open, chairs are pulled out, the TV flickers
+- [x] Household of your own: adults, children, cats and dogs, job, character, clothes; kept in this browser only
+- [x] Orders: choose somebody and click a piece of furniture; a guest or a party with one button; the camera can follow a person
+- [x] What it says about the flat: ways people walk as a heat map, time per room, furniture nobody uses, waiting for the bathroom, missing beds and places at the table; a diary
+- [ ] Not yet: pets of guests, dirt, bills, illness, saving the day over a reload
+
 ## Money: what it costs (done)
 - [x] "Money" mode (Mods popup): a bill of everything to build and buy, materials and things only, no workers' pay. Lines come from the flat: furniture and appliances, doors and windows, new partition walls, floor and wall finish per room (m²), lamps, cables, pipes, sockets and switches, panel parts, inverter, floor heating
 - [x] A price tag on every item in 3D and 2D (small "+" until it has a price); click a tag, a piece of furniture or a line of the list to edit it: price per unit, amount (counted by default, can be overridden), status (to buy / bought / already have), link to the store (web addresses only), comment

@@ -18,6 +18,9 @@ import { RoomsLayer } from './Rooms'
 import { Electrics } from './Electrics'
 import { Utilities } from './Utilities'
 import { WifiView } from './Wifi'
+import { LifeView, pickItem } from './Life'
+import { useLife } from './lifeRun'
+import { LifeBar } from './ui/LifePanel'
 import { MoneyTags } from './MoneyTags'
 import { ClimateView } from './Climate'
 import { m, initialNodes } from './plan'
@@ -44,7 +47,7 @@ const zoom2d = (s: Size, w: number, h: number) => Math.min(s.width / (w * 1.25),
 const zoomOrbit = (s: Size, w: number, h: number) => Math.min(s.width / (w * 1.5), s.height / (h * 1.5))
 /** Where the 3D camera starts: high enough to look into the rooms, far enough to fit the flat. */
 const HOME = new THREE.Vector3(0.62, 1.05, 0.82).normalize(), FOV = 42
-const homeAt = (cx: number, cz: number, w: number, h: number, aspect = 1.6): [number, number, number] => { const t = Math.tan((FOV * Math.PI) / 360), d = (Math.max(5, Math.hypot(w, h)) / 2) * (useUI.getState().sunOn ? 1.3 : 1.02) /* room for the sun and its path */ / Math.sin(Math.atan(t * Math.min(1, aspect))); return [cx + HOME.x * d, HOME.y * d, cz + HOME.z * d] }
+const homeAt = (cx: number, cz: number, w: number, h: number, aspect = 1.6): [number, number, number] => { const t = Math.tan((FOV * Math.PI) / 360), d = (Math.max(5, Math.hypot(w, h)) / 2) * (useUI.getState().sunOn && !useLife.getState().on ? 1.3 : 1.02) /* room for the sun and its path */ / Math.sin(Math.atan(t * Math.min(1, aspect))); return [cx + HOME.x * d, HOME.y * d, cz + HOME.z * d] }
 /** Shape of the part of the window that the side menu leaves free. */
 const freeAspect = (s: Size) => { const u = useUI.getState(); return (s.width - (s.width >= 760 ? (u.toolsOpen ? 352 : 0) : 0)) / s.height }
 const wallFrame = (s: Size, w: Wall3) => {
@@ -150,7 +153,7 @@ function Tone({ low, shadows }: { low: boolean; shadows: boolean /* materials ha
 }
 
 /** Frame-rate cap: the canvas is driven by this loop instead of the screen's refresh. It draws at the chosen rate while something is happening (camera, keys, edits, walking) and slowly when idle. */
-function FpsLimiter({ fps, always }: { fps: number; always: boolean }) {
+function FpsLimiter({ fps, always, calm = false }: { fps: number; always: boolean; calm?: boolean /* 30 frames are enough while nobody touches anything (Life mode) */ }) {
   const advance = useThree((s) => s.advance)
   useEffect(() => {
     const iv = 1000 / fps
@@ -158,15 +161,15 @@ function FpsLimiter({ fps, always }: { fps: number; always: boolean }) {
     const wake = () => { active = performance.now() + 1500 }
     const evs = ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'keyup', 'touchmove', 'resize']
     evs.forEach((e) => window.addEventListener(e, wake, { passive: true }))
-    const u1 = useStore.subscribe(wake), u2 = useUI.subscribe(wake)
+    const u1 = useStore.subscribe(wake), u2 = useUI.subscribe(() => { if (!calm) wake() }) // there the clock itself changes the store all the time
     const tick = (t: number) => {
       raf = requestAnimationFrame(tick)
       const busy = always || performance.now() < active
-      if (t - last >= (busy ? iv - 2 : 250)) { last = t; advance(t / 1000) } // r3f counts in seconds: milliseconds here made every useFrame step jump by its maximum
+      if (t - last >= (busy ? (calm && performance.now() >= active ? Math.max(iv, 1000 / 30) : iv) - 2 : 250)) { last = t; advance(t / 1000) } // r3f counts in seconds: milliseconds here made every useFrame step jump by its maximum
     }
     raf = requestAnimationFrame(tick)
     return () => { cancelAnimationFrame(raf); evs.forEach((e) => window.removeEventListener(e, wake)); u1(); u2() }
-  }, [fps, always, advance])
+  }, [fps, always, calm, advance])
   return null
 }
 
@@ -265,6 +268,7 @@ export default function App() {
   const wifi = mode === 'wifi', wifiSolid = useUI((s) => s.wifi.solid), wavesMove = useUI((s) => s.wifi.waves && s.wifi.play) && wifi
   const climate = mode === 'climate', climateSolid = useUI((s) => s.climate.solid), airMoves = useUI((s) => s.climate.play || s.climate.flow) && climate
   const op = nets ? solid : wifi ? wifiSolid : climate ? climateSolid : overlay ? flatOpacity : 1
+  const life = useLife((s) => s.on), lifeRuns = useLife((s) => s.on && s.play)
   const wallsView = useUI((s) => s.wallsView)
   const wallEdit = mode === 'walls' || mode === 'openings' // these modes need every wall in place
   const cut: WallsView = walk || fly || wallView || wallEdit || view2d || overlay || nets || wifi || climate ? 'full' : wallsView
@@ -306,7 +310,7 @@ export default function App() {
         <Tone low={!post} shadows={q !== 'low' || sim} />
         <ContextGuard />
         <FreezeShadows />
-        {fps > 0 && <FpsLimiter fps={fps} always={walk || fly || wavesMove || airMoves} />}
+        {fps > 0 && <FpsLimiter fps={fps} always={walk || fly || wavesMove || airMoves || lifeRuns} calm={lifeRuns && !walk && !fly} />}
         {showFps && <FpsMeter />}
         <DebugHook />
         <Suspense fallback={null}>
@@ -326,10 +330,10 @@ export default function App() {
           <SunLight env={view2d ? 'off' : env} cx={cx} cz={cz} quality={q} />
           {scenery && <><SkyDome env={env} /><Outside env={env} cx={cx} cz={cz} fw={fw} fh={fh} /></>}
           </>)}
-          {sim && !walk && !fly && !wallView && <SunPath cx={cx} cz={cz} fw={fw} fh={fh} flat2d={view2d} />}
+          {sim && !life && !walk && !fly && !wallView && <SunPath cx={cx} cz={cz} fw={fw} fh={fh} flat2d={view2d} />}
           <Flat ceiling={walk} roof={sim ? roof : undefined} opacity={op} />
           <Electrics view2d={view2d && !sim && !nets && !wifi && !climate} ceiling2d={ceiling2d} ceiling={walk || fly || !!wallView} pendants={cut !== 'down'} />
-          <Furniture editable={mode === 'furniture' || mode === 'move' || mode === 'dims' || mode === 'money'} movable={mode === 'move'} showBad={mode === 'furniture' || mode === 'move'} opacity={op} />
+          <Furniture editable={mode === 'furniture' || mode === 'move' || mode === 'dims' || mode === 'money'} movable={mode === 'move'} showBad={mode === 'furniture' || mode === 'move'} opacity={op} onUse={mode === 'life' ? pickItem : undefined} />
           {overlay && <PlanOverlay key={flatId} opacity={1 - flatOpacity} />}
           {mode === 'walls' && <WallHandles />}
           {mode === 'dims' && <Dimensions />}
@@ -338,6 +342,7 @@ export default function App() {
           {nets && <Utilities plan2d={view2d} />}
           {wifi && <WifiView plan2d={view2d} dark={dark} />}
           {climate && <ClimateView plan2d={view2d} />}
+          {life && <LifeView key={flatId} walk={walk || fly} plan2d={view2d} />}
           {mode === 'money' && <MoneyTags />}
           <DragPlane />
           <Guides />
@@ -378,6 +383,7 @@ export default function App() {
       <ToolsTab />
       <ModeBar />
       <ChatDock />
+      <LifeBar /* before the sun bar: it hands the clock over */ />
       <SunBar />
       {isTouch && (walk || fly) && <Joystick fly={fly} />}
       <Toast />

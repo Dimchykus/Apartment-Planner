@@ -8,6 +8,7 @@ import { wallSides } from '../lib/wallGeom'
 import { clock, compass, facing, LONG, PLACES, sunDay, sunnyHours, sunPosition, type Place } from '../lib/sun'
 import { ENVS } from '../Outside'
 import { EDIT_MODES } from './Sidebar'
+import { useLife } from '../lifeRun'
 
 const R = 100 // radius of the dial in its own units
 
@@ -144,7 +145,7 @@ const compassHint = (n: number) => (n === 0 ? 'up on the plan' : Math.round(n) +
 /** Time of day: a bar over the mode bar that stays while the sun simulation is on, also in Walk and 2D. */
 export function SunBar() {
   const on = useUI((s) => s.sunOn), hour = useUI((s) => s.sunHour), day = useUI((s) => s.sunDay), place = useUI((s) => s.sunPlace), play = useUI((s) => s.sunPlay), setSun = useUI((s) => s.setSun)
-  const toolsOpen = useUI((s) => s.toolsOpen), mode = useStore((s) => s.mode), north = useStore((s) => s.north)
+  const toolsOpen = useUI((s) => s.toolsOpen), mode = useStore((s) => s.mode), north = useStore((s) => s.north), living = useLife((s) => s.on)
   const info = useMemo(() => sunDay(place, day), [place, day])
   useEffect(() => { // the whole day in half a minute
     if (!on || !play) return
@@ -154,12 +155,13 @@ export function SunBar() {
     return () => cancelAnimationFrame(raf)
   }, [on, play])
   useEffect(() => { // Sun mode starts the simulation. It stays on in the view modes (Orbit, 2D, Walk, Fly) until it is closed, and pauses while something is edited
-    const u = useUI.getState()
+    const u = useUI.getState(), life = useLife.getState()
+    if (mode === 'life' || life.on || life.held) return // the clock belongs to the Life mode
     if (mode !== 'sun' && EDIT_MODES.includes(mode)) { if (u.sunOn) u.setSun({ sunOn: false, sunPlay: false, sunHeld: true }) }
     else if (u.sunHeld) u.setSun({ sunOn: true, sunHeld: false })
     else if (mode === 'sun' && !u.sunOn) { u.setSun({ sunOn: true }); u.resetView() } // a fresh start steps back to show the sun and its path
   }, [mode])
-  if (!on) return null
+  if (!on || living) return null
   const pos = sunPosition({ place, day, hour }), a = ((info.rise ?? 0) / 24) * 100, b = ((info.set ?? 24) / 24) * 100
   const track = info.rise === null && info.top < 0 ? '#26304a' : `linear-gradient(90deg,#26304a ${a - 5}%,#e08a5a ${a}%,#ffd98a ${a + 5}%,#fff0c4 ${(a + b) / 2}%,#ffd98a ${b - 5}%,#e08a5a ${b}%,#26304a ${b + 5}%)`
   return (

@@ -21,6 +21,7 @@ import { UtilitiesPanel } from './UtilitiesPanel'
 import { WifiPanel } from './WifiPanel'
 import { MoneyPanel } from './MoneyPanel'
 import { ClimatePanel } from './ClimatePanel'
+import { LifePanel } from './LifePanel'
 import { MODS } from './mods'
 import { startCarry } from '../Editor'
 import { describeRooms } from '../autofurnish'
@@ -109,6 +110,7 @@ function ModePanel() {
   if (mode === 'wifi') return <WifiPanel />
   if (mode === 'money') return <MoneyPanel />
   if (mode === 'climate') return <ClimatePanel />
+  if (mode === 'life') return <LifePanel />
   if (mode === 'ai') return <AiPanel />
   if (mode === 'openings') return (<><OpeningsPanel /><ViewTools /></>)
   if (mode === 'move') return (<>

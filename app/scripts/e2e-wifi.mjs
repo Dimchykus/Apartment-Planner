@@ -17,7 +17,7 @@ try {
 
   // the list of mods: opens, closes on Esc and on a click outside, marks the mode that is on
   await press('Mods', "document.querySelector('.modebar')")
-  assert.deepEqual(await b.eval("[...document.querySelectorAll('.mods b')].map((e) => e.textContent)"), ['Sun', 'Utilities', 'Climate', 'Wi-Fi'])
+  assert.deepEqual(await b.eval("[...document.querySelectorAll('.mods b')].map((e) => e.textContent)"), ['Sun', 'Utilities', 'Climate', 'Wi-Fi', 'Life', 'Money'])
   await shot('mods')
   await b.key('Escape'); await b.sleep(100)
   assert.equal(await b.eval("!!document.querySelector('.mods')"), false, 'Esc closes the list')

@@ -3,6 +3,7 @@ import { Html, Line } from '@react-three/drei'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
 import { m, PX_PER_M, editable, snapPoint, rooms, insetRoom, type Pt } from './plan'
+import { useLife } from './lifeRun'
 import { useStore, useAllWalls, getAllWalls, CATALOG, type Furn } from './store'
 import { sizeOf, isWallMounted, partBoxes } from './catalog'
 import { useUI } from './ui/uiStore'
@@ -432,9 +433,9 @@ function AddWallTool() {
   )
 }
 
-const FurnItem = memo(function FurnItem({ q, on, hov, bad, editable, movable, onHover, onUnhover }: {
+const FurnItem = memo(function FurnItem({ q, on, hov, bad, editable, movable, onHover, onUnhover, onUse }: {
   q: Furn; on: boolean; hov: boolean; bad: boolean; editable: boolean; movable: boolean
-  onHover: (id: string) => void; onUnhover: (id: string) => void
+  onHover: (id: string) => void; onUnhover: (id: string) => void; onUse?: (ids: string[]) => void
 }) {
   const c = { ...CATALOG[q.type], ...sizeOf(q) }
   const parts = partBoxes(q)
@@ -447,6 +448,7 @@ const FurnItem = memo(function FurnItem({ q, on, hov, bad, editable, movable, on
   ))
   return (
     <group ref={attach(on ? null : wallOfItem(q), 'on')} userData={{ furnId: q.id, passRay: q.type === 'curtains' /* interact.ts looks past it */ }} position={[q.x, q.y ?? 0, q.z]} rotation={[0, q.rot, 0]}
+      onClick={onUse ? (e) => { if (e.delta > 5 || !shown(e.eventObject)) return; e.stopPropagation(); onUse(hitFurnIds(e.intersections)) } : undefined}
       onPointerOver={editable ? (e) => { if (!shown(e.eventObject) || givesWay(q, e.intersections)) return; e.stopPropagation(); onHover(q.id) } : undefined}
       onPointerOut={editable ? (e) => { e.stopPropagation(); onUnhover(q.id) } : undefined}
       onPointerDown={editable ? (e) => {
@@ -531,7 +533,7 @@ const OverflowOverlay = memo(function OverflowOverlay({ zones, showLabels }: { z
   )
 })
 
-export const Furniture = memo(function Furniture({ editable, movable = false, showBad = editable, opacity = 1 }: { editable: boolean; movable?: boolean; showBad?: boolean; opacity?: number }) {
+export const Furniture = memo(function Furniture({ editable, movable = false, showBad = editable, opacity = 1, onUse }: { editable: boolean; movable?: boolean; showBad?: boolean; opacity?: number; onUse?: (ids: string[]) => void /* a click outside the editing modes: everything under the pointer */ }) {
   const furniture = useStore((s) => s.furniture)
   const sel = useStore((s) => s.selected)
   const draggingFurn = useStore((s) => s.drag?.kind === 'furn')
@@ -591,6 +593,7 @@ export const Furniture = memo(function Furniture({ editable, movable = false, sh
           movable={movable}
           onHover={onHover}
           onUnhover={onUnhover}
+          onUse={onUse}
         />
       ))}
       {showBad && otherOverflows.map((o) => <OverflowOverlay key={o.id} zones={o.zones} showLabels={hovered === o.id && !draggingFurn} />)}
@@ -622,6 +625,7 @@ export function Keys() {
         return
       }
       if (s.mode === 'climate') { if (e.key === 'Escape') useUI.getState().setClimateView({ place: null }); return }
+      if (s.mode === 'life') { if (e.key === 'Escape') useLife.setState((l) => (l.menu ? { menu: null } : { sel: null, follow: false })); return }
       if (s.mode === 'wifi') { if (e.key === 'Escape') useUI.getState().setWifiView({ place: false }); return }
       if (s.mode === 'utilities') { // wires and pipes
         const u = useUI.getState()

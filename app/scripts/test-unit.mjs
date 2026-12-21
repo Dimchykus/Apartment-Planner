@@ -22,6 +22,7 @@ const server = await createServer({
 let passed = 0
 let failed = 0
 function test(name, fn) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return // ONLY=Life runs just those
   try {
     fn()
     console.log('  PASS', name)
@@ -931,6 +932,39 @@ try {
     assert.equal(s.getState().money.prices['furn:' + id].note, 'nice', 'they come back with the flat')
     storeMod.setOnlineEditable(oid, false)
     FLATS.splice(FLATS.findIndex((f) => f.id === oid), 1)
+  })
+
+  // ───────── life in the flat
+  const lw = await server.ssrLoadModule('/src/lib/lifeWorld.ts'), lf = await server.ssrLoadModule('/src/lib/life.ts')
+  const lifeOf = () => {
+    useStore.getState().switchFlat(FLATS.find((f) => BUILTIN_IDS.has?.(f.id) ?? BUILTIN_IDS.includes(f.id)).id)
+    let seed = 7; const st = useStore.getState(), rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    const w = lw.buildWorld({ ...st, kind: (id) => st.roomKinds[id] ?? autoMod.defaultKind(planMod.rooms.find((r) => r.id === id)) })
+    return { w, sim: new lf.LifeSim(w, lf.defaultHousehold(w, rnd), rnd) }
+  }
+  const live = (sim, min) => { const end = sim.t + min; while (sim.t < end) sim.step(1 / 30, 5 / 30, 1.6) }
+  test('Life: every room can be reached from the entrance, and nobody walks through a wall', () => {
+    const { w, sim } = lifeOf()
+    assert.ok(w.exit); assert.deepEqual(w.blocked, [])
+    for (const r of w.rooms) assert.ok(r.cells.some((c) => w.main[c]), r.name)
+    for (let i = 0; i < 9000; i++) { sim.step(1 / 30, 5 / 30, 1.6); for (const b of sim.beings) if (!b.away && b.phase === 'walk') { const free = [[0, 0], [0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]].some(([x, z]) => { const c = lw.cellAt(w, b.x + x, b.z + z); return c >= 0 && (w.cost[c] !== 0 || w.room[c] < 0) }); assert.ok(free, b.r.name + ' in a wall') } } // a corner may be grazed
+  })
+  test('Life: two days of eating, sleeping, washing and work, with nobody left starving', () => {
+    const { sim } = lifeOf(), seen = new Set(), low = {}
+    for (let i = 0; i < 2 * 1440; i++) { live(sim, 1); for (const b of sim.beings) if (!lf.pet(b)) { if (b.phase === 'act') seen.add(b.step.act); for (const k in b.needs) low[k] = Math.min(low[k] ?? 100, b.needs[k]) } }
+    for (const a of ['sleep', 'eat', 'toilet', 'work', 'tv', 'commute']) assert.ok(seen.has(a), a)
+    assert.ok(seen.has('shower') || seen.has('tub'), 'washes')
+    assert.ok(low.hunger > 0 && low.bladder > 0 && low.energy > 0, JSON.stringify(low))
+    assert.ok(sim.log.length > 20)
+  })
+  test('Life: one place is used by one person, orders are carried out, guests come and go', () => {
+    const { w, sim } = lifeOf(), who = sim.beings.find((b) => !lf.pet(b)), sofa = [...w.items.values()].find((q) => q.type === 'sofa' || q.type === 'sofaCorner' || w.spots.some((s) => s.item === q.id && s.use === 'seat'))
+    live(sim, 30); assert.ok(sim.options(who, sofa.id).includes('read')); assert.ok(sim.order(who.id, 'read', sofa.id))
+    let read = false; for (let i = 0; i < 120 && !read; i++) { live(sim, 1); read = who.phase === 'act' && who.step.act === 'read' && who.step.spot.item === sofa.id }
+    assert.ok(read, 'reads on the sofa')
+    live(sim, 11 * 60); assert.ok(sim.invite(3, true)); live(sim, 30); assert.ok(sim.beings.filter((b) => b.guest).length > 0)
+    for (let i = 0; i < 400; i++) { live(sim, 1); const at = sim.beings.filter((b) => !b.away && b.phase === 'act' && !lf.pet(b) && b.step.spot.item).map((b) => b.step.spot.id); assert.equal(new Set(at).size, at.length, 'two people on one seat') }
+    live(sim, 6 * 60); assert.equal(sim.beings.filter((b) => b.guest).length, 0, 'guests go home')
   })
 } finally {
   await server.close()
