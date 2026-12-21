@@ -191,7 +191,7 @@ export function Help() {
               <dt><kbd>H</kbd></dt><dd>show / hide the settings panel</dd>
               <dt><kbd>0</kbd></dt><dd>reset the camera view</dd>
               <dt><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></dt><dd>undo / redo</dd>
-              <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>walk / fly · <kbd>Shift</kbd> faster · <kbd>Space</kbd> / <kbd>C</kbd> up / down (fly)</dd>
+              <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>walk / fly · <kbd>Shift</kbd> faster · <kbd>Space</kbd> / <kbd>C</kbd> jump / crouch (walk), up / down (fly) · <kbd>E</kbd> use</dd>
               <dt><kbd>R</kbd> <kbd>Q</kbd> <kbd>E</kbd> <kbd>Del</kbd></dt><dd>rotate / remove the selected furniture</dd>
               <dt><kbd>Esc</kbd></dt><dd>release the mouse · cancel</dd>
             </dl>

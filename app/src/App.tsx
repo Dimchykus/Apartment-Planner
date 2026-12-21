@@ -7,6 +7,7 @@ import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
 import { Flat, PlanOverlay } from './Flat'
 import { Walker, Flyer } from './Walk'
+import { WalkHud } from './ui/WalkHud'
 import { DragPlane, Guides, WallHandles, Furniture, Keys } from './Editor'
 import { Dimensions, ItemWallDims } from './Dims'
 import { Outside, SkyDome, Studio, SunLight, ENV_SETTINGS } from './Outside'
@@ -159,7 +160,7 @@ function FpsLimiter({ fps, always }: { fps: number; always: boolean }) {
     const tick = (t: number) => {
       raf = requestAnimationFrame(tick)
       const busy = always || performance.now() < active
-      if (t - last >= (busy ? iv - 2 : 250)) { last = t; advance(t) }
+      if (t - last >= (busy ? iv - 2 : 250)) { last = t; advance(t / 1000) } // r3f counts in seconds: milliseconds here made every useFrame step jump by its maximum
     }
     raf = requestAnimationFrame(tick)
     return () => { cancelAnimationFrame(raf); evs.forEach((e) => window.removeEventListener(e, wake)); u1(); u2() }
@@ -362,7 +363,7 @@ export default function App() {
         )}
       </Canvas>
 
-      {walk && !isTouch && <><div className="cross" /><div className="cross-hint">E: open door · use switch</div></>}
+      {walk && <WalkHud />}
       {showFps && <div id="fps-meter" style={{ position: 'fixed', left: 10, bottom: 10, zIndex: 30, padding: '3px 8px', borderRadius: 8, background: 'rgba(0,0,0,.6)', color: '#7CFC9A', font: '600 12px monospace', pointerEvents: 'none' }}>…</div>}
       <McpHost />
       <Keys />
