@@ -4,7 +4,7 @@ export type FType =
   | 'bookcase' | 'dresser' | 'shoeCabinet' | 'wardrobe' | 'tvUnit' | 'kitchen' | 'kitchenIsland' | 'fridge'
   | 'bathtub' | 'wc' | 'vanity' | 'washer' | 'desk' | 'cornerDesk' | 'gamingDesk' | 'treadmill' | 'floorLamp' | 'plant' | 'rug'
   | 'sideTable' | 'consoleTable' | 'sideboard' | 'bench' | 'beanBag' | 'loungeChair' | 'piano' | 'fireplace' | 'speaker' | 'barCart'
-  | 'trashBin' | 'dryer' | 'bunkBed' | 'crib' | 'dressingTable' | 'clothesRack' | 'cubeShelf' | 'coatRack' | 'laundryBasket' | 'drawerUnit'
+  | 'trashBin' | 'dryer' | 'bunkBed' | 'crib' | 'dressingTable' | 'girlVanity' | 'clothesRack' | 'cubeShelf' | 'coatRack' | 'laundryBasket' | 'drawerUnit'
   | 'bathCabinet' | 'exerciseBike' | 'yogaMat' | 'toyBox' | 'petBed' | 'catTree' | 'tableLamp' | 'pendantLight' | 'wallLamp' | 'wallClock'
   | 'curtains' | 'radiator' | 'floorMirror' | 'floorVase' | 'decor' | 'fan' | 'gallery' | 'bistroSet' | 'floatingConsole' | 'boiler' | 'closetShelves' | 'closetRail' | 'closetTop' | 'wallPanel'
   | 'simCockpit' | 'projector' | 'projectorScreen' | 'wallCabinet' | 'washerDryer'
@@ -70,6 +70,7 @@ export const CATALOG: Record<FType, { label: string; w: number; d: number; h: nu
   bunkBed: { label: 'Bunk bed 90×200', w: 0.97, d: 2.07, h: 1.6, color: '#e6e2da' },
   crib: { label: 'Baby cot', w: 0.66, d: 1.26, h: 0.9, color: '#f2efe9' },
   dressingTable: { label: 'Dressing table + mirror', w: 1.0, d: 0.45, h: 1.4, color: '#e6e2da' },
+  girlVanity: { label: 'Girl\'s dressing table + stool', w: 0.9, d: 0.8, h: 1.35, color: '#f2c4d0' },
   clothesRack: { label: 'Clothes rail', w: 1.2, d: 0.45, h: 1.6, color: '#2b2b2e' },
   cubeShelf: { label: 'Cube shelf', w: 0.77, d: 0.39, h: 1.47, color: '#f1efea' },
   closetShelves: { label: 'Closet shelving', w: 1.0, d: 0.45, h: 2.68, color: '#d9c7a8' },
@@ -197,6 +198,7 @@ export const PRESETS: Partial<Record<FType, Preset[]>> = {
   dryer: [P('Slim', 0.6, 0.5), P('Standard', 0.6, 0.6)],
   bunkBed: [P('80×190', 0.87, 1.97), P('90×200', 0.97, 2.07)],
   crib: [P('60×120', 0.66, 1.26), P('70×140', 0.76, 1.46)],
+  girlVanity: [P('70 cm', 0.7, 0.75), P('90 cm', 0.9, 0.8), P('110 cm', 1.1, 0.8)],
   dressingTable: [P('80 cm', 0.8, 0.4), P('100 cm', 1.0, 0.45), P('120 cm', 1.2, 0.45)],
   closetShelves: [P('40 cm', 0.4, 0.45), P('60 cm', 0.6, 0.45), P('100 cm', 1.0, 0.45), P('120 cm', 1.2, 0.45), P('Shallow 100', 1.0, 0.35)],
   closetTop: [P('60 cm', 0.6, 0.4), P('100 cm', 1.0, 0.4), P('120 cm', 1.2, 0.4)],
@@ -272,6 +274,7 @@ export const STYLES: Partial<Record<FType, { id: string; label: string }[]>> = {
   trashBin: [{ id: 'pedal', label: 'Pedal bin' }, { id: 'sort', label: 'Recycling (2 sections)' }],
   bunkBed: [{ id: 'wood', label: 'Wood' }, { id: 'metal', label: 'Metal' }],
   crib: [{ id: 'classic', label: 'Classic' }, { id: 'oval', label: 'Oval' }],
+  girlVanity: [{ id: 'heart', label: 'Heart mirror' }, { id: 'round', label: 'Round mirror' }],
   dressingTable: [{ id: 'mirror', label: 'Mirror' }, { id: 'hollywood', label: 'Hollywood (bulbs)' }],
   clothesRack: [{ id: 'rail', label: 'Rail with clothes' }, { id: 'shelf', label: 'Rail + top shelf' }],
   cubeShelf: [{ id: 'open', label: 'Open' }, { id: 'boxes', label: 'With fabric boxes' }],

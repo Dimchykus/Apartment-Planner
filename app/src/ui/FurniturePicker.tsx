@@ -8,7 +8,7 @@ import { CATALOG, STYLES, type FType } from '../catalog'
 const GROUPS: [string, FType[]][] = [
   ['Living room', ['sofa', 'lSofa', 'armchair', 'loungeChair', 'ottoman', 'beanBag', 'coffeeTable', 'sideTable', 'tvUnit', 'tv', 'projector', 'projectorScreen', 'floatingConsole', 'sideboard', 'consoleTable', 'fireplace', 'piano', 'speaker', 'barCart', 'rug']],
   ['Dining & kitchen', ['diningTable', 'roundTable', 'chair', 'bench', 'bistroSet', 'kitchen', 'kitchenIsland', 'fridge', 'trashBin']],
-  ['Bedroom', ['bed', 'nightstand', 'wardrobe', 'dresser', 'dressingTable', 'clothesRack']],
+  ['Bedroom', ['bed', 'nightstand', 'wardrobe', 'dresser', 'dressingTable', 'girlVanity', 'clothesRack']],
   ['Kids & pets', ['bunkBed', 'crib', 'toyBox', 'petBed', 'catTree']],
   ['Dressing room', ['closetShelves', 'closetRail', 'closetTop']],
   ['Storage & hallway', ['bookcase', 'cubeShelf', 'wallCabinet', 'shoeCabinet', 'coatRack', 'shelf', 'drawerUnit']],

@@ -4,7 +4,7 @@ import { isOnlineFlat, useStore } from '../store'
 import { useUI } from './uiStore'
 import { Icon } from './Icon'
 import { isUserFlat } from '../lib/libraryActions'
-import { canEdit, closeOnline, copyOnline, discardChanges, initAuth, listMine, listPublic, onlineConfigured, openOnline, publish, publishedAs, refreshOnline, saveToServer, setAccess, signIn, signOut, signUp, unpublish, useOnline, type Listed } from '../lib/online'
+import { canEdit, closeOnline, copyOnline, discardChanges, initAuth, listMine, listPublic, onlineConfigured, openOnline, publish, publishedAs, refreshOnline, renameOnline, saveToServer, setAccess, signIn, signOut, signUp, unpublish, useOnline, type Listed } from '../lib/online'
 
 const when = (iso: string) => new Date(iso).toLocaleDateString()
 const useUser = () => { useEffect(() => { initAuth() }, []); return useOnline((s) => s.user) }
@@ -82,6 +82,7 @@ export function OnlinePanel() {
               <b>{g.title}</b>
               <small>{g.is_public ? 'In Public flats' : 'Hidden'}{g.allow_copy ? ' · copying allowed' : ''}</small>
               <div className="on-act">
+                <button className="ibtn" title="Rename" onClick={async () => { const n = prompt('Flat name', g.title); if (n?.trim() && n.trim() !== g.title) act(await renameOnline(g.id, n), 'Renamed.') }}><Icon n="edit" size={15} /></button>
                 <button className="ibtn" title={g.is_public ? 'Hide from Public flats' : 'Show in Public flats'} onClick={async () => act(await setAccess(g.id, { is_public: !g.is_public }))}><Icon n={g.is_public ? 'globe' : 'lock'} size={15} /></button>
                 <button className="ibtn" title={g.allow_copy ? 'Forbid copying' : 'Allow copying'} onClick={async () => act(await setAccess(g.id, { allow_copy: !g.allow_copy }))}><Icon n="copy" size={15} /></button>
                 <button className="ibtn danger" title="Remove from online" onClick={async () => { if (confirm('Remove "' + g.title + '" from online? Your own copy stays.')) act(await unpublish(g.id)) }}><Icon n="trash" size={15} /></button>

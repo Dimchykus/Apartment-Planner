@@ -7,7 +7,7 @@ import { FLATS } from '../flats'
 import { getFlatSave, putFlatSave, setOnlineEditable, useStore, ONLINE_PREFIX, isOnlineFlat, type FlatSave } from '../store'
 import { useUI } from '../ui/uiStore'
 import { buildFlat, newFlatId, type UserFlat } from './library'
-import { ensureLocalFlat, getUserFlat, saveUserFlat } from './libraryActions'
+import { ensureLocalFlat, getUserFlat, renameUserFlat, saveUserFlat } from './libraryActions'
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
@@ -129,6 +129,18 @@ export async function publish(flatId: string, o: { title: string; author: string
 export async function setAccess(id: string, p: { is_public?: boolean; allow_copy?: boolean }): Promise<string | null> {
   const { error } = await (await db()).from('flats').update(p).eq('id', id)
   return error?.message ?? null
+}
+/** A new name for a published flat: what others see, and your own copy in "My flats". */
+export async function renameOnline(id: string, name: string): Promise<string | null> {
+  const title = name.trim().slice(0, 80)
+  if (!title) return null
+  const { data, error } = await (await db()).from('flats').update({ title }).eq('id', id).select('id')
+  if (error) return error.message
+  if (!data?.length) return WHY.missing
+  const local = localOf(id)
+  if (local) renameUserFlat(local, title)
+  useUI.getState().bumpFlats()
+  return null
 }
 export async function unpublish(id: string): Promise<string | null> {
   const { error } = await (await db()).from('flats').delete().eq('id', id)

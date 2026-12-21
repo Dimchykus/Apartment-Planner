@@ -4,6 +4,7 @@ import { useUI, isTouch } from './uiStore'
 import { Icon } from './Icon'
 import { useStore, isOnlineFlat, type FType } from '../store'
 import { FurniturePicker } from './FurniturePicker'
+import { publishedAs, renameOnline, useOnline } from '../lib/online'
 import { isWallMounted } from '../catalog'
 import { FLATS, BUILTIN_IDS } from '../flats'
 import { ENVS } from '../Outside'
@@ -242,6 +243,14 @@ export function Scene() {
   </>)
 }
 
+/** Rename a flat of "My flats"; a published one gets the same name online (only its author, signed in, can do that). */
+async function rename(id: string, name: string) {
+  const row = publishedAs(id)
+  if (!row || !useOnline.getState().user) return renameUserFlat(id, name)
+  const e = await renameOnline(row, name)
+  if (e) useUI.getState().showToast(e)
+}
+
 export function Library() {
   const u = useUI()
   const s = useStore()
@@ -259,7 +268,7 @@ export function Library() {
             </button>
             <div className="flat-act">
               {mine && <button className="ibtn" title="Edit the plan" onClick={() => u.openTracer(f.id)}><Icon n="edit" size={15} /></button>}
-              {mine && <button className="ibtn" title="Rename" onClick={() => { const n = prompt('Flat name', f.name); if (n) renameUserFlat(f.id, n) }}><Icon n="menu" size={15} /></button>}
+              {mine && <button className="ibtn" title="Rename" onClick={() => { const n = prompt('Flat name', f.name); if (n) rename(f.id, n) }}><Icon n="menu" size={15} /></button>}
               {!online && <button className="ibtn" title="Make an editable copy in My flats" onClick={() => { const id = duplicateFlat(f.id); if (id) u.showToast('Copy created. Use the pencil to edit its walls and rooms.') }}><Icon n="copy" size={15} /></button>}
               {mine && <button className="ibtn" title="Export to a file" onClick={() => exportFlat(f.id)}><Icon n="download" size={15} /></button>}
               {mine && <button className="ibtn danger" title="Delete" onClick={() => { if (confirm('Delete "' + f.name + '"? This cannot be undone.' + (FLATS.length < 2 ? ' It is your only flat, so the example flat takes its place.' : ''))) deleteUserFlat(f.id) }}><Icon n="trash" size={15} /></button>}

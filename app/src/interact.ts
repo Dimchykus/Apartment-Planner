@@ -12,8 +12,9 @@ export function targetAhead(camera: THREE.Camera, scene: THREE.Scene): Target | 
   rc.far = 2.5
   for (const h of rc.intersectObjects(scene.children, true)) {
     if (!(h.object as THREE.Mesh).isMesh) continue
-    let o: THREE.Object3D | null = h.object, data: Target | undefined
-    while (o && !data) { data = o.userData?.interact; o = o.parent }
+    let o: THREE.Object3D | null = h.object, data: Target | undefined, pass = false
+    while (o && !data) { data = o.userData?.interact; pass ||= !!o.userData?.passRay; o = o.parent }
+    if (pass) continue // a curtain does not stand between you and the window
     if (!data) { if ((h.object as THREE.Mesh).material && ((h.object as THREE.Mesh).material as THREE.Material).transparent) continue; return null } // something solid is in the way
     return data
   }

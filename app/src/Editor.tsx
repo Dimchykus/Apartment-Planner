@@ -33,8 +33,11 @@ function hitFurnIds(intersections: THREE.Intersection[]): string[] {
       o = o.parent
     }
   }
-  return ids
+  const soft = new Set(useStore.getState().furniture.filter((f) => f.type === 'curtains').map((f) => f.id))
+  return ids.sort((a, b) => Number(soft.has(a)) - Number(soft.has(b))) // curtains give way to whatever is behind them
 }
+/** A curtain under the pointer stays out of the way when there is something else there to pick. */
+const givesWay = (q: Furn, hits: THREE.Intersection[]) => q.type === 'curtains' && hitFurnIds(hits)[0] !== q.id
 
 const snap = (v: number, g = 0.05) => Math.round(v / g) * g
 const snap1 = (v: number) => Math.round(v * 100) / 100
@@ -443,11 +446,11 @@ const FurnItem = memo(function FurnItem({ q, on, hov, bad, editable, movable, on
     </lineSegments>
   ))
   return (
-    <group ref={attach(on ? null : wallOfItem(q), 'on')} userData={{ furnId: q.id }} position={[q.x, q.y ?? 0, q.z]} rotation={[0, q.rot, 0]}
-      onPointerOver={editable ? (e) => { if (!shown(e.eventObject)) return; e.stopPropagation(); onHover(q.id) } : undefined}
+    <group ref={attach(on ? null : wallOfItem(q), 'on')} userData={{ furnId: q.id, passRay: q.type === 'curtains' /* interact.ts looks past it */ }} position={[q.x, q.y ?? 0, q.z]} rotation={[0, q.rot, 0]}
+      onPointerOver={editable ? (e) => { if (!shown(e.eventObject) || givesWay(q, e.intersections)) return; e.stopPropagation(); onHover(q.id) } : undefined}
       onPointerOut={editable ? (e) => { e.stopPropagation(); onUnhover(q.id) } : undefined}
       onPointerDown={editable ? (e) => {
-        if (!shown(e.eventObject)) return // hidden together with its wall (lib/cutaway.ts)
+        if (!shown(e.eventObject) || givesWay(q, e.intersections)) return // hidden together with its wall (lib/cutaway.ts), or a curtain in front of something
         e.stopPropagation()
         const st = useStore.getState()
         if (st.drag?.carry) { endCarry(false); return }

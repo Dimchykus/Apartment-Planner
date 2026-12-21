@@ -338,6 +338,54 @@ function DressingTable({ color, style }: { color: string; style?: string }) {
   </>)
 }
 
+/** A heart, `w` wide, centred on the origin, facing +z. */
+const heart = (w: number, depth: number) => {
+  const s = new THREE.Shape()
+  s.moveTo(0, -0.45)
+  s.bezierCurveTo(-0.2, -0.28, -0.5, -0.05, -0.5, 0.18)
+  s.bezierCurveTo(-0.5, 0.5, -0.1, 0.55, 0, 0.27)
+  s.bezierCurveTo(0.1, 0.55, 0.5, 0.5, 0.5, 0.18)
+  s.bezierCurveTo(0.5, -0.05, 0.2, -0.28, 0, -0.45)
+  return new THREE.ExtrudeGeometry(s, { depth: depth / w, bevelEnabled: false, curveSegments: 24 }).scale(w, w, w)
+}
+const HEART_FRAME = heart(0.6, 0.03), HEART_GLASS = heart(0.53, 0.004)
+
+/** A small make-up table for a child's or teenager's room: table and mirror at the back, a stool in front. */
+function GirlVanity({ color, style }: { color: string; style?: string }) {
+  const seat = shade(color, 0.92)
+  const leg = (x: number, z: number, h: number) => <group key={x + ' ' + z}>
+    <Cy p={[x, h / 2 + 0.015, z]} r={0.022} r2={0.012} h={h - 0.03} c={WHITE} rough={0.45} />
+    <Cy p={[x, 0.015, z]} r={0.013} r2={0.011} h={0.03} c={GOLD} metal={0.85} rough={0.3} />
+  </group>
+  return (<>
+    <B p={[0, 0.71, -0.2]} s={[0.9, 0.035, 0.4]} c={WHITE} r={0.012} rough={0.4} />
+    <B p={[0, 0.635, -0.2]} s={[0.84, 0.115, 0.36]} c={color} r={0.012} rough={0.45} />
+    {[-0.21, 0.21].map((x) => <group key={x}>
+      <Front p={[x, 0.635, -0.016]} w={0.4} h={0.095} c={color} />
+      <Sp p={[x, 0.635, 0.004]} r={0.016} c={GOLD} metal={0.85} rough={0.3} />
+    </group>)}
+    {[-0.4, 0.4].flatMap((x) => [-0.35, -0.05].map((z) => leg(x, z, 0.58)))}
+    {style === 'round' ? (<>
+      <Cy p={[0, 1.04, -0.37]} rot={[X, 0, 0]} r={0.28} h={0.03} seg={56} c={color} rough={0.45} />
+      <Cy p={[0, 1.04, -0.353]} rot={[X, 0, 0]} r={0.245} h={0.004} seg={56} {...MIRROR} />
+    </>) : (<>
+      <Geo g={HEART_FRAME} p={[0, 1.03, -0.385]} c={color} rough={0.45} />
+      <Geo g={HEART_GLASS} p={[0, 1.033, -0.355]} {...MIRROR} />
+    </>)}
+    {/* stool */}
+    <Cushion p={[0, 0.425, 0.21]} s={[0.34, 0.09, 0.34]} c={seat} />
+    <B p={[0, 0.365, 0.21]} s={[0.32, 0.04, 0.32]} c={WHITE} r={0.012} rough={0.45} />
+    {[-0.12, 0.12].flatMap((x) => [0.09, 0.33].map((z) => leg(x, z, 0.35)))}
+    {/* things on the table */}
+    <B p={[-0.3, 0.76, -0.2]} s={[0.14, 0.065, 0.1]} c={shade(color, 0.8)} r={0.015} />
+    <Sp p={[-0.3, 0.8, -0.2]} r={0.012} c={GOLD} metal={0.85} rough={0.3} />
+    <Cy p={[0.26, 0.765, -0.24]} r={0.026} h={0.075} c="#c7b4e6" rough={0.15} />
+    <Cy p={[0.26, 0.815, -0.24]} r={0.012} h={0.025} c={GOLD} metal={0.85} rough={0.3} />
+    <Cy p={[0.34, 0.752, -0.14]} r={0.022} h={0.048} c="#f08aa8" rough={0.2} />
+    <Cy p={[0.14, 0.738, -0.1]} rot={[0, 0.5, X]} r={0.011} h={0.13} c={WHITE} rough={0.4} />
+  </>)
+}
+
 function ClothesRack({ color, style }: { color: string; style?: string }) {
   const m = { c: color, metal: 0.7, rough: 0.3 }
   const clothes = ['#2f3d55', '#c9b79c', '#7a2e3a', '#e9e5de', '#4f6b4f', '#1f1f22', '#b38a6a']
@@ -737,7 +785,7 @@ function Curtains({ color, style }: { color: string; style?: string }) {
   return (<>
     {rod}
     {cloth(-W / 2 + 0.2, 0.38, 5, 1)}{cloth(W / 2 - 0.2, 0.38, 5, 4)}
-    {style !== 'drapes' && <mesh position={[0, 0.02, -0.035]} geometry={curtain(W - 0.5, H - 0.01, 14, 0.03, 2)} userData={{ tex: 'plain' }}><Mat c="#fbf9f4" rough={0.9} alpha={0.42} side /></mesh>}
+    {style !== 'drapes' && <mesh raycast={() => {}} /* see-through: no hitbox over the window */ position={[0, 0.02, -0.035]} geometry={curtain(W - 0.5, H - 0.01, 14, 0.03, 2)} userData={{ tex: 'plain' }}><Mat c="#fbf9f4" rough={0.9} alpha={0.42} side /></mesh>}
   </>)
 }
 
@@ -1249,6 +1297,7 @@ export function MoreModel({ type, color, style, w, h }: { type: FType; color: st
     case 'bunkBed': return <BunkBed {...p} />
     case 'crib': return <Crib {...p} />
     case 'dressingTable': return <DressingTable {...p} />
+    case 'girlVanity': return <GirlVanity {...p} />
     case 'clothesRack': return <ClothesRack {...p} />
     case 'closetShelves': return <ClosetShelves {...p} />
     case 'closetRail': return <ClosetRail {...p} w={w} />
