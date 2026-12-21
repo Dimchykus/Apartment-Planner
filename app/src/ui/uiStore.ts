@@ -78,7 +78,14 @@ export type ClimateView = {
   solid: number                   // how visible walls and furniture are (0..1)
   place: string | null            // the next click on the floor hangs this unit ('new' = one more) on the nearest wall
 }
+export type MoneyView = {
+  sel: string | null              // key of the line being edited (lib/money.ts)
+  tags: boolean                   // price tags in the 3D view
+  hideDone: boolean               // list only what still has to be bought
+}
 type UI = {
+  money: MoneyView
+  setMoneyView: (p: Partial<MoneyView>) => void
   climate: ClimateView
   setClimateView: (p: Partial<ClimateView>) => void
   wifi: WifiView
@@ -173,6 +180,8 @@ const today = () => { const d = new Date(); return String(d.getMonth() + 1).padS
 export const simDark = (s: Pick<UI, 'sunPlace' | 'sunDay' | 'sunHour'>) => sunPosition({ place: s.sunPlace, day: s.sunDay, hour: s.sunHour }).alt < 1.5
 
 export const useUI = create<UI>((set, get) => ({
+  money: { sel: null, tags: true, hideDone: false },
+  setMoneyView: (p) => set((s) => ({ money: { ...s.money, ...p } })),
   net: { power: true, light: true, earth: true, feed: true, water: true, drain: true, vent: true, heat: true, cores: false, line: null, point: null, place: null, solid: 0.2, edit: null, zone: null },
   setNet: (p) => set((s) => ({ net: { ...s.net, ...p } })),
   wifi: { band: '5', goal: 'both', play: !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches), waves: true, solid: 0.15, place: false, drag: null, busy: null, best: null },

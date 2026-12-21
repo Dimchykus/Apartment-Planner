@@ -17,6 +17,7 @@ import { AiPanel } from './AiPanel'
 import { DimsPanel } from './DimsPanel'
 import { UtilitiesPanel } from './UtilitiesPanel'
 import { WifiPanel } from './WifiPanel'
+import { MoneyPanel } from './MoneyPanel'
 import { ClimatePanel } from './ClimatePanel'
 import { MODS } from './mods'
 import { useAI } from '../ai/aiStore'
@@ -104,6 +105,7 @@ function ModePanel() {
   if (mode === 'sun') return <SunPanel />
   if (mode === 'utilities') return <UtilitiesPanel />
   if (mode === 'wifi') return <WifiPanel />
+  if (mode === 'money') return <MoneyPanel />
   if (mode === 'climate') return <ClimatePanel />
   if (mode === 'openings') return (<><OpeningsPanel /><ViewTools /></>)
   if (mode === 'move') return (<>

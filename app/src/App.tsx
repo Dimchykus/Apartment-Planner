@@ -16,6 +16,7 @@ import { RoomsLayer } from './Rooms'
 import { Electrics } from './Electrics'
 import { Utilities } from './Utilities'
 import { WifiView } from './Wifi'
+import { MoneyTags } from './MoneyTags'
 import { ClimateView } from './Climate'
 import { m, initialNodes } from './plan'
 import { useStore } from './store'
@@ -324,7 +325,7 @@ export default function App() {
           {sim && !walk && !fly && !wallView && <SunPath cx={cx} cz={cz} fw={fw} fh={fh} flat2d={view2d} />}
           <Flat ceiling={walk} roof={sim ? roof : undefined} opacity={op} />
           <Electrics view2d={view2d && !sim && !nets && !wifi && !climate} ceiling2d={ceiling2d} ceiling={walk || fly || !!wallView} pendants={cut !== 'down'} />
-          <Furniture editable={mode === 'furniture' || mode === 'move' || mode === 'dims'} movable={mode === 'move'} showBad={mode === 'furniture' || mode === 'move'} opacity={op} />
+          <Furniture editable={mode === 'furniture' || mode === 'move' || mode === 'dims' || mode === 'money'} movable={mode === 'move'} showBad={mode === 'furniture' || mode === 'move'} opacity={op} />
           {overlay && <PlanOverlay key={flatId} opacity={1 - flatOpacity} />}
           {mode === 'walls' && <WallHandles />}
           {mode === 'dims' && <Dimensions />}
@@ -333,6 +334,7 @@ export default function App() {
           {nets && <Utilities plan2d={view2d} />}
           {wifi && <WifiView plan2d={view2d} dark={dark} />}
           {climate && <ClimateView plan2d={view2d} />}
+          {mode === 'money' && <MoneyTags />}
           <DragPlane />
           <Guides />
         </Suspense>

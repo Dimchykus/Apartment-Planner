@@ -139,3 +139,11 @@ App lives in `app/`. Run: `cd app && npm run dev` → http://localhost:5173
 - [x] For every room: temperature of its walls, whether it warms or cools and why, and the watts that come and go (street, windows, sun, people, air conditioner, radiators, walls, other rooms)
 - [x] Walls, floor and ceiling to the neighbours hold an average temperature (22° in winter, 24° in summer); only street walls and windows bring in the weather
 - [ ] Not yet: curtains, wind, draught between two open windows
+
+## Money: what it costs (done)
+- [x] "Money" mode (Mods popup): a bill of everything to build and buy, materials and things only, no workers' pay. Lines come from the flat: furniture and appliances, doors and windows, new partition walls, floor and wall finish per room (m²), lamps, cables, pipes, sockets and switches, panel parts, inverter, floor heating
+- [x] A price tag on every item in 3D and 2D (small "+" until it has a price); click a tag, a piece of furniture or a line of the list to edit it: price per unit, amount (counted by default, can be overridden), status (to buy / bought / already have), link to the store (web addresses only), comment
+- [x] Totals: whole cost, paid, still to buy, lines without a price; budget with a bar and over-budget warning; currency; "same price for all" items of one kind; own lines (paint, tools, delivery); CSV
+- [x] Prices live in this browser with the flat (undoable); they are left out of share links, published flats and exported flat files
+- [ ] Not yet: price per room, comparing two layouts by cost, several stores per item, reference prices
+

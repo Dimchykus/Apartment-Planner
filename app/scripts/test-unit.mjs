@@ -843,6 +843,95 @@ try {
     }
     assert.ok(autoMod.blockingDoor(frontItem, st.getState().nodes, st.getState().customWalls), 'item in door swing path must block door')
   })
+
+  // ───── Money mode
+  const moneyMod = await server.ssrLoadModule('/src/lib/money.ts')
+  const billOf = () => {
+    const st = useStore.getState()
+    return moneyMod.moneyLines({ nodes: st.nodes, walls: [...planMod.walls, ...st.customWalls], customWalls: st.customWalls, furniture: st.furniture, roomStyle: st.roomStyle, lights: st.lights, plan: null, money: st.money })
+  }
+
+  test('Money: only web links are kept, "javascript:" and the like are refused', () => {
+    const { cleanUrl, shopOf } = moneyMod
+    assert.equal(cleanUrl('javascript:alert(1)'), undefined)
+    assert.equal(cleanUrl('data:text/html,<b>x</b>'), undefined)
+    assert.equal(cleanUrl('   '), undefined)
+    assert.equal(cleanUrl('ikea.com/sofa'), 'https://ikea.com/sofa')
+    assert.equal(cleanUrl('http://shop.example/a?b=1'), 'http://shop.example/a?b=1')
+    assert.equal(shopOf('https://www.ikea.com/x'), 'ikea.com')
+  })
+
+  test('Money: every piece of furniture, floor and wall finish gets a line; sums follow price, amount and status', () => {
+    reset()
+    const st = useStore.getState(), lines = billOf()
+    assert.equal(lines.filter((l) => l.group === 'furniture').length, st.furniture.length)
+    assert.ok(lines.some((l) => l.key.startsWith('floor:') && l.unit === 'm²' && l.qty > 0), 'a floor in m²')
+    assert.ok(lines.some((l) => l.key.startsWith('paint:') && l.qty > 0), 'walls in m²')
+    assert.ok(lines.some((l) => l.group === 'openings'), 'doors and windows')
+    assert.equal(new Set(lines.map((l) => l.key)).size, lines.length, 'keys are unique')
+    const a = lines.find((l) => l.group === 'furniture'), f = lines.find((l) => l.key.startsWith('floor:'))
+    const { totals, costOf } = moneyMod
+    assert.equal(totals(lines, {}).unpriced, lines.length)
+    const prices = { [a.key]: { price: 100 }, [f.key]: { price: 10, state: 'bought' } }
+    const t = totals(lines, prices)
+    assert.equal(t.total, 100 + 10 * f.qty)
+    assert.equal(t.bought, 10 * f.qty)
+    assert.equal(t.left, 100)
+    assert.equal(costOf(a, { price: 100, qty: 3 }), 300, 'the typed amount replaces the counted one')
+    assert.equal(costOf(a, { price: 100, state: 'have' }), 0, 'what is already at home costs nothing')
+    assert.equal(costOf(a, {}), null)
+  })
+
+  test('Money: setPrice / extras are saved with the flat, undoable, and kept out of the share link and published data', () => {
+    reset()
+    const s = useStore
+    const id = s.getState().furniture[0].id
+    s.getState().setPrice('furn:' + id, { price: 250, url: 'https://shop.example/x', note: 'oak' })
+    assert.deepEqual(s.getState().money.prices['furn:' + id], { price: 250, url: 'https://shop.example/x', note: 'oak' })
+    s.getState().setPrice('furn:' + id, { note: '' })
+    assert.equal(s.getState().money.prices['furn:' + id].note, undefined, 'an emptied field is forgotten')
+    const x = s.getState().addExtra('Paint', 'm²')
+    assert.ok(billOf().some((l) => l.key === 'extra:' + x && l.unit === 'm²' && l.group === 'extra'))
+    assert.equal(storeMod.getFlatSave(s.getState().flatId).money.extras[0].name, 'Paint')
+    assert.ok(!decodeURIComponent(atob(storeMod.shareLink().split('#s=')[1])).includes('shop.example'), 'prices never go into a share link')
+    s.getState().removeExtra(x)
+    assert.equal((s.getState().money.extras ?? []).length, 0)
+    s.getState().setPrice('furn:' + id, null)
+    assert.equal(s.getState().money.prices['furn:' + id], undefined)
+    reset()
+    s.getState().setPrice('furn:' + id, { price: 5 })
+    assert.equal(s.getState().past.length, 1, 'a price is one undo step')
+    s.getState().undo()
+    assert.notEqual(s.getState().money.prices?.['furn:' + id]?.price, 5, 'undo takes the price back')
+    s.getState().redo()
+    assert.equal(s.getState().money.prices['furn:' + id].price, 5, 'redo brings it again')
+    s.getState().switchFlat(FLATS.find((f) => f.id !== s.getState().flatId).id)
+    assert.deepEqual(s.getState().money, {}, 'another flat has its own prices')
+  })
+
+  test('Money on a flat of somebody else (Online): Money and Sizes open, editing stays locked, prices are kept apart in this browser', () => {
+    reset()
+    const s = useStore, base = FLATS.find((f) => f.id === s.getState().flatId)
+    const oid = storeMod.ONLINE_PREFIX + 'row-1'
+    FLATS.push({ ...structuredClone(base), id: oid, name: 'Visited flat' })
+    s.getState().switchFlat(oid)
+    assert.equal(s.getState().flatId, oid)
+    for (const m of ['money', 'dims', 'sun']) { s.getState().setMode(m); assert.equal(s.getState().mode, m, m + ' is allowed on a locked flat') }
+    s.getState().setMode('view')
+    for (const m of ['furniture', 'move', 'rooms', 'style', 'openings']) { s.getState().setMode(m); assert.equal(s.getState().mode, 'view', m + ' stays locked') }
+    const id = s.getState().furniture[0].id
+    s.getState().setMode('money')
+    s.getState().setPrice('furn:' + id, { price: 42, note: 'nice' })
+    storeMod.getFlatSave(oid) // writes what is pending
+    const om = JSON.parse(localStorage.getItem('planner-online-money-v1'))
+    assert.equal(om[oid].prices['furn:' + id].price, 42, 'prices of a visited flat are kept in this browser')
+    assert.ok(!(JSON.parse(localStorage.getItem('planner-v2') ?? '{}').flats ?? {})[oid], 'the visited flat itself is still never written')
+    s.getState().switchFlat(FLATS.find((f) => f.id !== oid).id)
+    assert.deepEqual(s.getState().money, {}, 'another flat does not get them')
+    s.getState().switchFlat(oid)
+    assert.equal(s.getState().money.prices['furn:' + id].note, 'nice', 'they come back with the flat')
+    FLATS.splice(FLATS.findIndex((f) => f.id === oid), 1)
+  })
 } finally {
   await server.close()
 }
