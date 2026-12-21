@@ -174,10 +174,12 @@ export function duplicateFlat(id: string): string | null {
   return rec.id
 }
 
+const withoutMoney = (sv?: FlatSave): FlatSave | undefined => { if (!sv) return sv; const { money: _money, ...rest } = sv; return rest }
+
 export function exportFlat(id: string) {
   const rec = getUserFlat(id)
   if (!rec) return
-  download(slug(rec.name) + '.flat.json', exportFlatJson(rec, getFlatSave(id)))
+  download(slug(rec.name) + '.flat.json', exportFlatJson(rec, withoutMoney(getFlatSave(id)))) // a flat file is made to be handed on: prices and comments stay here
 }
 
 export async function importFlatFile(file: File): Promise<void> {

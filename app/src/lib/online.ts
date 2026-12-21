@@ -84,6 +84,9 @@ const WHY: Record<string, string> = {
   toobig: 'The flat is too big to save online (4 MB).', conflict: 'conflict',
 }
 
+/** What goes to the server: the flat without the prices, links and comments of Money mode, which stay in this browser. */
+function publicSave(fid: string): FlatSave { const { money: _money, ...rest } = getFlatSave(fid) ?? {}; return rest }
+
 // ───────── publishing (the owner) ─────────
 /** Publish one of "My flats" (or update what is online: plan, doors and windows, furniture, layouts, settings, the plan image). */
 export async function publish(flatId: string, o: { title: string; author: string; isPublic: boolean; allowCopy: boolean }): Promise<string | null> {
@@ -95,7 +98,7 @@ export async function publish(flatId: string, o: { title: string; author: string
     owner_name: o.author.trim().slice(0, 40) || 'Anonymous', title: o.title.trim().slice(0, 80) || def.name,
     rooms: def.rooms.filter((r) => !r.skip).length, area: def.statedTotal ?? 0, is_public: o.isPublic, allow_copy: o.allowCopy,
   }
-  const data = { rec, save: getFlatSave(flatId) ?? {} }
+  const data = { rec, save: publicSave(flatId) }
   let row: string | null = link?.id ?? null
   if (row) {
     const { data: ok, error } = await c.from('flats').update(meta).eq('id', row).select('id')
@@ -192,7 +195,7 @@ export async function saveToServer(fid: string, force = false): Promise<string |
   const t = target(fid)
   if (typeof t === 'string') return t
   if (!t.rec) return 'Flat not found.'
-  return put(fid, t.row, { rec: t.rec, save: getFlatSave(fid) ?? {} }, force ? null : t.base)
+  return put(fid, t.row, { rec: t.rec, save: publicSave(fid) }, force ? null : t.base)
 }
 
 /** What a conflict is about: this browser's version and the one on the server now. */
@@ -203,7 +206,7 @@ export async function loadConflict(fid: string): Promise<Conflict | string> {
   if (!t.rec) return 'Flat not found.'
   try {
     const { row, data } = await fetchRow(t.row)
-    return { fid, row: t.row, at: row.updated_at, mine: { rec: t.rec, save: getFlatSave(fid) ?? {} }, theirs: data }
+    return { fid, row: t.row, at: row.updated_at, mine: { rec: t.rec, save: publicSave(fid) }, theirs: data }
   } catch (e) { return e instanceof Error ? e.message : 'Could not load the server version.' }
 }
 /** Save the merged flat (based on the server version that was looked at, so a third change is noticed) and make it the one open here. */
@@ -221,7 +224,7 @@ export async function saveMerged(c: Conflict, merged: Payload, planChanged: bool
     const err = saveUserFlat({ ...merged.rec, id: fid, name: getUserFlat(fid)?.name ?? merged.rec.name }, { switchTo: false, keepLayout: true })
     if (err) return err
   }
-  putFlatSave(fid, merged.save)
+  putFlatSave(fid, { ...merged.save, money: getFlatSave(fid)?.money }) // prices never travel to the server, so the merge must not wipe them
   if (useStore.getState().flatId === fid) useStore.getState().switchFlat(fid) // reload what is shown
   useUI.getState().bumpFlats()
   return null

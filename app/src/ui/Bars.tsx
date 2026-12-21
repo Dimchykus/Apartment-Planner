@@ -80,12 +80,14 @@ export function ModeBar() {
     exitLock(); resetTouchInput(); setOn2d(two); setMode(m)
     if ((m === 'walk' || m === 'fly') && window.innerWidth < 760) setMenuOpen(false) // phones: give the whole screen to the view
   }
+  const sizes: Item = { id: 'dims', label: 'Sizes', icon: 'ruler', active: mode === 'dims', go: () => { exitLock(); setMode('dims') } }
   const groups: { name: string; items: Item[] }[] = [
     { name: 'View', items: [
       { id: 'orbit', label: 'Orbit', icon: 'orbit', active: mode === 'view' && !view2d, go: set('view') },
       { id: '2d', label: '2D', icon: 'plan', active: view2d && mode === 'view', go: () => { exitLock(); setOn2d(true); if (mode === 'walk' || mode === 'fly') setMode('view') } },
       { id: 'walk', label: 'Walk', icon: 'walk', active: mode === 'walk', go: set('walk') },
       { id: 'fly', label: 'Fly', icon: 'fly', active: mode === 'fly', go: set('fly') },
+      ...(locked ? [sizes] : []), // somebody else's flat: measuring is still allowed, the rest of "Edit" is hidden
     ] },
     { name: 'Edit', items: [
       { id: 'openings', label: 'Openings', icon: 'door', active: mode === 'openings', go: () => { exitLock(); setMode('openings') } }, // doors and windows (walls are set in the plan tracer)
@@ -93,7 +95,7 @@ export function ModeBar() {
       { id: 'move', label: 'Move', icon: 'move', active: mode === 'move', go: () => { exitLock(); setMode('move') } },
       { id: 'rooms', label: 'Rooms', icon: 'rooms', active: mode === 'rooms', go: () => { exitLock(); setMode('rooms') } },
       { id: 'style', label: 'Style', icon: 'palette', active: mode === 'style', go: () => { exitLock(); setMode('style') } },
-      { id: 'dims', label: 'Sizes', icon: 'ruler', active: mode === 'dims', go: () => { exitLock(); setMode('dims') } },
+      sizes,
     ] },
   ]
   return (

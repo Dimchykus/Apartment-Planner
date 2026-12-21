@@ -6,4 +6,5 @@ export const MODS: { id: Mode; label: string; title: string; icon: string; text:
   { id: 'utilities', label: 'Utilities', title: 'Utilities', icon: 'bolt', text: 'Wires, electrical panel and pipes' },
   { id: 'climate', label: 'Climate', title: 'Climate', icon: 'snow', text: 'Air conditioner: cooling, heating, temperature everywhere' },
   { id: 'wifi', label: 'Wi-Fi', title: 'Wi-Fi', icon: 'wifi', text: 'Signal in every room, best place for the router' },
+  { id: 'money', label: 'Money', title: 'Money', icon: 'coin', text: 'What it costs to build and buy: prices, links, comments' },
 ]
