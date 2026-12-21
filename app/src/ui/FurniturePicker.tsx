@@ -6,14 +6,14 @@ import { CATALOG, STYLES, type FType } from '../catalog'
 
 /** Groups shown in the picker. Catalog types missing here land in "Other", so a new item always shows up. */
 const GROUPS: [string, FType[]][] = [
-  ['Living room', ['sofa', 'lSofa', 'armchair', 'loungeChair', 'ottoman', 'beanBag', 'coffeeTable', 'sideTable', 'tvUnit', 'tv', 'floatingConsole', 'sideboard', 'consoleTable', 'fireplace', 'piano', 'speaker', 'barCart', 'rug']],
+  ['Living room', ['sofa', 'lSofa', 'armchair', 'loungeChair', 'ottoman', 'beanBag', 'coffeeTable', 'sideTable', 'tvUnit', 'tv', 'projector', 'projectorScreen', 'floatingConsole', 'sideboard', 'consoleTable', 'fireplace', 'piano', 'speaker', 'barCart', 'rug']],
   ['Dining & kitchen', ['diningTable', 'roundTable', 'chair', 'bench', 'bistroSet', 'kitchen', 'kitchenIsland', 'fridge', 'trashBin']],
   ['Bedroom', ['bed', 'nightstand', 'wardrobe', 'dresser', 'dressingTable', 'clothesRack']],
   ['Kids & pets', ['bunkBed', 'crib', 'toyBox', 'petBed', 'catTree']],
   ['Dressing room', ['closetShelves', 'closetRail', 'closetTop']],
   ['Storage & hallway', ['bookcase', 'cubeShelf', 'shoeCabinet', 'coatRack', 'shelf', 'drawerUnit']],
   ['Bathroom & laundry', ['bathtub', 'shower', 'wc', 'vanity', 'bathCabinet', 'mirror', 'towelWarmer', 'boiler', 'washer', 'dryer', 'laundryBasket']],
-  ['Office & sport', ['desk', 'cornerDesk', 'gamingDesk', 'officeChair', 'gamingChair', 'treadmill', 'exerciseBike', 'yogaMat']],
+  ['Office & sport', ['desk', 'cornerDesk', 'gamingDesk', 'officeChair', 'gamingChair', 'simCockpit', 'treadmill', 'exerciseBike', 'yogaMat']],
   ['Lighting', ['floorLamp', 'tableLamp', 'pendantLight', 'wallLamp']],
   ['Decor & textiles', ['plant', 'flowers', 'floorVase', 'decor', 'painting', 'gallery', 'wallPanel', 'wallClock', 'floorMirror', 'curtains']],
   ['Climate', ['ac', 'radiator', 'fan']],
@@ -21,7 +21,7 @@ const GROUPS: [string, FType[]][] = [
 
 const cm = (x: number) => Math.round(x * 100)
 const ON_TABLE = new Set<FType>(['flowers', 'tableLamp', 'decor'])
-const placeText = (t: FType) => !CATALOG[t].wallMounted ? '' : ON_TABLE.has(t) ? ' · lift it onto a table or shelf' : t === 'pendantLight' ? ' · hangs from the ceiling' : ' · on the wall'
+const placeText = (t: FType) => !CATALOG[t].wallMounted ? '' : ON_TABLE.has(t) ? ' · lift it onto a table or shelf' : t === 'pendantLight' ? ' · hangs from the ceiling' : t === 'projector' ? ' · ceiling or table' : t === 'projectorScreen' ? ' · ceiling or wall' : ' · on the wall'
 const sizeText = (t: FType) => { const c = CATALOG[t]; return t === 'roundTable' ? `Ø${cm(c.w)} cm, ${cm(c.h)} cm high` : `${cm(c.w)} × ${cm(c.d)} × ${cm(c.h)} cm` }
 
 function Thumb({ type, style, big }: { type: FType; style?: string; big?: boolean }) {

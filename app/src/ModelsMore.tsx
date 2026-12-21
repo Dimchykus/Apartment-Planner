@@ -1,7 +1,7 @@
 import * as THREE from 'three'
-import { B, Bx, Cy, Sp, Mat, Picture, Geo, Loft, Cushion, Pillow, Torus, shade, type MatP, type V3 } from './modelKit'
+import { B, Bx, Cy, Sp, Mat, Picture, Geo, Loft, Cushion, Pillow, Torus, Tube, shade, type MatP, type V3 } from './modelKit'
 import { curtain, foliage } from './lib/geo'
-import { artMap } from './lib/surfaces'
+import { artMap, screenMap } from './lib/surfaces'
 import type { FType } from './catalog'
 
 /** Parametric models of the newer catalog items. Same rules as Models.tsx: drawn at the catalog's default size,
@@ -907,6 +907,210 @@ function FloatingConsole({ color, style }: { color: string; style?: string }) {
   </>)
 }
 
+/** GamePro RS100 Black racing simulator cockpit (55 × 136 × 108 cm): tubular steel frame, black reclining bucket seat,
+ *  angled wheel deck, 3-pedal plate, side shifter mount, and optional monitor stand. Front faces +z. */
+function SimCockpit({ color, style }: { color: string; style?: string }) {
+  const frame = { c: '#16181c', metal: 0.62, rough: 0.38 }
+  const seatBlack = '#191b1f', shell = '#121317', steel = { c: '#b8bdc2', metal: 0.9, rough: 0.24 }
+  const withMon = style === 'single' || style === 'triple'
+  const monitor = (w: number, h: number) => (<>
+    <B p={[0, 0, 0]} s={[w, h, 0.022]} c="#141518" r={0.006} rough={0.35} />
+    <Picture p={[0, 0, -0.012]} rot={[0, Math.PI, 0]} w={w - 0.024} h={h - 0.024} map={screenMap('game')} glow={0.55} plain={{ c: '#2a63ff', r: 0.1, e: '#2a63ff', ei: 0.8 }} />
+  </>)
+  return (<>
+    {/* Tubular powder-coated steel chassis & rubber leveling feet (55×136 cm footprint) */}
+    {[[-0.21, -0.58], [0.21, -0.58], [-0.21, 0.62], [0.21, 0.62]].map(([x, z], i) => (
+      <Cy key={i} p={[x, 0.014, z]} r={0.022} h={0.028} seg={14} c="#111215" rough={0.85} />
+    ))}
+    {[-0.21, 0.21].map((x) => (
+      <Tube key={x} pts={[[x, 0.048, -0.62], [x, 0.048, 0.64]]} r={0.022} seg={14} {...frame} />
+    ))}
+    {[-0.6, -0.14, 0.28, 0.63].map((z) => (
+      <Cy key={z} p={[0, 0.048, z]} rot={[0, 0, X]} r={0.018} h={0.42} seg={14} {...frame} />
+    ))}
+
+    {/* Reclining black sports bucket seat (seat width 46 cm, shoulder width 55 cm, height 108 cm) */}
+    {[-0.16, 0.16].map((x) => <Bx key={x} p={[x, 0.105, -0.34]} s={[0.024, 0.075, 0.38]} {...frame} />)}
+    <B p={[0, 0.17, -0.32]} s={[0.45, 0.075, 0.46]} c={shell} r={0.026} rough={0.4} />
+    <B p={[0, 0.205, -0.3]} s={[0.35, 0.07, 0.43]} c={seatBlack} r={0.028} rough={0.88} tex="fabric" />
+    {[-1, 1].map((s) => (
+      <group key={s}>
+        <B p={[s * 0.205, 0.245, -0.3]} rot={[0, 0, s * 0.18]} s={[0.068, 0.115, 0.43]} c={color} r={0.028} rough={0.82} tex="fabric" />
+        {/* Recliner hinge cover */}
+        <Cy p={[s * 0.235, 0.23, -0.5]} rot={[0, 0, X]} r={0.028} h={0.022} seg={16} c="#22252b" rough={0.5} />
+      </group>
+    ))}
+    <group position={[0, 0.54, -0.54]} rotation={[-0.22, 0, 0]}>
+      <B p={[0, 0.03, -0.026]} s={[0.45, 0.76, 0.056]} c={shell} r={0.028} rough={0.35} />
+      <B p={[0, 0.0, 0.014]} s={[0.32, 0.66, 0.058]} c={seatBlack} r={0.026} rough={0.88} tex="fabric" />
+      {/* Integrated headrest (top reaches 1.08 m) */}
+      <B p={[0, 0.34, 0.018]} s={[0.24, 0.16, 0.062]} c={seatBlack} r={0.032} rough={0.85} tex="fabric" />
+      <B p={[0, 0.35, 0.048]} s={[0.14, 0.03, 0.008]} c={color} r={0.004} rough={0.6} />
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <B p={[s * 0.205, -0.03, 0.058]} rot={[0, -s * 0.26, 0]} s={[0.074, 0.54, 0.125]} c={seatBlack} r={0.03} rough={0.88} tex="fabric" />
+          {/* Shoulder wings (55 cm total width) */}
+          <B p={[s * 0.232, 0.17, 0.052]} rot={[0, -s * 0.22, 0]} s={[0.082, 0.22, 0.115]} c={color} r={0.032} rough={0.82} tex="fabric" />
+          {/* Harness pass-through slots */}
+          <Bx p={[s * 0.068, 0.22, 0.044]} s={[0.05, 0.032, 0.016]} c="#0c0d10" />
+        </group>
+      ))}
+    </group>
+
+    {/* Twin angled tubular steel wheel-mount arms & tiltable wheel deck */}
+    {[-0.21, 0.21].map((x) => (
+      <Tube key={x} pts={[[x, 0.048, 0.12], [x, 0.34, 0.21], [x, 0.62, 0.15]]} r={0.02} seg={14} {...frame} />
+    ))}
+    <Cy p={[0, 0.62, 0.15]} rot={[0, 0, X]} r={0.018} h={0.44} seg={14} {...frame} />
+    <group position={[0, 0.655, 0.13]} rotation={[0.2, 0, 0]}>
+      <B p={[0, -0.022, 0]} s={[0.32, 0.012, 0.2]} r={0.003} {...frame} />
+      {/* Wheelbase & GT racing wheel */}
+      <B p={[0, 0.044, 0.025]} s={[0.15, 0.12, 0.19]} c="#181a1f" r={0.016} metal={0.5} rough={0.35} />
+      <Cy p={[0, 0.044, -0.095]} rot={[X, 0, 0]} r={0.024} h={0.07} seg={18} {...steel} />
+      <group position={[0, 0.044, -0.14]}>
+        <Torus p={[0, 0, 0]} r={0.138} t={0.015} seg={36} c="#1b1c20" rough={0.78} />
+        <Bx p={[0, 0.138, 0]} s={[0.02, 0.032, 0.032]} c="#c1272d" rough={0.5} />
+        <B p={[0, -0.008, 0.004]} s={[0.13, 0.08, 0.024]} c="#181a1f" r={0.008} metal={0.5} rough={0.35} />
+        <Bx p={[0, 0.01, -0.012]} s={[0.25, 0.02, 0.01]} c="#2f333a" metal={0.7} rough={0.3} />
+        {[-0.08, 0.08].map((x) => <Bx key={x} p={[x, 0.014, 0.02]} s={[0.042, 0.05, 0.006]} {...steel} />)}
+      </group>
+    </group>
+
+    {/* Right-side gear shifter bracket & shifter (stays inside 55 cm width) */}
+    <Tube pts={[[0.21, 0.048, -0.02], [0.235, 0.34, -0.04]]} r={0.014} seg={12} {...frame} />
+    <B p={[0.235, 0.355, -0.04]} s={[0.075, 0.012, 0.14]} r={0.003} {...frame} />
+    <B p={[0.235, 0.39, -0.04]} s={[0.068, 0.058, 0.095]} c="#181a1f" r={0.008} metal={0.5} rough={0.4} />
+    <Cy p={[0.235, 0.465, -0.04]} r={0.0065} h={0.095} seg={10} {...steel} />
+    <Sp p={[0.235, 0.52, -0.04]} r={0.021} c="#181a1f" rough={0.45} />
+
+    {/* Angled steel pedal plate (15°) & 3 racing pedals */}
+    <group position={[0, 0.125, 0.47]} rotation={[-0.26, 0, 0]}>
+      <B p={[0, 0, 0]} s={[0.4, 0.016, 0.32]} r={0.004} {...frame} />
+      {[-0.115, 0, 0.115].map((x, i) => (
+        <group key={x} position={[x, 0.008, 0.03]}>
+          <Bx p={[0, 0.085, -0.01]} rot={[0.18, 0, 0]} s={[0.014, 0.17, 0.018]} {...steel} />
+          <B p={[0, 0.16, -0.02]} rot={[0.18, 0, 0]} s={[i === 1 ? 0.064 : 0.052, 0.105, 0.01]} r={0.004} {...steel} />
+          <Cy p={[0, 0.075, 0.045]} rot={[X - 0.3, 0, 0]} r={0.012} h={0.1} seg={12} c="#3c4048" metal={0.6} rough={0.35} />
+        </group>
+      ))}
+    </group>
+
+    {/* Optional front monitor stand (single ultrawide or triple angled screens) */}
+    {withMon && (
+      <group>
+        {[-0.21, 0.21].map((x) => <B key={x} p={[x, 0.5, 0.61]} s={[0.036, 0.86, 0.036]} r={0.004} {...frame} />)}
+        <B p={[0, 0.89, 0.61]} s={[0.48, 0.036, 0.036]} r={0.004} {...frame} />
+        {style === 'triple' ? (
+          <group position={[0, 0.91, 0.57]}>
+            {monitor(0.32, 0.22)}
+            <group position={[-0.16, 0, 0]} rotation={[0, -0.72, 0]}><group position={[-0.1, 0, 0]}>{monitor(0.2, 0.22)}</group></group>
+            <group position={[0.16, 0, 0]} rotation={[0, 0.72, 0]}><group position={[0.1, 0, 0]}>{monitor(0.2, 0.22)}</group></group>
+          </group>
+        ) : (
+          <group position={[0, 0.91, 0.57]}>{monitor(0.54, 0.26)}</group>
+        )}
+      </group>
+    )}
+  </>)
+}
+
+/** Home cinema projector: ceiling mount (with optional projection beam) or upright on a table/shelf. Front lens faces +z. */
+function Projector({ color, style }: { color: string; style?: string }) {
+  const table = style === 'table', beam = style === 'ceilingOn'
+  const bodyY = table ? 0.068 : 0.062
+  const mount = { c: '#23252a', metal: 0.7, rough: 0.35 }
+  return (<>
+    {/* Ceiling mount bracket (reaches y = 0.26 = CEILING at default mountAt 2.44) or rubber feet for table */}
+    {table ? (
+      [[-0.12, -0.09], [0.12, -0.09], [-0.12, 0.09], [0.12, 0.09]].map(([x, z], i) => (
+        <Cy key={i} p={[x, 0.006, z]} r={0.016} h={0.012} seg={14} c="#1b1c1f" rough={0.85} />
+      ))
+    ) : (<>
+      <Cy p={[0, 0.253, 0]} r={0.062} h={0.014} seg={28} {...mount} />
+      <Cy p={[0, 0.19, 0]} r={0.013} h={0.115} seg={16} {...mount} />
+      <Cy p={[0, 0.132, 0]} r={0.026} h={0.018} seg={18} {...mount} />
+      {[[-0.08, -0.06], [0.08, -0.06], [-0.08, 0.06], [0.08, 0.06]].map(([x, z], i) => (
+        <Bx key={i} p={[x * 0.5, 0.126, z * 0.5]} rot={[0, Math.atan2(x, z), 0]} s={[0.012, 0.008, 0.12]} {...mount} />
+      ))}
+    </>)}
+
+    {/* Main projector chassis */}
+    <B p={[0, bodyY, 0]} s={[0.33, 0.112, 0.27]} c={color} r={0.022} rough={0.32} tex="plain" />
+    <Bx p={[0, bodyY + 0.0565, -0.04]} s={[0.08, 0.004, 0.05]} c={shade(color, 0.88)} rough={0.45} />
+    <Cy p={[-0.1, bodyY + 0.0565, 0.08]} r={0.005} h={0.003} seg={12} c="#44d67c" glow="#44d67c" gi={1.6} />
+
+    {/* Side ventilation louvers */}
+    {[-1, 1].map((s) => Array.from({ length: 6 }, (_, i) => (
+      <Bx key={s + '-' + i} p={[s * 0.1655, bodyY, -0.065 + i * 0.026]} s={[0.004, 0.062, 0.012]} c="#2d3036" rough={0.6} />
+    )))}
+
+    {/* Front recessed lens & optical glass */}
+    <Cy p={[0.065, bodyY, 0.126]} rot={[X, 0, 0]} r={0.044} h={0.028} seg={28} c="#1a1c20" metal={0.65} rough={0.3} />
+    <Torus p={[0.065, bodyY, 0.139]} r={0.039} t={0.005} seg={28} c={METAL} metal={0.85} rough={0.2} />
+    <Cy p={[0.065, bodyY, 0.137]} rot={[X, 0, 0]} r={0.031} h={0.008} seg={28} c="#8ec7f0" metal={0.25} rough={0.06} glow="#cfeaff" gi={beam ? 2.2 : 0.45} />
+    <Bx p={[-0.085, bodyY - 0.01, 0.136]} s={[0.036, 0.018, 0.004]} c="#18191d" rough={0.3} />
+
+    {/* Optional translucent projection light cone */}
+    {beam && (
+      <Cy p={[0.065, bodyY - 0.03, 0.51]} rot={[X + 0.08, 0, 0]} r={0.036} r2={0.24} h={0.74} seg={28} open c="#e0f0ff" glow="#d4ecff" gi={0.5} alpha={0.13} />
+    )}
+  </>)
+}
+
+/** Retractable projector screen: mounts on ceiling or wall, and opens (unrolls) or closes (rolls up into cassette). Front faces +z. */
+function ProjectorScreen({ color, style }: { color: string; style?: string }) {
+  const W = 2.2, H = 1.4
+  const isWall = style?.startsWith('wall')
+  const isClosed = style?.endsWith('Closed')
+  const casY = H - 0.048
+  const dark = '#151619'
+  const bracket = { c: '#2a2c32', metal: 0.7, rough: 0.35 }
+  return (<>
+    {/* Top motorized cassette housing */}
+    <B p={[0, casY, 0]} s={[W, 0.088, 0.092]} c={color} r={0.012} rough={0.35} tex="plain" />
+    {[-1, 1].map((s) => <B key={s} p={[s * (W / 2 - 0.008), casY, 0]} s={[0.018, 0.09, 0.094]} c="#222429" r={0.005} rough={0.4} />)}
+    <Bx p={[0, casY - 0.044, 0.008]} s={[W - 0.08, 0.004, 0.022]} c={dark} />
+    <Cy p={[-W / 2 + 0.055, casY - 0.01, 0.047]} rot={[X, 0, 0]} r={0.006} h={0.004} seg={12} c="#38c97a" glow="#38c97a" gi={1.2} />
+
+    {/* Wall-mount L-brackets (back -z) OR ceiling-mount clips (top +y) */}
+    {isWall ? (
+      [-0.96, 0.96].map((x) => (
+        <group key={x}>
+          <Bx p={[x, casY, -0.049]} s={[0.042, 0.096, 0.008]} {...bracket} />
+          <Bx p={[x, casY + 0.046, -0.022]} s={[0.042, 0.008, 0.056]} {...bracket} />
+        </group>
+      ))
+    ) : (
+      [-0.96, 0.96].map((x) => (
+        <group key={x}>
+          <Bx p={[x, H - 0.002, 0]} s={[0.06, 0.008, 0.096]} {...bracket} />
+          <Bx p={[x, casY + 0.045, 0]} s={[0.042, 0.01, 0.088]} {...bracket} />
+        </group>
+      ))
+    )}
+
+    {/* Screen canvas (unrolled when open, tucked into cassette when closed) */}
+    {isClosed ? (
+      <group>
+        <B p={[0, casY - 0.054, 0.008]} s={[W - 0.08, 0.022, 0.028]} c={color} r={0.008} rough={0.35} />
+        <Torus p={[0, casY - 0.074, 0.008]} r={0.012} t={0.0025} seg={16} c={METAL} metal={0.85} rough={0.25} />
+      </group>
+    ) : (
+      <group>
+        {/* Black top drop + outer masking border */}
+        <Bx p={[0, 1.258, 0.008]} s={[W - 0.08, 0.092, 0.005]} c={dark} rough={0.92} tex="plain" />
+        <Bx p={[0, 0.625, 0.006]} s={[W - 0.08, 1.18, 0.006]} c={dark} rough={0.92} tex="plain" />
+        {/* Matte white 16:9 projection fabric */}
+        <Bx p={[0, 0.625, 0.0105]} s={[W - 0.18, 1.1, 0.003]} c="#f8f9fb" rough={0.86} glow="#ffffff" gi={0.05} tex="plain" />
+        {/* Weighted bottom dowel bar + pull ring */}
+        <B p={[0, 0.024, 0.008]} s={[W - 0.06, 0.026, 0.028]} c={color} r={0.009} rough={0.35} />
+        {[-1, 1].map((s) => <Bx key={s} p={[s * (W / 2 - 0.03), 0.024, 0.008]} s={[0.014, 0.027, 0.03]} c="#222429" />)}
+        <Torus p={[0, 0.004, 0.008]} r={0.012} t={0.0025} seg={16} c={METAL} metal={0.85} rough={0.25} />
+      </group>
+    )}
+  </>)
+}
+
 /** Model of a newer catalog item, or null when the type is not one of these. */
 export function MoreModel({ type, color, style, w, h }: { type: FType; color: string; style?: string; w?: number; h?: number }) {
   const p = { color, style }
@@ -954,6 +1158,9 @@ export function MoreModel({ type, color, style, w, h }: { type: FType; color: st
     case 'gallery': return <Gallery {...p} />
     case 'bistroSet': return <BistroSet {...p} />
     case 'floatingConsole': return <FloatingConsole {...p} />
+    case 'simCockpit': return <SimCockpit {...p} />
+    case 'projector': return <Projector {...p} />
+    case 'projectorScreen': return <ProjectorScreen {...p} />
     default: return null
   }
 }

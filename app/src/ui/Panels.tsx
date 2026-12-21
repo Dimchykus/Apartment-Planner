@@ -2,7 +2,7 @@ import { useDeferredValue, useMemo, useState } from 'react'
 import { ROOM_KINDS, ZONE_ITEMS, kindInfo } from '../roomkinds'
 import { defaultKind, misplacedReason, blockingDoor, allowedKinds, analyze, scoreLayout, balanced, conflicts, type RoomKind } from '../autofurnish'
 import { CRITERIA_KEYS, CRITERIA_PRESETS, presetOf } from '../criteria'
-import { rooms as planRooms, doorSwing } from '../plan'
+import { rooms as planRooms, doorSwing, CEILING } from '../plan'
 import { useStore, CATALOG, type Furn } from '../store'
 import { useUI } from './uiStore'
 import { PRESETS, STYLES, FINISHES, sizeOf, isWallMounted } from '../catalog'
@@ -180,7 +180,12 @@ export function FurnPanel({ sel }: { sel: Furn }) {
       )}
       {presets && (
         <label className="row">Size
-          <select value={presetIdx} onChange={(e) => { const p = presets[+e.target.value]; if (p) patch({ w: p.w, d: p.d, h: p.h }) }}>
+          <select value={presetIdx} onChange={(e) => {
+            const p = presets[+e.target.value]
+            if (!p) return
+            const ceilScreen = sel.type === 'projectorScreen' && !(sel.style ?? 'ceilingOpen').startsWith('wall') && p.h !== undefined
+            patch(ceilScreen ? { w: p.w, d: p.d, h: p.h, y: Math.max(0.2, +(CEILING - p.h!).toFixed(2)) } : { w: p.w, d: p.d, h: p.h })
+          }}>
             {presetIdx < 0 && <option value={-1}>Custom</option>}
             {presets.map((p, k) => <option key={p.label} value={k}>{p.label} ({cmv(p.w)}×{cmv(p.d)})</option>)}
           </select>
@@ -193,6 +198,23 @@ export function FurnPanel({ sel }: { sel: Furn }) {
           </select>
         </label>
       )}
+      {sel.type === 'projectorScreen' && (() => {
+        const cur = sel.style ?? 'ceilingOpen'
+        const isWall = cur.startsWith('wall')
+        const isClosed = cur.endsWith('Closed')
+        const toggleOpen = () => patch({ style: (isWall ? 'wall' : 'ceiling') + (isClosed ? 'Open' : 'Closed') })
+        const toggleMount = () => {
+          const nextWall = !isWall
+          const nextStyle = (nextWall ? 'wall' : 'ceiling') + (isClosed ? 'Closed' : 'Open')
+          patch(nextWall ? { style: nextStyle } : { style: nextStyle, y: Math.max(0.2, +(CEILING - size.h).toFixed(2)) })
+        }
+        return (
+          <div className="row2">
+            <button onClick={toggleOpen}>{isClosed ? '▼ Open screen' : '▲ Close screen'}</button>
+            <button onClick={toggleMount}>{isWall ? 'Mount: Ceiling' : 'Mount: Wall'}</button>
+          </div>
+        )
+      })()}
       <label className="row">Finish
         <select value={sel.finish ?? ''} onChange={(e) => patch({ finish: (e.target.value || undefined) as Furn['finish'] })}>
           <option value="">Default</option>
@@ -201,8 +223,11 @@ export function FurnPanel({ sel }: { sel: Furn }) {
       </label>
       <Slider label="Width" v={cmv(size.w)} min={wMin} max={wMax} on={(x) => patch({ w: x })} />
       <Slider label="Depth" v={cmv(size.d)} min={dMin} max={dMax} on={(x) => patch({ d: x })} />
-      {!isWallMounted(sel.type) && sel.type !== 'rug' && <Slider label="Height" v={cmv(size.h)} min={hMin} max={hMax} on={(x) => patch({ h: x })} />}
-      {isWallMounted(sel.type) && <Slider label="Mounted at" v={cmv(sel.y ?? CATALOG[sel.type].mountAt ?? (sel.type === 'ac' ? 2.25 : sel.type === 'shelf' ? 1.5 : sel.type === 'towelWarmer' ? 1.0 : 0.9))} min={20} max={240} on={(x) => patch({ y: x })} />}
+      {(!isWallMounted(sel.type) || sel.type === 'projectorScreen') && sel.type !== 'rug' && <Slider label="Height" v={cmv(size.h)} min={hMin} max={hMax} on={(x) => {
+        const ceilScreen = sel.type === 'projectorScreen' && !(sel.style ?? 'ceilingOpen').startsWith('wall')
+        patch(ceilScreen ? { h: x, y: Math.max(0.2, +(CEILING - x).toFixed(2)) } : { h: x })
+      }} />}
+      {isWallMounted(sel.type) && <Slider label="Mounted at" v={cmv(sel.y ?? CATALOG[sel.type].mountAt ?? (sel.type === 'ac' ? 2.25 : sel.type === 'shelf' ? 1.5 : sel.type === 'towelWarmer' ? 1.0 : 0.9))} min={20} max={265} on={(x) => patch({ y: x })} />}
       <div>
         {SWATCHES.map((c) => <span key={c} className="sw" style={{ background: c }} onClick={() => patch({ color: c })} />)}
         <input type="color" value={sel.color ?? cat.color} onChange={(e) => patch({ color: e.target.value })} title="Any colour" />

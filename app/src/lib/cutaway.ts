@@ -48,7 +48,7 @@ export function shown(o: THREE.Object3D | null) {
   return true
 }
 
-const STANDING = new Set<FType>(['flowers', 'tableLamp', 'decor', 'pendantLight']) // "wall mounted" only in the sense that their height can be set
+const STANDING = new Set<FType>(['flowers', 'tableLamp', 'decor', 'pendantLight', 'projector']) // "wall mounted" only in the sense that their height can be set
 type Geo = { id: string; mx: number; mz: number; nx: number; nz: number; ax: number; az: number; ux: number; uz: number; L: number; t: number; a: string | null; b: string | null }
 let geo: Geo[] = [], centre = [0, 0]
 

@@ -7,6 +7,7 @@ export type FType =
   | 'trashBin' | 'dryer' | 'bunkBed' | 'crib' | 'dressingTable' | 'clothesRack' | 'cubeShelf' | 'coatRack' | 'laundryBasket' | 'drawerUnit'
   | 'bathCabinet' | 'exerciseBike' | 'yogaMat' | 'toyBox' | 'petBed' | 'catTree' | 'tableLamp' | 'pendantLight' | 'wallLamp' | 'wallClock'
   | 'curtains' | 'radiator' | 'floorMirror' | 'floorVase' | 'decor' | 'fan' | 'gallery' | 'bistroSet' | 'floatingConsole' | 'boiler' | 'closetShelves' | 'closetRail' | 'closetTop' | 'wallPanel'
+  | 'simCockpit' | 'projector' | 'projectorScreen'
 
 /** w / d override the catalog size (metres); the model is stretched to fit. */
 export type Finish = 'matte' | 'satin' | 'gloss'
@@ -97,6 +98,9 @@ export const CATALOG: Record<FType, { label: string; w: number; d: number; h: nu
   gallery: { label: 'Gallery wall (frames)', w: 1.2, d: 0.03, h: 0.8, color: '#2b2b2d', wallMounted: true, mountAt: 1.1 }, // colour = frames
   bistroSet: { label: 'Bistro set (table + 2 chairs)', w: 1.4, d: 0.6, h: 0.85, color: '#3b4a42' },
   floatingConsole: { label: 'Floating TV console (wall drawers)', w: 1.6, d: 0.35, h: 0.3, color: '#e6e2da', wallMounted: true, mountAt: 0.35 }, // hangs under a wall TV
+  simCockpit: { label: 'GamePro RS100 Black', w: 0.55, d: 1.36, h: 1.08, color: '#262930' }, // exact footprint 55×136×108 cm; colour = seat bolster accent
+  projector: { label: 'Projector', w: 0.34, d: 0.28, h: 0.26, color: '#f2f3f5', wallMounted: true, mountAt: 2.44 },
+  projectorScreen: { label: 'Projector screen', w: 2.2, d: 0.1, h: 1.4, color: '#f2f3f5', wallMounted: true, mountAt: 1.3 },
 }
 
 export const isWallMounted = (t: FType) => !!CATALOG[t].wallMounted
@@ -206,6 +210,9 @@ export const PRESETS: Partial<Record<FType, Preset[]>> = {
   wallPanel: [P('60 cm', 0.6, 0.03), P('120 cm', 1.2, 0.03), P('200 cm', 2.0, 0.03), P('280 cm', 2.8, 0.03)],
   gallery: [P('Small 80×60', 0.8, 0.03, 0.6), P('Medium 120×80', 1.2, 0.03, 0.8), P('Large 160×100', 1.6, 0.03, 1.0)],
   rug: [P('Small 140×100', 1.4, 1.0), P('Medium 200×140', 2.0, 1.4), P('Large 260×180', 2.6, 1.8), P('Runner 220×80', 2.2, 0.8)],
+  simCockpit: [P('GamePro RS100 (55×136)', 0.55, 1.36, 1.08), P('RS100 + shifter (62×136)', 0.62, 1.36, 1.08), P('Extended (55×155)', 0.55, 1.55, 1.08), P('Triple screen (125×150)', 1.25, 1.5, 1.22)],
+  projector: [P('Compact (30×24)', 0.3, 0.24, 0.24), P('Home cinema (34×28)', 0.34, 0.28, 0.26), P('4K Laser (42×34)', 0.42, 0.34, 0.28)],
+  projectorScreen: [P('80″ (180×115)', 1.8, 0.1, 1.15), P('100″ (220×140)', 2.2, 0.1, 1.4), P('120″ (265×165)', 2.65, 0.1, 1.65), P('135″ (300×185)', 3.0, 0.1, 1.85)],
 }
 
 /** Model style variants (first entry = default). */
@@ -271,6 +278,9 @@ export const STYLES: Partial<Record<FType, { id: string; label: string }[]>> = {
   gallery: [{ id: 'grid', label: 'Grid (6 frames)' }, { id: 'mixed', label: 'Mixed sizes' }],
   floatingConsole: [{ id: 'drawers', label: '3 drawers' }, { id: 'flap', label: 'Flap doors + open shelf' }, { id: 'slats', label: 'Wood slats + LED glow' }],
   bistroSet: [{ id: 'metal', label: 'Metal (balcony)' }, { id: 'wood', label: 'Wood folding' }],
+  simCockpit: [{ id: 'rs100', label: 'GamePro RS100 (cockpit only)' }, { id: 'single', label: 'With ultrawide monitor' }, { id: 'triple', label: 'With triple monitors' }],
+  projector: [{ id: 'ceiling', label: 'Ceiling mount' }, { id: 'ceilingOn', label: 'Ceiling mount (beam on)' }, { id: 'table', label: 'Table / shelf' }],
+  projectorScreen: [{ id: 'ceilingOpen', label: 'Ceiling · Open' }, { id: 'ceilingClosed', label: 'Ceiling · Closed' }, { id: 'wallOpen', label: 'Wall · Open' }, { id: 'wallClosed', label: 'Wall · Closed' }],
 }
 
 export const FINISHES: { id: Finish; label: string }[] = [{ id: 'matte', label: 'Matte' }, { id: 'satin', label: 'Satin' }, { id: 'gloss', label: 'Gloss' }]
