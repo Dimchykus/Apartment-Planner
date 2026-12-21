@@ -7,7 +7,7 @@ export type FType =
   | 'trashBin' | 'dryer' | 'bunkBed' | 'crib' | 'dressingTable' | 'clothesRack' | 'cubeShelf' | 'coatRack' | 'laundryBasket' | 'drawerUnit'
   | 'bathCabinet' | 'exerciseBike' | 'yogaMat' | 'toyBox' | 'petBed' | 'catTree' | 'tableLamp' | 'pendantLight' | 'wallLamp' | 'wallClock'
   | 'curtains' | 'radiator' | 'floorMirror' | 'floorVase' | 'decor' | 'fan' | 'gallery' | 'bistroSet' | 'floatingConsole' | 'boiler' | 'closetShelves' | 'closetRail' | 'closetTop' | 'wallPanel'
-  | 'simCockpit' | 'projector' | 'projectorScreen' | 'wallCabinet'
+  | 'simCockpit' | 'projector' | 'projectorScreen' | 'wallCabinet' | 'washerDryer'
 
 /** w / d override the catalog size (metres); the model is stretched to fit. */
 export type Finish = 'matte' | 'satin' | 'gloss'
@@ -102,6 +102,7 @@ export const CATALOG: Record<FType, { label: string; w: number; d: number; h: nu
   projector: { label: 'Projector', w: 0.34, d: 0.28, h: 0.26, color: '#f2f3f5', wallMounted: true, mountAt: 2.44 },
   projectorScreen: { label: 'Projector screen', w: 2.2, d: 0.1, h: 1.4, color: '#f2f3f5', wallMounted: true, mountAt: 1.3 },
   wallCabinet: { label: 'Ceiling cabinet (wall-hung)', w: 1.2, d: 0.38, h: 0.48, color: '#e6e2da', wallMounted: true, mountAt: 2.22 }, // flush under 270 cm ceiling
+  washerDryer: { label: 'Washer + dryer (stacked)', w: 0.6, d: 0.6, h: 1.76, color: '#eceff1' }, // washer 85 cm + stacking kit 6 cm + dryer 85 cm
 }
 
 export const isWallMounted = (t: FType) => !!CATALOG[t].wallMounted
@@ -221,6 +222,7 @@ export const PRESETS: Partial<Record<FType, Preset[]>> = {
   projector: [P('Compact (30×24)', 0.3, 0.24, 0.24), P('Home cinema (34×28)', 0.34, 0.28, 0.26), P('4K Laser (42×34)', 0.42, 0.34, 0.28)],
   projectorScreen: [P('80″ (180×115)', 1.8, 0.1, 1.15), P('100″ (220×140)', 2.2, 0.1, 1.4), P('120″ (265×165)', 2.65, 0.1, 1.65), P('135″ (300×185)', 3.0, 0.1, 1.85)],
   wallCabinet: [P('60 cm', 0.6, 0.35, 0.45), P('90 cm', 0.9, 0.38, 0.48), P('120 cm', 1.2, 0.38, 0.48), P('160 cm', 1.6, 0.38, 0.48), P('200 cm', 2.0, 0.4, 0.5), P('240 cm', 2.4, 0.4, 0.5), P('Tall 120×70', 1.2, 0.38, 0.7)],
+  washerDryer: [P('Slim (60×50)', 0.6, 0.5, 1.76), P('Standard (60×60)', 0.6, 0.6, 1.76), P('Deep (60×65)', 0.6, 0.65, 1.76)],
 }
 
 /** Model style variants (first entry = default). */
@@ -290,6 +292,7 @@ export const STYLES: Partial<Record<FType, { id: string; label: string }[]>> = {
   projector: [{ id: 'ceiling', label: 'Ceiling mount' }, { id: 'ceilingOn', label: 'Ceiling mount (beam on)' }, { id: 'table', label: 'Table / shelf' }],
   projectorScreen: [{ id: 'ceilingOpen', label: 'Ceiling · Open' }, { id: 'ceilingClosed', label: 'Ceiling · Closed' }, { id: 'wallOpen', label: 'Wall · Open' }, { id: 'wallClosed', label: 'Wall · Closed' }],
   wallCabinet: [{ id: 'push', label: 'Handleless (push-to-open)' }, { id: 'handles', label: 'With handles' }, { id: 'lift', label: 'Lift-up flap + LED' }, { id: 'glass', label: 'Tinted glass doors' }],
+  washerDryer: [{ id: 'shelfClosed', label: 'Stacking kit (shelf closed)' }, { id: 'shelfOpen', label: 'Stacking kit (shelf pulled out)' }, { id: 'plain', label: 'Slim spacer (no shelf)' }],
 }
 
 export const FINISHES: { id: Finish; label: string }[] = [{ id: 'matte', label: 'Matte' }, { id: 'satin', label: 'Satin' }, { id: 'gloss', label: 'Gloss' }]

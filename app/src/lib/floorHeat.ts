@@ -26,7 +26,7 @@ const MARGIN = 0.1 // off the walls
 const CELL = 0.05
 
 /** Stands flat on the floor, or is too low for air to pass under it. */
-const FLAT = new Set<FType>(['wardrobe', 'kitchen', 'kitchenIsland', 'fridge', 'washer', 'dryer', 'bathtub', 'shower', 'bookcase', 'dresser', 'shoeCabinet', 'cubeShelf', 'tvUnit', 'sideboard', 'drawerUnit', 'bed', 'bunkBed', 'sofa', 'lSofa', 'fireplace', 'piano', 'vanity', 'wc', 'closetShelves', 'toyBox', 'petBed', 'beanBag'])
+const FLAT = new Set<FType>(['wardrobe', 'kitchen', 'kitchenIsland', 'fridge', 'washer', 'dryer', 'washerDryer', 'bathtub', 'shower', 'bookcase', 'dresser', 'shoeCabinet', 'cubeShelf', 'tvUnit', 'sideboard', 'drawerUnit', 'bed', 'bunkBed', 'sofa', 'lSofa', 'fireplace', 'piano', 'vanity', 'wc', 'closetShelves', 'toyBox', 'petBed', 'beanBag'])
 export const blocksHeat = (f: Furn) => FLAT.has(f.type) && (f.y ?? 0) < 0.08 && !(f.type === 'wc' && f.style === 'wall')
 
 export const inside = (x: number, z: number, p: V[]) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, zi] = p[i], [xj, zj] = p[j]; if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c } return c }

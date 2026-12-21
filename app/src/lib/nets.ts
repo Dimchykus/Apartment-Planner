@@ -163,7 +163,7 @@ function makeGraph(ws: W[], stops: { w: W; s: number }[], high: boolean) {
 export type NetInput = { nodes: Record<string, Pt>; customWalls: Wall[]; furniture: Furn[]; roomKinds: Record<string, RoomKind>; lights: Light[]; switches: Switch[]; nets: Nets }
 
 const APPL: Partial<Record<FType, { y: number; w: number; key?: string; name: string }>> = {
-  fridge: { y: 0.6, w: 250, key: 'fridge', name: 'Fridge' }, washer: { y: 0.6, w: 2200, key: 'washer', name: 'Washing machine' }, dryer: { y: 0.6, w: 2500, key: 'dryer', name: 'Tumble dryer' },
+  fridge: { y: 0.6, w: 250, key: 'fridge', name: 'Fridge' }, washer: { y: 0.6, w: 2200, key: 'washer', name: 'Washing machine' }, dryer: { y: 0.6, w: 2500, key: 'dryer', name: 'Tumble dryer' }, washerDryer: { y: 0.6, w: 2200, key: 'washer', name: 'Washing machine' },
   tv: { y: 0.3, w: 150, name: 'TV' }, tvUnit: { y: 0.55, w: 150, name: 'TV' }, desk: { y: 0.45, w: 500, name: 'Desk' }, gamingDesk: { y: 0.45, w: 600, name: 'Work desk' }, cornerDesk: { y: 0.45, w: 500, name: 'Desk' },
   dressingTable: { y: 0.85, w: 1200, name: 'Dressing table' }, nightstand: { y: 0.65, w: 60, name: 'Bedside' }, floorLamp: { y: 0.3, w: 40, name: 'Floor lamp' }, treadmill: { y: 0.3, w: 1100, name: 'Treadmill' },
   speaker: { y: 0.3, w: 60, name: 'Speaker' }, fireplace: { y: 0.4, w: 1800, name: 'Fireplace' }, fan: { y: 0.3, w: 60, name: 'Fan' }, piano: { y: 0.3, w: 40, name: 'Piano' }, kitchenIsland: { y: 0.6, w: 1000, key: 'kitchen', name: 'Island' }, sofa: { y: 0.3, w: 60, name: 'Sofa' }, lSofa: { y: 0.3, w: 60, name: 'Sofa' },
@@ -332,7 +332,8 @@ export function planNets({ nodes, customWalls, furniture, roomKinds, lights, swi
       if (f.type === 'bathtub') { tap(f.id, 'Bathtub', f, (0.72 / 1.7) * s.w, { cold: 0.75, hot: 0.75, drain: 0.05 }); bonds.push({ id: f.id, name: 'Bathtub', f }) }
       continue
     }
-    if (f.type === 'washer') tap(f.id, 'Washing machine', f, 0.15, { cold: 0.7, drain: 0.6 })
+    if (f.type === 'washer' || f.type === 'washerDryer') tap(f.id, 'Washing machine', f, 0.15, { cold: 0.7, drain: 0.6 })
+    if (f.type === 'washerDryer') put(f.id + ':dryer', 'socket', 'Tumble dryer', 'dryer', 2500, behind(f, 0), 1.35, [f.x, f.z])
     if (!ap) continue
     const sofa = f.type === 'sofa' || f.type === 'lSofa', a = behind(f, sofa ? s.w / 2 + 0.12 : 0)
     if (sofa && !a) continue

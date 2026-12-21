@@ -12,7 +12,7 @@ const GROUPS: [string, FType[]][] = [
   ['Kids & pets', ['bunkBed', 'crib', 'toyBox', 'petBed', 'catTree']],
   ['Dressing room', ['closetShelves', 'closetRail', 'closetTop']],
   ['Storage & hallway', ['bookcase', 'cubeShelf', 'wallCabinet', 'shoeCabinet', 'coatRack', 'shelf', 'drawerUnit']],
-  ['Bathroom & laundry', ['bathtub', 'shower', 'wc', 'vanity', 'bathCabinet', 'mirror', 'towelWarmer', 'boiler', 'washer', 'dryer', 'laundryBasket']],
+  ['Bathroom & laundry', ['bathtub', 'shower', 'wc', 'vanity', 'bathCabinet', 'mirror', 'towelWarmer', 'boiler', 'washer', 'dryer', 'washerDryer', 'laundryBasket']],
   ['Office & sport', ['desk', 'cornerDesk', 'gamingDesk', 'officeChair', 'gamingChair', 'simCockpit', 'treadmill', 'exerciseBike', 'yogaMat']],
   ['Lighting', ['floorLamp', 'tableLamp', 'pendantLight', 'wallLamp']],
   ['Decor & textiles', ['plant', 'flowers', 'floorVase', 'decor', 'painting', 'gallery', 'wallPanel', 'wallClock', 'floorMirror', 'curtains']],

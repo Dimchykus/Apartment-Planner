@@ -1165,6 +1165,71 @@ function WallCabinet({ color, style, w = 1.2 }: { color: string; style?: string;
   </>)
 }
 
+/** Stacked washing machine + tumble dryer joined by a dedicated stacking kit (spacer with optional pull-out laundry shelf). 60×60×176 cm. */
+function WasherDryer({ color, style }: { color: string; style?: string }) {
+  const steel = { c: '#c4c8cc', metal: 0.85, rough: 0.24 }
+  const plain = style === 'plain', shelfOpen = style === 'shelfOpen'
+  const kitH = plain ? 0.04 : 0.06, topY = 0.85 + kitH
+  const unit = (y0: number, isDryer: boolean) => (
+    <group position={[0, y0, 0]}>
+      {[[-0.24, -0.23], [0.24, -0.23], [-0.24, 0.23], [0.24, 0.23]].map(([x, z], i) => (
+        <Cy key={i} p={[x, 0.008, z]} r={0.018} h={0.016} seg={14} c="#1a1c20" rough={0.85} />
+      ))}
+      <B p={[0, 0.432, -0.005]} s={[0.6, 0.835, 0.585]} c={color} r={0.016} rough={0.28} />
+      <Bx p={[0, 0.718, 0.2885]} s={[0.585, 0.003, 0.002]} c={GAP} />
+      {/* Detergent drawer (washer) or condensation tank drawer (dryer) */}
+      <B p={[-0.19, 0.782, 0.289]} s={[0.175, 0.086, 0.008]} c={shade(color, 0.96)} r={0.003} rough={0.28} />
+      <Bx p={[-0.19, 0.752, 0.294]} s={[0.09, 0.008, 0.004]} c={DARK} />
+      {/* Rotary program selector dial */}
+      <Cy p={[0.02, 0.782, 0.301]} rot={[X, 0, 0]} r={0.032} r2={0.036} h={0.028} seg={24} {...steel} />
+      <Bx p={[0.02, 0.804, 0.316]} s={[0.004, 0.016, 0.002]} c="#333" />
+      {/* Digital LED control display */}
+      <Bx p={[0.175, 0.782, 0.2885]} s={[0.155, 0.052, 0.003]} c="#10151b" rough={0.12} />
+      <Bx p={[0.16, 0.784, 0.2905]} s={[0.062, 0.02, 0.001]} c={isDryer ? '#ffd58a' : '#9fe0ff'} glow={isDryer ? '#ffbe55' : '#9fe0ff'} gi={0.95} />
+      {/* Front porthole door */}
+      <Torus p={[0, 0.41, 0.291]} r={isDryer ? 0.195 : 0.185} t={0.026} seg={48} sc={[1, 1, 0.7]} c={isDryer ? '#25282e' : '#c9cdd1'} metal={isDryer ? 0.4 : 0.85} rough={0.22} />
+      <Cy p={[0, 0.41, 0.286]} rot={[X, 0, 0]} r={isDryer ? 0.178 : 0.17} h={0.01} seg={40} c="#1d2126" rough={0.35} />
+      <Sp p={[0, 0.41, 0.27]} r={isDryer ? 0.168 : 0.16} rot={[X, 0, 0]} cap={X} sc={[1, 0.28, 1]} c={isDryer ? '#2a3038' : '#3b4650'} rough={0.04} metal={0.5} />
+      <Bx p={[0.205, 0.41, 0.312]} s={[0.018, 0.072, 0.012]} c={isDryer ? '#353940' : '#e9ebed'} rough={0.3} />
+      {/* Lower filter / heat-exchanger service flap */}
+      <Bx p={[-0.19, 0.068, 0.2885]} s={[isDryer ? 0.18 : 0.12, 0.065, 0.003]} c={shade(color, 0.92)} rough={0.3} />
+    </group>
+  )
+  return (<>
+    {/* Bottom: Washing machine (0..85 cm) */}
+    {unit(0, false)}
+
+    {/* Middle: Dedicated stacking kit / spacer (85..91 cm) */}
+    <group position={[0, 0.85, 0]}>
+      <Bx p={[0, 0.003, -0.005]} s={[0.59, 0.006, 0.575]} c="#22252a" rough={0.85} />
+      <B p={[0, kitH / 2 + 0.002, -0.004]} s={[0.602, kitH - 0.004, 0.59]} c={shade(color, 0.94)} r={0.007} rough={0.36} />
+      {/* Raised side & back retaining rails that lock the dryer feet in place */}
+      {[-0.296, 0.296].map((x) => <B key={x} p={[x, kitH + 0.008, -0.004]} s={[0.012, 0.022, 0.585]} c={shade(color, 0.9)} r={0.003} rough={0.4} />)}
+      <Bx p={[0, kitH + 0.008, -0.293]} s={[0.59, 0.022, 0.012]} c={shade(color, 0.9)} rough={0.4} />
+      {!plain && (
+        shelfOpen ? (
+          <group position={[0, kitH / 2 + 0.002, 0.31]}>
+            {/* Pull-out laundry basket shelf extended forward */}
+            <B p={[0, 0, 0.12]} s={[0.52, 0.016, 0.3]} c={shade(color, 0.98)} r={0.004} rough={0.35} />
+            {[-0.255, 0.255].map((x) => <Bx key={x} p={[x, 0.012, 0.12]} s={[0.012, 0.024, 0.3]} c={shade(color, 0.9)} rough={0.4} />)}
+            <B p={[0, 0.006, 0.27]} s={[0.53, 0.036, 0.014]} c={color} r={0.004} rough={0.32} />
+            <Bx p={[0, 0.006, 0.278]} s={[0.12, 0.008, 0.006]} c={DARK} metal={0.5} rough={0.35} />
+          </group>
+        ) : (
+          <group>
+            {/* Flush recessed pull-out shelf front + grip */}
+            <B p={[0, kitH / 2 + 0.002, 0.293]} s={[0.52, kitH - 0.016, 0.012]} c={color} r={0.004} rough={0.32} />
+            <Bx p={[0, kitH / 2 + 0.002, 0.3]} s={[0.12, 0.009, 0.004]} c={DARK} metal={0.5} rough={0.35} />
+          </group>
+        )
+      )}
+    </group>
+
+    {/* Top: Heat-pump tumble dryer (91..176 cm) */}
+    {unit(topY, true)}
+  </>)
+}
+
 /** Model of a newer catalog item, or null when the type is not one of these. */
 export function MoreModel({ type, color, style, w, h }: { type: FType; color: string; style?: string; w?: number; h?: number }) {
   const p = { color, style }
@@ -1216,6 +1281,7 @@ export function MoreModel({ type, color, style, w, h }: { type: FType; color: st
     case 'projector': return <Projector {...p} />
     case 'projectorScreen': return <ProjectorScreen {...p} />
     case 'wallCabinet': return <WallCabinet {...p} w={w} />
+    case 'washerDryer': return <WasherDryer {...p} />
     default: return null
   }
 }
