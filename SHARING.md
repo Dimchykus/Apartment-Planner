@@ -17,3 +17,12 @@ Result: `app/share/FlatPlanner.zip` (about 4 MB).
 | One flat (My flats → export) | A `.flat.json` with plan image and traced geometry. |
 
 Everything a user creates is stored in their own browser (localStorage).
+
+## Publishing the site
+
+1. Host: Netlify, Vercel or Cloudflare Pages, connected to the repository. Base folder `app`, build command `npm run build`, publish folder `app/dist`.
+2. Environment variables on the host: `VITE_SITE_URL` (the public address, e.g. `https://example.com`), `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
+3. `VITE_SITE_URL` adds the canonical link, the preview picture for messengers and `sitemap.xml`; change it and rebuild when the domain changes.
+4. Add the site to Google Search Console and submit `sitemap.xml`.
+
+The site must be served from the root of its domain. `public/404.html` is picked up by the hosts above by itself.

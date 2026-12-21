@@ -299,7 +299,8 @@ export default function App() {
     <div className="app">
       <Canvas frameloop={fps ? 'never' : walk || fly ? 'always' : 'demand'} shadows={q !== 'low' || sim ? 'percentage' : false} dpr={res ? Math.max(0.4, Math.min(MAX_DPR, (window.devicePixelRatio || 1) * res)) : DPR[q]} camera={{ position: homeAt(cx, cz, fw, fh), fov: FOV, near: 0.1, far: 5000 }}
         gl={{ toneMapping: THREE.NoToneMapping, antialias: isTouch, preserveDrawingBuffer: true }}
-        onPointerMissed={() => useStore.getState().select(null)}>
+        onPointerMissed={() => useStore.getState().select(null)}
+        onCreated={() => requestAnimationFrame(() => requestAnimationFrame(() => window.__appReady?.()))}>
         {!sim && !scenery && <Studio cx={cx} cz={cz} fw={fw} fh={fh} dark={dark || (env === 'night' && !view2d)} plain={view2d} />}
         <Cutaway view={cut} />
         <Tone low={!post} shadows={q !== 'low' || sim} />

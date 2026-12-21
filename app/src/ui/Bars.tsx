@@ -201,7 +201,7 @@ export function Help() {
           </div>
         )}
         <div className="modal-f">
-          <small>Everything is saved automatically in this browser.</small>
+          <small>Everything is saved automatically in this browser.{location.protocol !== 'file:' && <> <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></>}</small>
           <button className="btn primary" onClick={() => u.setHelp(false)}>Start</button>
         </div>
       </div>
