@@ -156,9 +156,9 @@ export function FurnPanel({ sel }: { sel: Furn }) {
   const cmv = (v: number) => Math.round(v * 100)
   const wide = sel.type === 'kitchen' || sel.type === 'wardrobe'
   const range = (base: number, lo: number, hi: number): [number, number] => [Math.round(Math.max(0.2, base * lo) * 100), Math.round(base * hi * 100)]
-  const [wMin, wMax] = wide ? [60, 450] : sel.type === 'wallCabinet' ? [40, 320] : sel.type === 'shelf' ? [30, 240] : sel.type === 'vanity' ? [40, 240] : sel.type === 'wc' ? [36, 100] : range(cat.w, 0.5, 2)
-  const [dMin, dMax] = range(cat.d, 0.5, 2)
-  const [hMin, hMax] = range(cat.h, 0.5, 1.6)
+  const [wMin, wMax] = wide ? [60, 450] : sel.type === 'contourLight' ? [4, 500] : sel.type === 'wallCabinet' ? [40, 320] : sel.type === 'shelf' ? [30, 240] : sel.type === 'vanity' ? [40, 240] : sel.type === 'wc' ? [36, 100] : range(cat.w, 0.5, 2)
+  const [dMin, dMax] = sel.type === 'contourLight' ? [4, 450] : range(cat.d, 0.5, 2)
+  const [hMin, hMax] = sel.type === 'contourLight' ? [4, 265] : range(cat.h, 0.5, 1.6)
   const presetIdx = presets?.findIndex((p) => Math.abs(p.w - size.w) < 0.005 && Math.abs(p.d - size.d) < 0.005 && (p.h === undefined || Math.abs(p.h - size.h) < 0.005)) ?? -1
   const wallDists = useMemo(() => itemWallDistances(deferredSel, nodes, customWalls), [deferredSel, nodes, customWalls])
   return (
@@ -237,6 +237,17 @@ export function FurnPanel({ sel }: { sel: Furn }) {
           <button onClick={() => patch({ y: Math.max(0.2, +(CEILING - size.h).toFixed(2)) })}>▲ Snap to ceiling</button>
         </div>
       )}
+      {sel.type === 'contourLight' && (
+        <div className="row2">
+          <button onClick={() => patch({ y: Math.max(0.05, +(CEILING - size.h).toFixed(2)) })}>▲ Snap to ceiling</button>
+          <button onClick={() => {
+            const isWall = (sel.style ?? 'ceilLine').startsWith('wall')
+            patch(isWall
+              ? { style: 'ceilFrame', w: Math.max(1.2, size.w), d: 1.5, h: 0.04, y: 2.66 }
+              : { style: 'wallLine', w: Math.max(1.0, size.w), d: 0.04, h: 0.04, y: 1.8 })
+          }}>{(sel.style ?? 'ceilLine').startsWith('wall') ? 'To ceiling' : 'To wall'}</button>
+        </div>
+      )}
       <label className="row">Finish
         <select value={sel.finish ?? ''} onChange={(e) => patch({ finish: (e.target.value || undefined) as Furn['finish'] })}>
           <option value="">Default</option>
@@ -245,12 +256,12 @@ export function FurnPanel({ sel }: { sel: Furn }) {
       </label>
       <Slider label="Width" v={cmv(size.w)} min={wMin} max={wMax} on={(x) => patch({ w: x })} />
       <Slider label="Depth" v={cmv(size.d)} min={dMin} max={dMax} on={(x) => patch({ d: x })} />
-      {(!isWallMounted(sel.type) || sel.type === 'projectorScreen' || sel.type === 'wallCabinet') && sel.type !== 'rug' && <Slider label="Height" v={cmv(size.h)} min={hMin} max={hMax} on={(x) => {
+      {(!isWallMounted(sel.type) || sel.type === 'projectorScreen' || sel.type === 'wallCabinet' || sel.type === 'contourLight') && sel.type !== 'rug' && <Slider label="Height" v={cmv(size.h)} min={hMin} max={hMax} on={(x) => {
         const ceilScreen = sel.type === 'projectorScreen' && !(sel.style ?? 'ceilingOpen').startsWith('wall')
-        const ceilCab = sel.type === 'wallCabinet' && (sel.y ?? cat.mountAt ?? 0) + size.h >= CEILING - 0.04
-        patch(ceilScreen || ceilCab ? { h: x, y: Math.max(0.2, +(CEILING - x).toFixed(2)) } : { h: x })
+        const ceilCab = (sel.type === 'wallCabinet' || (sel.type === 'contourLight' && !(sel.style ?? 'ceilLine').startsWith('wall'))) && (sel.y ?? cat.mountAt ?? 0) + size.h >= CEILING - 0.04
+        patch(ceilScreen || ceilCab ? { h: x, y: Math.max(0.05, +(CEILING - x).toFixed(2)) } : { h: x })
       }} />}
-      {isWallMounted(sel.type) && <Slider label="Mounted at" v={cmv(sel.y ?? CATALOG[sel.type].mountAt ?? (sel.type === 'ac' ? 2.25 : sel.type === 'shelf' ? 1.5 : sel.type === 'towelWarmer' ? 1.0 : 0.9))} min={20} max={265} on={(x) => patch({ y: x })} />}
+      {isWallMounted(sel.type) && <Slider label="Mounted at" v={cmv(sel.y ?? CATALOG[sel.type].mountAt ?? (sel.type === 'ac' ? 2.25 : sel.type === 'shelf' ? 1.5 : sel.type === 'towelWarmer' ? 1.0 : 0.9))} min={sel.type === 'contourLight' ? 5 : 20} max={266} on={(x) => patch({ y: x })} />}
       <div>
         {SWATCHES.map((c) => <span key={c} className="sw" style={{ background: c }} onClick={() => patch({ color: c })} />)}
         <input type="color" value={sel.color ?? cat.color} onChange={(e) => patch({ color: e.target.value })} title="Any colour" />

@@ -1293,8 +1293,63 @@ function WasherDryer({ color, style, open }: { color: string; style?: string; op
   </>)
 }
 
+/** Architectural contour LED profile light for ceilings (linear or 4-sided perimeter frame) or walls (horizontal, vertical, frame). */
+function ContourLight({ color, style, w = 2.0, d = 0.04, h = 0.04, open }: { color: string; style?: string; w?: number; d?: number; h?: number; open?: boolean }) {
+  const lit = !open
+  const prof = { c: '#23252a', metal: 0.6, rough: 0.38 }
+  const led = lit ? { c: '#ffffff', glow: color, gi: 2.5, rough: 0.25 } : { c: '#cfd4d8', rough: 0.55 }
+  const halo = { c: color, glow: color, gi: 1.5, alpha: 0.22, rough: 1 }
+  const t = 0.026
+  const barX = (len: number, y: number, z: number, down: boolean) => (
+    <group position={[0, y, z]}>
+      <Bx p={[0, 0, 0]} s={[len, t, t]} {...prof} />
+      <Bx p={[0, down ? -t * 0.48 : 0, down ? 0 : t * 0.48]} s={[len - 0.01, down ? 0.006 : t * 0.58, down ? t * 0.58 : 0.006]} {...led} />
+      {lit && <Bx p={[0, down ? -t * 1.1 : 0, down ? 0 : t * 1.1]} s={[len, down ? 0.02 : t * 1.5, down ? t * 1.5 : 0.02]} {...halo} />}
+    </group>
+  )
+  const barZ = (len: number, x: number, y: number) => (
+    <group position={[x, y, 0]}>
+      <Bx p={[0, 0, 0]} s={[t, t, len]} {...prof} />
+      <Bx p={[0, -t * 0.48, 0]} s={[t * 0.58, 0.006, len - 0.01]} {...led} />
+      {lit && <Bx p={[0, -t * 1.1, 0]} s={[t * 1.5, 0.02, len]} {...halo} />}
+    </group>
+  )
+  const barY = (len: number, x: number, y: number, z: number) => (
+    <group position={[x, y, z]}>
+      <Bx p={[0, 0, 0]} s={[t, len, t]} {...prof} />
+      <Bx p={[0, 0, t * 0.48]} s={[t * 0.58, len - 0.01, 0.006]} {...led} />
+      {lit && <Bx p={[0, 0, t * 1.1]} s={[t * 1.5, len, 0.02]} {...halo} />}
+    </group>
+  )
+
+  if (style === 'ceilFrame') {
+    const dd = Math.max(0.25, d), y = h - t / 2
+    return (<>
+      {barX(w, y, -dd / 2 + t / 2, true)}
+      {barX(w, y, dd / 2 - t / 2, true)}
+      {barZ(Math.max(0.05, dd - 2 * t), -w / 2 + t / 2, y)}
+      {barZ(Math.max(0.05, dd - 2 * t), w / 2 - t / 2, y)}
+    </>)
+  }
+  if (style === 'wallVert') {
+    const hh = Math.max(0.3, h)
+    return barY(hh, 0, hh / 2, 0)
+  }
+  if (style === 'wallFrame') {
+    const hh = Math.max(0.25, h)
+    return (<>
+      {barX(w, hh - t / 2, 0, false)}
+      {barX(w, t / 2, 0, false)}
+      {barY(Math.max(0.05, hh - 2 * t), -w / 2 + t / 2, hh / 2, 0)}
+      {barY(Math.max(0.05, hh - 2 * t), w / 2 - t / 2, hh / 2, 0)}
+    </>)
+  }
+  if (style === 'wallLine') return barX(w, h / 2, 0, false)
+  return barX(w, h - t / 2, 0, true)
+}
+
 /** Model of a newer catalog item, or null when the type is not one of these. */
-export function MoreModel({ type, color, style, w, h, open, projected }: { type: FType; color: string; style?: string; w?: number; h?: number; open?: boolean; projected?: 'tv' | 'game' }) {
+export function MoreModel({ type, color, style, w, d, h, open, projected }: { type: FType; color: string; style?: string; w?: number; d?: number; h?: number; open?: boolean; projected?: 'tv' | 'game' }) {
   const p = { color, style }
   switch (type) {
     case 'sideTable': return <SideTable {...p} />
@@ -1346,6 +1401,7 @@ export function MoreModel({ type, color, style, w, h, open, projected }: { type:
     case 'projectorScreen': return <ProjectorScreen {...p} open={open} projected={projected} />
     case 'wallCabinet': return <WallCabinet {...p} w={w} />
     case 'washerDryer': return <WasherDryer {...p} open={open} />
+    case 'contourLight': return <ContourLight {...p} w={w} d={d} h={h} open={open} />
     default: return null
   }
 }

@@ -1222,8 +1222,8 @@ function Flowers({ color }: P) {
   </>)
 }
 
-type ModelProps = { type: FType; color: string; w?: number; h?: number; low?: boolean; style?: string; open?: boolean; projected?: 'tv' | 'game' }
-function Parts({ type, color, w, h, style, open, projected }: ModelProps) {
+type ModelProps = { type: FType; color: string; w?: number; d?: number; h?: number; low?: boolean; style?: string; open?: boolean; projected?: 'tv' | 'game' }
+function Parts({ type, color, w, d, h, style, open, projected }: ModelProps) {
   switch (type) {
     case 'sofa': return <Sofa color={color} style={style} />
     case 'lSofa': return <LSofa color={color} style={style} />
@@ -1265,14 +1265,14 @@ function Parts({ type, color, w, h, style, open, projected }: ModelProps) {
     case 'floorLamp': return <FloorLamp color={color} style={style} open={open} />
     case 'plant': return <Plant color={color} style={style} />
     case 'rug': return <Rug color={color} style={style} />
-    default: return <MoreModel type={type} color={color} style={style} w={w} h={h} open={open} projected={projected} />
+    default: return <MoreModel type={type} color={color} style={style} w={w} d={d} h={h} open={open} projected={projected} />
   }
 }
 
 /** Model of an item, merged into a few meshes. */
 export function Model(p: ModelProps) {
   const op = useContext(FurnOpacity), fin = useContext(FurnFinish)
-  const wall = useContext(HostWall), deps = [p.type, p.color, p.w, p.h, p.low, p.style, p.open, p.projected, op, fin]
+  const wall = useContext(HostWall), deps = [p.type, p.color, p.w, p.d, p.h, p.low, p.style, p.open, p.projected, op, fin]
   const hung = p.type === 'kitchen' ? <><Splash w={p.w} style={p.style} />{!p.low && <KitchenUpper color={p.color} w={p.w} style={p.style} />}</> : p.type === 'vanity' ? <VanityMirror w={p.style === 'shelves' ? p.w : undefined} /> : null
   return (<>
     <Baked deps={deps}><Parts {...p} /></Baked>

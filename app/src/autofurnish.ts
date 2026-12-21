@@ -226,9 +226,9 @@ function wallCands(ctx: Ctx, w: number, d: number): Cand[] {
 /** dining tables (rectangular or round): chairs tuck under them */
 const isTable = (t: FType) => t === 'diningTable' || t === 'roundTable'
 /** Lies under or behind other things: overlapping them is fine. */
-const THIN = new Set<FType>(['rug', 'wallPanel', 'curtains', 'projectorScreen', 'projector'])
+const THIN = new Set<FType>(['rug', 'wallPanel', 'curtains', 'projectorScreen', 'projector', 'contourLight'])
 /** Soft things that never block a door. */
-const SOFT = new Set<FType>(['rug', 'curtains', 'projectorScreen', 'projector'])
+const SOFT = new Set<FType>(['rug', 'curtains', 'projectorScreen', 'projector', 'contourLight'])
 const isDesk = (t: FType) => t === 'desk' || t === 'gamingDesk' || t === 'cornerDesk'
 const under = (c: FType, t: FType) => (c === 'chair' && isTable(t)) || ((c === 'officeChair' || c === 'gamingChair') && isDesk(t))
 /** A chair pushed under its table or desk: the two may overlap. */
@@ -1323,7 +1323,7 @@ export function probePin(type: FType, pin: Pt, furn: Furn[], nodes: Record<strin
   const gone = new Set(furn.filter((f) => f.type === type).map((f) => f.id))
   const others = furn.filter((f) => !gone.has(f.id) && !(f.group && gone.has(f.group)))
   for (const g of others) {
-    if (g.type === 'curtains' || g.type === 'projectorScreen' || g.type === 'projector') continue // nothing has to make room for them
+    if (g.type === 'curtains' || g.type === 'projectorScreen' || g.type === 'projector' || g.type === 'contourLight') continue // nothing has to make room for them
     const gs = sizeOf(g), o = mk(g.x, g.z, g.rot, gs.w, gs.d)
     if ((g.y ?? 0) > 0.3) ctx.shelves.push(o); else ctx.placed.push({ o, h: gs.h })
   }

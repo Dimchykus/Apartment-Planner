@@ -17,7 +17,7 @@ const SPEED = { walk: 1.8, run: 3.4, crouch: 0.9 } // m/s
 const FOV = 68, RUN_FOV = 75 // a game lens; the overview's 42° feels like looking through a tube
 const JUMP = 2.4, GRAVITY = 9.8
 /** Lie on the floor or hang flat on a wall: nothing to bump into. */
-const SOFT = new Set<FType>(['rug', 'curtains', 'yogaMat', 'petBed', 'wallPanel', 'gallery', 'painting', 'projector', 'projectorScreen'])
+const SOFT = new Set<FType>(['rug', 'curtains', 'yogaMat', 'petBed', 'wallPanel', 'gallery', 'painting', 'projector', 'projectorScreen', 'contourLight'])
 
 function hitsWall(x: number, z: number) {
   const nodes = useStore.getState().nodes

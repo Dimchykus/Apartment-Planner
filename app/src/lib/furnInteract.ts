@@ -45,6 +45,7 @@ const TOGGLE_TYPES = new Set<FType>([
   'tableLamp',
   'pendantLight',
   'wallLamp',
+  'contourLight',
   'fireplace',
 ])
 
@@ -118,6 +119,7 @@ export function furnActionLabel(q: Furn, active: boolean, seatedId: string | nul
     case 'tvUnit': return active ? 'Turn on TV' : 'Turn off TV'
     case 'shower': return active ? 'Close shower door' : 'Open shower door'
     case 'curtains': return active ? 'Toggle curtains' : 'Toggle curtains'
+    case 'contourLight': return active ? 'Turn on contour light' : 'Turn off contour light'
     case 'fireplace': return active ? 'Turn off fireplace' : 'Light fireplace'
     default: return active ? 'Turn off' : 'Turn on'
   }

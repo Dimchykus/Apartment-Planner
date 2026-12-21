@@ -440,7 +440,7 @@ const FurnItem = memo(function FurnItem({ q, on, hov, bad, editable, movable, li
   const c = { ...CATALOG[q.type], ...sizeOf(q) }
   const parts = partBoxes(q)
   const base = CATALOG[q.type], sy = c.h / base.h
-  const stretch = q.type === 'wardrobe' || q.type === 'kitchen' || (q.type === 'vanity' && q.style === 'shelves') || (q.type === 'wc' && q.style === 'wall') ? [1, sy, c.d / base.d] : [c.w / base.w, sy, c.d / base.d]
+  const stretch = q.type === 'contourLight' ? [1, 1, 1] : q.type === 'wardrobe' || q.type === 'kitchen' || (q.type === 'vanity' && q.style === 'shelves') || (q.type === 'wc' && q.style === 'wall') ? [1, sy, c.d / base.d] : [c.w / base.w, sy, c.d / base.d]
   const canAct = live && isInteractive(q.type)
   const isActive = useFurnInteract((s) => !!s.active[q.id])
   const seatedId = useFurnInteract((s) => s.seat?.id ?? null)
@@ -492,7 +492,7 @@ const FurnItem = memo(function FurnItem({ q, on, hov, bad, editable, movable, li
       <group scale={stretch as [number, number, number]} rotation={[0, facesWall(q) ? Math.PI : 0, 0]}>
         <FurnFinish.Provider value={q.finish}>
           <HostWall.Provider value={q.type === 'kitchen' || q.type === 'vanity' ? wallBehind(q) : null}>
-          <Model type={q.type} color={q.color ?? c.color} w={q.w} h={q.h} low={q.low} style={q.style} open={isActive} projected={projected} />
+          <Model type={q.type} color={q.color ?? c.color} w={q.w} d={q.d} h={q.h} low={q.low} style={q.style} open={isActive} projected={projected} />
           </HostWall.Provider>
         </FurnFinish.Provider>
       </group>
