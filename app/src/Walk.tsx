@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { m, openingsOf, flat, PX_PER_M } from './plan'
 import { useStore, getAllWalls } from './store'
 import { interactAhead, targetAhead, actionLabel } from './interact'
+import { useFurnInteract } from './lib/furnInteract'
 import { sizeOf, partBoxes, type FType } from './catalog'
 import { useWalkHud } from './ui/walkStore'
 import { touchInput } from './ui/touch'
@@ -16,7 +17,7 @@ const SPEED = { walk: 1.8, run: 3.4, crouch: 0.9 } // m/s
 const FOV = 68, RUN_FOV = 75 // a game lens; the overview's 42° feels like looking through a tube
 const JUMP = 2.4, GRAVITY = 9.8
 /** Lie on the floor or hang flat on a wall: nothing to bump into. */
-const SOFT = new Set<FType>(['rug', 'curtains', 'yogaMat', 'petBed', 'wallPanel', 'gallery', 'painting'])
+const SOFT = new Set<FType>(['rug', 'curtains', 'yogaMat', 'petBed', 'wallPanel', 'gallery', 'painting', 'projector', 'projectorScreen'])
 
 function hitsWall(x: number, z: number) {
   const nodes = useStore.getState().nodes
@@ -66,20 +67,31 @@ const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 export function Walker() {
   const { camera, scene, gl } = useThree()
   const keys = useRef<Record<string, boolean>>({})
-  const body = useRef({ vx: 0, vz: 0, eye: EYE, lift: 0, vy: 0, step: 0, bob: 0, look: 0 })
+  const body = useRef({ vx: 0, vz: 0, eye: EYE, lift: 0, vy: 0, step: 0, bob: 0, look: 0, seatId: null as string | null })
   useEffect(() => {
     const [sx, sy] = flat.start.pos, [lx, ly] = flat.start.look
     const cam = camera as THREE.PerspectiveCamera
     const before = { fov: cam.fov, near: cam.near }
     cam.fov = FOV; cam.near = 0.05; cam.updateProjectionMatrix()
     camera.up.set(0, 1, 0)
-    camera.position.set(m(sx), EYE, m(sy))
-    camera.lookAt(m(lx), EYE, m(ly))
+    const initSeat = useFurnInteract.getState().seat
+    if (initSeat) {
+      camera.position.set(initSeat.x, initSeat.y, initSeat.z)
+      camera.rotation.order = 'YXZ'
+      camera.rotation.set(0, initSeat.yaw, 0)
+      body.current.seatId = initSeat.id
+    } else {
+      camera.position.set(m(sx), EYE, m(sy))
+      camera.lookAt(m(lx), EYE, m(ly))
+    }
     const d = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest?.('input, textarea, select')) return
       keys.current[e.code] = true
       if (e.code === 'Space') e.preventDefault() // otherwise it presses the last clicked button
-      if (e.code === 'Space' && !e.repeat && body.current.lift === 0) body.current.vy = JUMP
+      if (e.code === 'Space' && !e.repeat) {
+        if (useFurnInteract.getState().seat) { useFurnInteract.getState().stand(); return }
+        if (body.current.lift === 0) body.current.vy = JUMP
+      }
       if (e.code === 'KeyE' && !e.repeat) interactAhead(camera, scene)
     }
     const u = (e: KeyboardEvent) => (keys.current[e.code] = false)
@@ -89,6 +101,7 @@ export function Walker() {
     return () => {
       removeEventListener('keydown', d); removeEventListener('keyup', u); removeEventListener('blur', blur); document.removeEventListener('pointerlockchange', locked)
       document.body.classList.remove('playing'); useWalkHud.setState({ locked: false, action: null })
+      useFurnInteract.getState().stand()
       cam.fov = before.fov; cam.near = before.near; cam.updateProjectionMatrix()
     }
   }, [camera, scene, gl])
@@ -97,6 +110,31 @@ export function Walker() {
     const dt = Math.max(0, Math.min(delta, 0.05)), p = camera.position, k = keys.current, b = body.current
     const f = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + touchInput.y
     const s = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + touchInput.x
+    const seat = useFurnInteract.getState().seat
+    if (seat) {
+      if (Math.abs(f) > 0.25 || Math.abs(s) > 0.25) {
+        useFurnInteract.getState().stand()
+        b.seatId = null
+      } else {
+        if (b.seatId !== seat.id) {
+          b.seatId = seat.id
+          camera.rotation.order = 'YXZ'
+          camera.rotation.set(0, seat.yaw, 0)
+        }
+        const t = ease(10, dt)
+        p.x += (seat.x - p.x) * t; p.y += (seat.y - p.y) * t; p.z += (seat.z - p.z) * t
+        b.vx = 0; b.vz = 0
+        b.look += dt
+        if (b.look > 0.15) {
+          b.look = 0
+          const action = actionLabel(targetAhead(camera, scene))
+          if (action !== useWalkHud.getState().action) useWalkHud.setState({ action })
+        }
+        return
+      }
+    } else if (b.seatId) {
+      b.seatId = null
+    }
     const crouch = !!k.KeyC, run = !crouch && !!(k.ShiftLeft || k.ShiftRight)
 
     const dir = new THREE.Vector3()

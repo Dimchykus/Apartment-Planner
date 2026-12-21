@@ -263,14 +263,19 @@ function TrashBin({ color, style }: { color: string; style?: string }) {
   </>)
 }
 
-function Dryer({ color }: { color: string }) {
+function Dryer({ color, open }: { color: string; open?: boolean }) {
   return (<>
     <B p={[0, 0.425, 0]} s={[0.6, 0.85, 0.6]} c={color} r={0.02} rough={0.3} />
     <Bx p={[0, 0.78, 0.295]} s={[0.56, 0.1, 0.02]} c="#dfe3e6" rough={0.3} />
     <Cy p={[0.18, 0.78, 0.31]} rot={[X, 0, 0]} r={0.03} h={0.02} c={METAL} metal={0.7} rough={0.3} />
     <Bx p={[-0.12, 0.78, 0.306]} s={[0.16, 0.04, 0.005]} c="#1a2a3a" glow="#4aa3ff" gi={0.4} />
-    <Cy p={[0, 0.4, 0.305]} rot={[X, 0, 0]} r={0.2} h={0.025} seg={40} c="#c7ccd1" metal={0.5} rough={0.3} />
-    <Cy p={[0, 0.4, 0.315]} rot={[X, 0, 0]} r={0.15} h={0.01} seg={40} c="#2b3138" rough={0.1} />
+    {open && <Cy p={[0, 0.4, 0.298]} rot={[X, 0, 0]} r={0.18} h={0.015} seg={36} c="#14171c" rough={0.5} />}
+    <group position={[-0.2, 0.4, 0.305]} rotation={[0, open ? -1.3 : 0, 0]}>
+      <group position={[0.2, 0, 0]}>
+        <Cy p={[0, 0, 0]} rot={[X, 0, 0]} r={0.2} h={0.025} seg={40} c="#c7ccd1" metal={0.5} rough={0.3} />
+        <Cy p={[0, 0, 0.01]} rot={[X, 0, 0]} r={0.15} h={0.01} seg={40} c="#2b3138" rough={0.1} />
+      </group>
+    </group>
     <Bx p={[-0.22, 0.04, 0.3]} s={[0.1, 0.03, 0.01]} c={DARK} />
   </>)
 }
@@ -763,7 +768,8 @@ function WallClock({ color, style }: { color: string; style?: string }) {
   </>)
 }
 
-function Curtains({ color, style }: { color: string; style?: string }) {
+function Curtains({ color, style, open }: { color: string; style?: string; open?: boolean }) {
+  const effStyle = open ? (style === 'closed' ? 'open' : 'closed') : style
   const W = 1.6, rodY = 2.44, H = rodY - 0.03
   const rod = (<>
     <Cy p={[0, rodY, 0.0]} rot={[0, 0, X]} r={0.011} h={W} seg={12} c={DARK} metal={0.6} rough={0.35} />
@@ -774,18 +780,18 @@ function Curtains({ color, style }: { color: string; style?: string }) {
     <Geo g={curtain(w, H, waves, 0.085, seed)} p={[x, 0.01, 0.01]} c={color} rough={0.95} side tex="fabric" />
     {Array.from({ length: Math.round(waves) }, (_, i) => <Torus key={i} p={[x - w / 2 + ((i + 0.5) * w) / waves, rodY, 0]} rot={[0, X, 0]} r={0.019} t={0.003} seg={14} c={DARK} metal={0.6} rough={0.35} />)}
   </group>)
-  if (style === 'blind') return (<>
+  if (effStyle === 'blind') return (<>
     <B p={[0, rodY, 0]} s={[W, 0.06, 0.06]} c={WHITE} r={0.01} />
     <Bx p={[0, 1.95, 0.0]} s={[W - 0.06, 0.92, 0.012]} c={color} rough={0.95} />
     {[0, 1, 2, 3].map((i) => <B key={i} p={[0, 2.3 - i * 0.075, 0.018]} s={[W - 0.06, 0.1, 0.034]} c={color} r={0.015} rough={0.95} soft={{ puff: [0, 0, 0.006] }} />)}
     <Bx p={[0, 1.49, 0.006]} s={[W - 0.06, 0.024, 0.02]} c={shade(color, 0.9)} rough={0.9} />
     <Cy p={[W / 2 - 0.08, 1.9, 0.04]} r={0.002} h={1} seg={5} c="#ddd" />
   </>)
-  if (style === 'closed') return (<>{rod}{cloth(-W / 4 + 0.005, W / 2 - 0.02, 8, 1)}{cloth(W / 4 - 0.005, W / 2 - 0.02, 8, 4)}</>)
+  if (effStyle === 'closed') return (<>{rod}{cloth(-W / 4 + 0.005, W / 2 - 0.02, 8, 1)}{cloth(W / 4 - 0.005, W / 2 - 0.02, 8, 4)}</>)
   return (<>
     {rod}
     {cloth(-W / 2 + 0.2, 0.38, 5, 1)}{cloth(W / 2 - 0.2, 0.38, 5, 4)}
-    {style !== 'drapes' && <mesh raycast={() => {}} /* see-through: no hitbox over the window */ position={[0, 0.02, -0.035]} geometry={curtain(W - 0.5, H - 0.01, 14, 0.03, 2)} userData={{ tex: 'plain' }}><Mat c="#fbf9f4" rough={0.9} alpha={0.42} side /></mesh>}
+    {effStyle !== 'drapes' && <mesh raycast={() => {}} /* see-through: no hitbox over the window */ position={[0, 0.02, -0.035]} geometry={curtain(W - 0.5, H - 0.01, 14, 0.03, 2)} userData={{ tex: 'plain' }}><Mat c="#fbf9f4" rough={0.9} alpha={0.42} side /></mesh>}
   </>)
 }
 
@@ -1068,8 +1074,8 @@ function SimCockpit({ color, style }: { color: string; style?: string }) {
 }
 
 /** Home cinema projector: ceiling mount (with optional projection beam) or upright on a table/shelf. Front lens faces +z. */
-function Projector({ color, style }: { color: string; style?: string }) {
-  const table = style === 'table', beam = style === 'ceilingOn'
+function Projector({ color, style, open }: { color: string; style?: string; open?: boolean }) {
+  const table = style === 'table', baseOn = style === 'ceilingOn', beam = open ? !baseOn : baseOn
   const bodyY = table ? 0.068 : 0.062
   const mount = { c: '#23252a', metal: 0.7, rough: 0.35 }
   return (<>
@@ -1111,10 +1117,11 @@ function Projector({ color, style }: { color: string; style?: string }) {
 }
 
 /** Retractable projector screen: mounts on ceiling or wall, and opens (unrolls) or closes (rolls up into cassette). Front faces +z. */
-function ProjectorScreen({ color, style }: { color: string; style?: string }) {
+function ProjectorScreen({ color, style, open, projected }: { color: string; style?: string; open?: boolean; projected?: 'tv' | 'game' }) {
   const W = 2.2, H = 1.4
   const isWall = style?.startsWith('wall')
-  const isClosed = style?.endsWith('Closed')
+  const baseClosed = !!style?.endsWith('Closed')
+  const isClosed = open ? !baseClosed : baseClosed
   const casY = H - 0.048
   const dark = '#151619'
   const bracket = { c: '#2a2c32', metal: 0.7, rough: 0.35 }
@@ -1153,8 +1160,11 @@ function ProjectorScreen({ color, style }: { color: string; style?: string }) {
         {/* Black top drop + outer masking border */}
         <Bx p={[0, 1.258, 0.008]} s={[W - 0.08, 0.092, 0.005]} c={dark} rough={0.92} tex="plain" />
         <Bx p={[0, 0.625, 0.006]} s={[W - 0.08, 1.18, 0.006]} c={dark} rough={0.92} tex="plain" />
-        {/* Matte white 16:9 projection fabric */}
+        {/* Matte white 16:9 projection fabric (or live projected image when a projector is turned ON) */}
         <Bx p={[0, 0.625, 0.0105]} s={[W - 0.18, 1.1, 0.003]} c="#f8f9fb" rough={0.86} glow="#ffffff" gi={0.05} tex="plain" />
+        {projected && (
+          <Picture p={[0, 0.625, 0.0135]} w={W - 0.19} h={1.09} map={screenMap(projected)} glow={0.9} plain={{ c: '#2a63ff', r: 0.1, e: '#2a63ff', ei: 0.85 }} />
+        )}
         {/* Weighted bottom dowel bar + pull ring */}
         <B p={[0, 0.024, 0.008]} s={[W - 0.06, 0.026, 0.028]} c={color} r={0.009} rough={0.35} />
         {[-1, 1].map((s) => <Bx key={s} p={[s * (W / 2 - 0.03), 0.024, 0.008]} s={[0.014, 0.027, 0.03]} c="#222429" />)}
@@ -1214,9 +1224,9 @@ function WallCabinet({ color, style, w = 1.2 }: { color: string; style?: string;
 }
 
 /** Stacked washing machine + tumble dryer joined by a dedicated stacking kit (spacer with optional pull-out laundry shelf). 60×60×176 cm. */
-function WasherDryer({ color, style }: { color: string; style?: string }) {
+function WasherDryer({ color, style, open }: { color: string; style?: string; open?: boolean }) {
   const steel = { c: '#c4c8cc', metal: 0.85, rough: 0.24 }
-  const plain = style === 'plain', shelfOpen = style === 'shelfOpen'
+  const plain = style === 'plain', shelfOpen = open ? style !== 'shelfOpen' : style === 'shelfOpen'
   const kitH = plain ? 0.04 : 0.06, topY = 0.85 + kitH
   const unit = (y0: number, isDryer: boolean) => (
     <group position={[0, y0, 0]}>
@@ -1234,11 +1244,16 @@ function WasherDryer({ color, style }: { color: string; style?: string }) {
       {/* Digital LED control display */}
       <Bx p={[0.175, 0.782, 0.2885]} s={[0.155, 0.052, 0.003]} c="#10151b" rough={0.12} />
       <Bx p={[0.16, 0.784, 0.2905]} s={[0.062, 0.02, 0.001]} c={isDryer ? '#ffd58a' : '#9fe0ff'} glow={isDryer ? '#ffbe55' : '#9fe0ff'} gi={0.95} />
-      {/* Front porthole door */}
-      <Torus p={[0, 0.41, 0.291]} r={isDryer ? 0.195 : 0.185} t={0.026} seg={48} sc={[1, 1, 0.7]} c={isDryer ? '#25282e' : '#c9cdd1'} metal={isDryer ? 0.4 : 0.85} rough={0.22} />
-      <Cy p={[0, 0.41, 0.286]} rot={[X, 0, 0]} r={isDryer ? 0.178 : 0.17} h={0.01} seg={40} c="#1d2126" rough={0.35} />
-      <Sp p={[0, 0.41, 0.27]} r={isDryer ? 0.168 : 0.16} rot={[X, 0, 0]} cap={X} sc={[1, 0.28, 1]} c={isDryer ? '#2a3038' : '#3b4650'} rough={0.04} metal={0.5} />
-      <Bx p={[0.205, 0.41, 0.312]} s={[0.018, 0.072, 0.012]} c={isDryer ? '#353940' : '#e9ebed'} rough={0.3} />
+      {/* Front porthole door (swings open when interacted) */}
+      {open && <Cy p={[0, 0.41, 0.285]} rot={[X, 0, 0]} r={0.17} h={0.014} seg={36} c="#14171c" rough={0.5} />}
+      <group position={[-0.19, 0.41, 0.291]} rotation={[0, open ? -1.25 : 0, 0]}>
+        <group position={[0.19, 0, 0]}>
+          <Torus p={[0, 0, 0]} r={isDryer ? 0.195 : 0.185} t={0.026} seg={48} sc={[1, 1, 0.7]} c={isDryer ? '#25282e' : '#c9cdd1'} metal={isDryer ? 0.4 : 0.85} rough={0.22} />
+          <Cy p={[0, 0, -0.005]} rot={[X, 0, 0]} r={isDryer ? 0.178 : 0.17} h={0.01} seg={40} c="#1d2126" rough={0.35} />
+          <Sp p={[0, 0, -0.021]} r={isDryer ? 0.168 : 0.16} rot={[X, 0, 0]} cap={X} sc={[1, 0.28, 1]} c={isDryer ? '#2a3038' : '#3b4650'} rough={0.04} metal={0.5} />
+          <Bx p={[0.205, 0, 0.021]} s={[0.018, 0.072, 0.012]} c={isDryer ? '#353940' : '#e9ebed'} rough={0.3} />
+        </group>
+      </group>
       {/* Lower filter / heat-exchanger service flap */}
       <Bx p={[-0.19, 0.068, 0.2885]} s={[isDryer ? 0.18 : 0.12, 0.065, 0.003]} c={shade(color, 0.92)} rough={0.3} />
     </group>
@@ -1279,7 +1294,7 @@ function WasherDryer({ color, style }: { color: string; style?: string }) {
 }
 
 /** Model of a newer catalog item, or null when the type is not one of these. */
-export function MoreModel({ type, color, style, w, h }: { type: FType; color: string; style?: string; w?: number; h?: number }) {
+export function MoreModel({ type, color, style, w, h, open, projected }: { type: FType; color: string; style?: string; w?: number; h?: number; open?: boolean; projected?: 'tv' | 'game' }) {
   const p = { color, style }
   switch (type) {
     case 'sideTable': return <SideTable {...p} />
@@ -1293,7 +1308,7 @@ export function MoreModel({ type, color, style, w, h }: { type: FType; color: st
     case 'speaker': return <Speaker {...p} />
     case 'barCart': return <BarCart color={color} />
     case 'trashBin': return <TrashBin {...p} />
-    case 'dryer': return <Dryer color={color} />
+    case 'dryer': return <Dryer color={color} open={open} />
     case 'bunkBed': return <BunkBed {...p} />
     case 'crib': return <Crib {...p} />
     case 'dressingTable': return <DressingTable {...p} />
@@ -1316,7 +1331,7 @@ export function MoreModel({ type, color, style, w, h }: { type: FType; color: st
     case 'pendantLight': return <PendantLight {...p} />
     case 'wallLamp': return <WallLamp {...p} />
     case 'wallClock': return <WallClock {...p} />
-    case 'curtains': return <Curtains {...p} />
+    case 'curtains': return <Curtains {...p} open={open} />
     case 'radiator': return <Radiator {...p} />
     case 'floorMirror': return <FloorMirror {...p} />
     case 'floorVase': return <FloorVase {...p} />
@@ -1327,10 +1342,10 @@ export function MoreModel({ type, color, style, w, h }: { type: FType; color: st
     case 'bistroSet': return <BistroSet {...p} />
     case 'floatingConsole': return <FloatingConsole {...p} />
     case 'simCockpit': return <SimCockpit {...p} />
-    case 'projector': return <Projector {...p} />
-    case 'projectorScreen': return <ProjectorScreen {...p} />
+    case 'projector': return <Projector {...p} open={open} />
+    case 'projectorScreen': return <ProjectorScreen {...p} open={open} projected={projected} />
     case 'wallCabinet': return <WallCabinet {...p} w={w} />
-    case 'washerDryer': return <WasherDryer {...p} />
+    case 'washerDryer': return <WasherDryer {...p} open={open} />
     default: return null
   }
 }

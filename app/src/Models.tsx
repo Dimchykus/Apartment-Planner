@@ -567,7 +567,7 @@ function Shelf({ color }: P) {
 
 /* ---------- media ---------- */
 
-function TvUnit({ color }: P) {
+function TvUnit({ color, open }: P & { open?: boolean }) {
   return (<>
     <Legs x={0.82} z={0.14} h={0.14} r={0.018} r2={0.011} splay={0.02} c={OAK} />
     <B p={[0, 0.29, 0]} s={[1.8, 0.3, 0.385]} c={color} r={0.008} rough={0.48} />
@@ -577,17 +577,17 @@ function TvUnit({ color }: P) {
     {[-1, 1].map((s) => <B key={s} p={[s * 0.32, 0.444, -0.02]} s={[0.03, 0.008, 0.2]} {...MATT} r={0.003} />)}
     {[-1, 1].map((s) => <Bx key={s} p={[s * 0.32, 0.49, -0.04]} s={[0.018, 0.09, 0.014]} {...MATT} />)}
     <B p={[0, 0.89, -0.05]} s={[1.28, 0.74, 0.03]} c="#141518" r={0.006} rough={0.35} />
-    <Screen p={[0, 0.893, -0.034]} w={1.262} h={0.716} id="tv" glow={0.4} />
+    {open ? <Bx p={[0, 0.893, -0.034]} s={[1.262, 0.716, 0.004]} c="#0a0c10" rough={0.08} metal={0.25} /> : <Screen p={[0, 0.893, -0.034]} w={1.262} h={0.716} id="tv" glow={0.4} />}
     <B p={[0, 0.472, 0.09]} s={[0.78, 0.055, 0.08]} c="#1c1d20" r={0.02} rough={0.8} tex="fabric" soft={{}} />
     <PotPlant p={[-0.76, 0.44, 0.02]} s={1.5} />
     {[0, 1].map((i) => <B key={i} p={[0.75, 0.452 + i * 0.024, 0.03]} s={[0.2, 0.022, 0.15]} rot={[0, i * 0.15, 0]} c={BOOKS[i * 3 + 5]} r={0.003} rough={0.7} tex="plain" />)}
   </>)
 }
-function Tv({ color }: P) {
+function Tv({ color, open }: P & { open?: boolean }) {
   return (<>
     <B p={[0, 0.35, -0.022]} s={[0.5, 0.36, 0.016]} c={DARK} r={0.004} />
     <B p={[0, 0.35, 0.002]} s={[1.2, 0.7, 0.032]} c={color} r={0.006} rough={0.35} />
-    <Screen p={[0, 0.353, 0.0188]} w={1.184} h={0.678} id="tv" glow={0.4} />
+    {open ? <Bx p={[0, 0.353, 0.0188]} s={[1.184, 0.678, 0.004]} c="#0a0c10" rough={0.08} metal={0.25} /> : <Screen p={[0, 0.353, 0.0188]} w={1.184} h={0.678} id="tv" glow={0.4} />}
     <Bx p={[0, 0.007, 0.0175]} s={[0.05, 0.004, 0.003]} c="#8d9196" metal={0.7} rough={0.3} />
   </>)
 }
@@ -595,9 +595,10 @@ function Tv({ color }: P) {
 /* ---------- kitchen ---------- */
 
 /** Doors, drawers, an oven under the hob, sink with tap: all sized from the real width. */
-function Kitchen({ color: own, w = 2.9, style }: PS & { w?: number }) {
+function Kitchen({ color: own, w = 2.9, style, open }: PS & { w?: number; open?: boolean }) {
   const wal = style === 'walnut', color = wal ? WALNUT : own, stone = wal ? 'marble' as const : 'plain' as const
   const { n, dw, at, iSink, iHob, xs, xh } = kitchenPlan(w)
+  const iDw = iSink > 0 && iSink - 1 !== iHob ? iSink - 1 : (iSink + 1 < n && iSink + 1 !== iHob ? iSink + 1 : -1)
   const TOP = wal ? '#f4f2ef' : '#4a4c50', sw = Math.min(0.5, dw - 0.06), gola = <Bx p={[0, 0.848, 0.272]} s={[w - 0.04, 0.02, 0.02]} c={GAP} tex="plain" />
   return (<>
     <Bx p={[0, 0.05, -0.02]} s={[w - 0.02, 0.1, 0.5]} c="#33343a" rough={0.7} />
@@ -617,6 +618,20 @@ function Kitchen({ color: own, w = 2.9, style }: PS & { w?: number }) {
         <Bx p={[x, 0.77, 0.2925]} s={[0.13, 0.034, 0.002]} c="#0c1a22" glow="#7fd0ff" gi={0.35} />
         <Front p={[x, 0.17, 0.29]} w={dw} h={0.135} c={color} />
       </group>)
+      if (open && i === iDw) return (
+        <group key={i} position={[x, 0, 0]}>
+          {/* Open built-in dishwasher: stainless tub, tilted door & pulled-out dish rack with plates */}
+          <Bx p={[0, 0.47, 0.02]} s={[dw - 0.04, 0.7, 0.5]} c="#adb3b8" metal={0.7} rough={0.3} />
+          <group position={[0, 0.12, 0.28]} rotation={[1.22, 0, 0]}>
+            <Front p={[0, 0.36, 0.012]} w={dw} h={0.72} c={color} />
+            <Bx p={[0, 0.36, -0.01]} s={[dw - 0.04, 0.68, 0.016]} {...STEEL} />
+            <Bx p={[0, 0.69, -0.018]} s={[dw - 0.08, 0.036, 0.018]} c="#23252a" />
+          </group>
+          {/* Pulled-out lower wire rack with ceramic plates */}
+          <Bx p={[0, 0.24, 0.44]} s={[dw - 0.08, 0.02, 0.42]} c="#8a9096" metal={0.75} rough={0.35} />
+          {[-0.14, -0.07, 0, 0.07, 0.14].map((px) => <Cy key={px} p={[px, 0.34, 0.46]} rot={[0, 0, X]} r={0.1} h={0.014} seg={24} c="#f6f6f3" rough={0.18} />)}
+        </group>
+      )
       if (i === iSink || i % 3 === 2) return <Front key={i} p={[x, 0.47, 0.29]} w={dw} h={0.74} c={color} />
       return <group key={i}>{[[0.23, 0.26], [0.485, 0.245], [0.725, 0.228]].map(([y, h]) => <Front key={y} p={[x, y, 0.29]} w={dw} h={h} c={color} />)}</group>
     })}
@@ -674,16 +689,40 @@ function KitchenIsland({ color }: P) {
     {[[0.38, -0.07, '#d98a3a'], [0.46, -0.03, '#c9453a'], [0.4, 0.03, '#9bb45a'], [0.45, -0.1, '#d98a3a']].map(([x, z, c], i) => <Sp key={i} p={[x as number, 0.975, z as number]} r={0.038} c={c as string} rough={0.45} />)}
   </>)
 }
-function Fridge({ color }: P) {
+function Fridge({ color, open }: P & { open?: boolean }) {
   const m = { rough: 0.32, metal: 0.45 }
   return (<>
     {[[-0.25, -0.26], [0.25, -0.26], [-0.25, 0.22], [0.25, 0.22]].map(([x, z], i) => <Cy key={i} p={[x, 0.015, z]} r={0.02} h={0.03} c={BLACK} />)}
     <B p={[0, 0.94, -0.03]} s={[0.6, 1.82, 0.56]} c={shade(color, 0.86)} r={0.008} {...m} />
     <Bx p={[0, 0.94, 0.252]} s={[0.57, 1.79, 0.008]} c={GAP} tex="plain" />
-    <B p={[0, 1.265, 0.285]} s={[0.596, 1.16, 0.06]} c={color} r={0.012} {...m} /><B p={[0, 0.35, 0.285]} s={[0.596, 0.64, 0.06]} c={color} r={0.012} {...m} />
-    {[[0.98, 0.5], [0.5, 0.3]].map(([y, h]) => <group key={y}><B p={[-0.245, y, 0.333]} s={[0.018, h, 0.016]} r={0.006} {...STEEL} />{[-1, 1].map((s) => <Bx key={s} p={[-0.245, y + s * (h / 2 - 0.03), 0.32]} s={[0.012, 0.014, 0.02]} {...STEEL} />)}</group>)}
-    <Bx p={[0.14, 1.5, 0.3155]} s={[0.1, 0.16, 0.002]} c="#15181c" rough={0.1} /><Bx p={[0.14, 1.53, 0.317]} s={[0.05, 0.024, 0.001]} c="#bfe4ff" glow="#bfe4ff" gi={0.8} />
-    <Bx p={[0.19, 1.8, 0.3155]} s={[0.08, 0.012, 0.002]} c="#7d8286" metal={0.8} rough={0.3} />
+    {/* Lower freezer door */}
+    <B p={[0, 0.35, 0.285]} s={[0.596, 0.64, 0.06]} c={color} r={0.012} {...m} />
+    <B p={[-0.245, 0.5, 0.333]} s={[0.018, 0.3, 0.016]} r={0.006} {...STEEL} />
+    {[-1, 1].map((s) => <Bx key={s} p={[-0.245, 0.5 + s * 0.12, 0.32]} s={[0.012, 0.014, 0.02]} {...STEEL} />)}
+    {/* Lit chilled interior (visible when upper door is open) */}
+    {open && (
+      <group>
+        <Bx p={[0, 1.265, 0.04]} s={[0.52, 1.08, 0.44]} c="#f4f8fc" rough={0.25} tex="plain" />
+        <Bx p={[0, 1.78, 0.12]} s={[0.38, 0.018, 0.04]} c="#ffffff" glow="#e2f2ff" gi={1.8} />
+        {[0.88, 1.16, 1.44].map((y) => <Bx key={y} p={[0, y, 0.06]} s={[0.5, 0.012, 0.4]} c="#cfe4ee" rough={0.08} alpha={0.55} />)}
+        {/* Milk carton, juice bottle & veggie crisper */}
+        <B p={[-0.14, 1.27, 0.12]} s={[0.075, 0.2, 0.075]} c="#e8f1fa" r={0.005} rough={0.35} />
+        <Cy p={[0.04, 1.28, 0.1]} r={0.036} h={0.22} seg={16} c="#e89a3c" rough={0.25} />
+        <Cy p={[0.14, 1.54, 0.1]} r={0.034} h={0.18} seg={16} c="#6aa866" rough={0.25} />
+        <Bx p={[0, 0.78, 0.1]} s={[0.48, 0.16, 0.36]} c="#d4e6f0" rough={0.2} alpha={0.65} />
+      </group>
+    )}
+    {/* Upper refrigerator door (swings open around right hinge when open) */}
+    <group position={[0.295, 0, 0.255]} rotation={[0, open ? 1.35 : 0, 0]}>
+      <group position={[-0.295, 0, -0.255]}>
+        <B p={[0, 1.265, 0.285]} s={[0.596, 1.16, 0.06]} c={color} r={0.012} {...m} />
+        <B p={[-0.245, 0.98, 0.333]} s={[0.018, 0.5, 0.016]} r={0.006} {...STEEL} />
+        {[-1, 1].map((s) => <Bx key={s} p={[-0.245, 0.98 + s * 0.22, 0.32]} s={[0.012, 0.014, 0.02]} {...STEEL} />)}
+        <Bx p={[0.14, 1.5, 0.3155]} s={[0.1, 0.16, 0.002]} c="#15181c" rough={0.1} />
+        <Bx p={[0.14, 1.53, 0.317]} s={[0.05, 0.024, 0.001]} c="#bfe4ff" glow="#bfe4ff" gi={0.8} />
+        <Bx p={[0.19, 1.8, 0.3155]} s={[0.08, 0.012, 0.002]} c="#7d8286" metal={0.8} rough={0.3} />
+      </group>
+    </group>
   </>)
 }
 
@@ -795,17 +834,22 @@ const VanityMirror = ({ w = 0.8 }: { w?: number }) => (<>
     <Bx p={[0, 1.4, -0.236]} s={[w - 0.075, 0.825, 0.006]} c="#fff4e0" glow="#ffe9c8" gi={0.9} />
     <B p={[0, 1.4, -0.226]} s={[w - 0.1, 0.8, 0.012]} c="#e2eaee" r={0.004} metal={0.55} rough={0.1} />
 </>)
-function Washer({ color }: P) {
+function Washer({ color, open }: P & { open?: boolean }) {
   return (<>
     <B p={[0, 0.43, -0.005]} s={[0.6, 0.83, 0.585]} c={color} r={0.016} rough={0.28} />
     <Bx p={[0, 0.715, 0.2885]} s={[0.585, 0.003, 0.002]} c={GAP} />
     <B p={[-0.19, 0.78, 0.289]} s={[0.17, 0.085, 0.008]} c={shade(color, 0.97)} r={0.003} rough={0.28} />
     <Cy p={[0.02, 0.78, 0.302]} rot={[X, 0, 0]} r={0.034} r2={0.038} h={0.03} {...STEEL} /><Bx p={[0.02, 0.803, 0.318]} s={[0.004, 0.018, 0.002]} c="#333" />
     <Bx p={[0.17, 0.78, 0.2885]} s={[0.15, 0.05, 0.003]} c="#10151b" rough={0.1} /><Bx p={[0.155, 0.782, 0.2905]} s={[0.06, 0.02, 0.001]} c="#9fe0ff" glow="#9fe0ff" gi={0.9} />
-    <Torus p={[0, 0.41, 0.292]} r={0.185} t={0.026} seg={56} sc={[1, 1, 0.7]} c="#c9cdd1" metal={0.85} rough={0.22} />
-    <Cy p={[0, 0.41, 0.286]} rot={[X, 0, 0]} r={0.17} h={0.01} seg={48} c="#202429" rough={0.4} />
-    <Sp p={[0, 0.41, 0.27]} r={0.16} rot={[X, 0, 0]} cap={X} sc={[1, 0.28, 1]} c="#3b4650" rough={0.04} metal={0.5} />
-    <Bx p={[0.2, 0.41, 0.314]} s={[0.018, 0.07, 0.012]} c="#e9ebed" rough={0.3} />
+    {open && <Cy p={[0, 0.41, 0.285]} rot={[X, 0, 0]} r={0.17} h={0.016} seg={40} c="#14171c" rough={0.5} />}
+    <group position={[-0.19, 0.41, 0.292]} rotation={[0, open ? -1.35 : 0, 0]}>
+      <group position={[0.19, 0, 0]}>
+        <Torus p={[0, 0, 0]} r={0.185} t={0.026} seg={56} sc={[1, 1, 0.7]} c="#c9cdd1" metal={0.85} rough={0.22} />
+        <Cy p={[0, 0, -0.006]} rot={[X, 0, 0]} r={0.17} h={0.01} seg={48} c="#202429" rough={0.4} />
+        <Sp p={[0, 0, -0.022]} r={0.16} rot={[X, 0, 0]} cap={X} sc={[1, 0.28, 1]} c="#3b4650" rough={0.04} metal={0.5} />
+        <Bx p={[0.2, 0, 0.022]} s={[0.018, 0.07, 0.012]} c="#e9ebed" rough={0.3} />
+      </group>
+    </group>
     <Bx p={[-0.2, 0.06, 0.2885]} s={[0.12, 0.06, 0.003]} c={shade(color, 0.93)} rough={0.3} />
   </>)
 }
@@ -827,11 +871,11 @@ function arcGlass(key: string, r: number, h: number, start: number, len: number)
   return g
 }
 
-function Shower({ color, style }: PS) {
+function Shower({ color, style, open: toggleOpen }: PS & { open?: boolean }) {
   const tokens = (style ?? 'cornerSlide').split(':')
   const kind = tokens[0] || 'cornerSlide'
   const flip = tokens.includes('L')
-  const open = tokens.includes('open')
+  const open = toggleOpen ? !tokens.includes('open') : tokens.includes('open')
   const sx = flip ? -1 : 1
   const g = { ...GLASS, c: color, side: true }
   const isPent = kind === 'pentagon', isQuad = kind === 'quadrant'
@@ -1071,20 +1115,21 @@ function Treadmill({ color, style }: PS) {
   </>)
 }
 
-function FloorLamp({ color, style }: PS) {
-  const shadeM = { c: color, rough: 0.85, glow: '#ffe2b0', gi: 0.32 }
+function FloorLamp({ color, style, open }: PS & { open?: boolean }) {
+  const lit = !open
+  const shadeM = lit ? { c: color, rough: 0.85, glow: '#ffe2b0', gi: 0.32 } : { c: color, rough: 0.85 }
   if (style === 'arc') return (<>
     <Cy p={[0, 0.025, -0.1]} r={0.14} r2={0.145} h={0.05} seg={40} c="#e6e3dc" rough={0.25} />
     <Tube pts={[[0, 0.04, -0.14], [0, 0.9, -0.16], [0, 1.45, -0.12], [0, 1.66, 0.0], [0, 1.62, 0.1], [0, 1.56, 0.12]]} r={0.011} seg={12} {...STEEL} />
     <Sp p={[0, 1.42, 0.12]} r={0.14} cap={X} {...shadeM} /><Torus p={[0, 1.42, 0.12]} rot={[X, 0, 0]} r={0.14} t={0.004} {...STEEL} />
-    <Sp p={[0, 1.45, 0.12]} r={0.04} c="#fff6e0" glow="#ffd9a0" gi={2} />
+    <Sp p={[0, 1.45, 0.12]} r={0.04} c="#fff6e0" glow={lit ? '#ffd9a0' : undefined} gi={lit ? 2 : 0} />
   </>)
   return (<>
     {[0, 1, 2].map((i) => { const a = (i / 3) * Math.PI * 2 + 0.5; return <Tube key={i} pts={[[Math.cos(a) * 0.03, 1.28, Math.sin(a) * 0.03], [Math.cos(a) * 0.185, 0, Math.sin(a) * 0.185]]} r={0.011} curve={false} c={OAK} rough={0.5} /> })}
     <Cy p={[0, 1.29, 0]} r={0.04} h={0.035} {...MATT} /><Cy p={[0, 1.36, 0]} r={0.01} h={0.14} {...MATT} />
     <Cy p={[0, 1.54, 0]} r={0.15} r2={0.2} h={0.31} seg={44} open {...shadeM} tex="fabric" />
     <Torus p={[0, 1.695, 0]} rot={[X, 0, 0]} r={0.15} t={0.003} seg={48} c={shade(color, 0.8)} /><Torus p={[0, 1.385, 0]} rot={[X, 0, 0]} r={0.2} t={0.003} seg={48} c={shade(color, 0.8)} />
-    <Sp p={[0, 1.5, 0]} r={0.035} c="#fff6e0" glow="#ffd9a0" gi={2} />
+    <Sp p={[0, 1.5, 0]} r={0.035} c="#fff6e0" glow={lit ? '#ffd9a0' : undefined} gi={lit ? 2 : 0} />
   </>)
 }
 
@@ -1177,8 +1222,8 @@ function Flowers({ color }: P) {
   </>)
 }
 
-type ModelProps = { type: FType; color: string; w?: number; h?: number; low?: boolean; style?: string }
-function Parts({ type, color, w, h, style }: ModelProps) {
+type ModelProps = { type: FType; color: string; w?: number; h?: number; low?: boolean; style?: string; open?: boolean; projected?: 'tv' | 'game' }
+function Parts({ type, color, w, h, style, open, projected }: ModelProps) {
   switch (type) {
     case 'sofa': return <Sofa color={color} style={style} />
     case 'lSofa': return <LSofa color={color} style={style} />
@@ -1193,17 +1238,17 @@ function Parts({ type, color, w, h, style }: ModelProps) {
     case 'bed': return <Bed color={color} style={style} />
     case 'nightstand': return <Nightstand color={color} />
     case 'wardrobe': return <Wardrobe color={color} w={w} style={style} />
-    case 'tvUnit': return <TvUnit color={color} />
-    case 'kitchen': return <Kitchen color={color} w={w} style={style} />
+    case 'tvUnit': return <TvUnit color={color} open={open} />
+    case 'kitchen': return <Kitchen color={color} w={w} style={style} open={open} />
     case 'kitchenIsland': return <KitchenIsland color={color} />
-    case 'fridge': return <Fridge color={color} />
+    case 'fridge': return <Fridge color={color} open={open} />
     case 'bathtub': return <Bathtub color={color} />
     case 'wc': return <Wc color={color} style={style} w={w} />
     case 'vanity': return <Vanity color={color} style={style} w={w} />
-    case 'washer': return <Washer color={color} />
-    case 'shower': return <Shower color={color} style={style} />
+    case 'washer': return <Washer color={color} open={open} />
+    case 'shower': return <Shower color={color} style={style} open={open} />
     case 'shelf': return <Shelf color={color} />
-    case 'tv': return <Tv color={color} />
+    case 'tv': return <Tv color={color} open={open} />
     case 'mirror': return <Mirror color={color} style={style} />
     case 'ac': return <Ac color={color} />
     case 'boiler': return <WaterHeater color={color} />
@@ -1217,17 +1262,17 @@ function Parts({ type, color, w, h, style }: ModelProps) {
     case 'flowers': return <Flowers color={color} />
     case 'gamingDesk': return <WorkDesk color={color} w={w} />
     case 'treadmill': return <Treadmill color={color} style={style} />
-    case 'floorLamp': return <FloorLamp color={color} style={style} />
+    case 'floorLamp': return <FloorLamp color={color} style={style} open={open} />
     case 'plant': return <Plant color={color} style={style} />
     case 'rug': return <Rug color={color} style={style} />
-    default: return <MoreModel type={type} color={color} style={style} w={w} h={h} />
+    default: return <MoreModel type={type} color={color} style={style} w={w} h={h} open={open} projected={projected} />
   }
 }
 
 /** Model of an item, merged into a few meshes. */
 export function Model(p: ModelProps) {
   const op = useContext(FurnOpacity), fin = useContext(FurnFinish)
-  const wall = useContext(HostWall), deps = [p.type, p.color, p.w, p.h, p.low, p.style, op, fin]
+  const wall = useContext(HostWall), deps = [p.type, p.color, p.w, p.h, p.low, p.style, p.open, p.projected, op, fin]
   const hung = p.type === 'kitchen' ? <><Splash w={p.w} style={p.style} />{!p.low && <KitchenUpper color={p.color} w={p.w} style={p.style} />}</> : p.type === 'vanity' ? <VanityMirror w={p.style === 'shelves' ? p.w : undefined} /> : null
   return (<>
     <Baked deps={deps}><Parts {...p} /></Baked>
