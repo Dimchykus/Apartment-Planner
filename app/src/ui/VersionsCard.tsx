@@ -34,6 +34,7 @@ export function VersionsPanel() {
         <div key={v.id} className={'flat' + (v.id === s.activeVer ? ' on' : '')}>
           <button className="flat-main" onClick={() => s.switchVersion(v.id)}><b>{v.name}</b><small>{(v.id === s.activeVer ? s.furniture : v.furniture).length} items</small></button>
           {!locked && <div className="flat-act">
+            <button className="ibtn" title="Duplicate" onClick={() => s.saveAsVersion(v.id === s.activeVer ? s.furniture : v.furniture, v.name + ' (copy)')}><Icon n="copy" size={15} /></button>
             <button className="ibtn" title="Rename" onClick={() => { const n = prompt('Layout name', v.name); if (n) s.renameVersion(v.id, n) }}><Icon n="edit" size={15} /></button>
             {s.versions.length > 1 && <button className="ibtn danger" title="Delete" onClick={() => confirm('Delete "' + v.name + '"?') && s.deleteVersion(v.id)}><Icon n="trash" size={15} /></button>}
           </div>}
