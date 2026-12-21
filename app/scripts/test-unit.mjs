@@ -909,18 +909,20 @@ try {
     assert.deepEqual(s.getState().money, {}, 'another flat has its own prices')
   })
 
-  test('Money on a flat of somebody else (Online): Money and Sizes open, editing stays locked, prices are kept apart in this browser', () => {
+  test('Money on a flat of somebody else (Online): Sizes opens, Money and editing stay locked for a visitor, the author\'s prices are kept apart in this browser', () => {
     reset()
     const s = useStore, base = FLATS.find((f) => f.id === s.getState().flatId)
     const oid = storeMod.ONLINE_PREFIX + 'row-1'
     FLATS.push({ ...structuredClone(base), id: oid, name: 'Visited flat' })
     s.getState().switchFlat(oid)
     assert.equal(s.getState().flatId, oid)
-    for (const m of ['money', 'dims', 'sun']) { s.getState().setMode(m); assert.equal(s.getState().mode, m, m + ' is allowed on a locked flat') }
+    for (const m of ['dims', 'sun']) { s.getState().setMode(m); assert.equal(s.getState().mode, m, m + ' is allowed on a locked flat') }
     s.getState().setMode('view')
-    for (const m of ['furniture', 'move', 'rooms', 'style', 'openings']) { s.getState().setMode(m); assert.equal(s.getState().mode, 'view', m + ' stays locked') }
+    for (const m of ['money', 'furniture', 'move', 'rooms', 'style', 'openings']) { s.getState().setMode(m); assert.equal(s.getState().mode, 'view', m + ' stays locked') }
     const id = s.getState().furniture[0].id
+    storeMod.setOnlineEditable(oid, true) // the author
     s.getState().setMode('money')
+    assert.equal(s.getState().mode, 'money')
     s.getState().setPrice('furn:' + id, { price: 42, note: 'nice' })
     storeMod.getFlatSave(oid) // writes what is pending
     const om = JSON.parse(localStorage.getItem('planner-online-money-v1'))
@@ -930,6 +932,7 @@ try {
     assert.deepEqual(s.getState().money, {}, 'another flat does not get them')
     s.getState().switchFlat(oid)
     assert.equal(s.getState().money.prices['furn:' + id].note, 'nice', 'they come back with the flat')
+    storeMod.setOnlineEditable(oid, false)
     FLATS.splice(FLATS.findIndex((f) => f.id === oid), 1)
   })
 } finally {
