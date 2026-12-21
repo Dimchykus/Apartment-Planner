@@ -26,7 +26,12 @@ export function db(): Promise<SupabaseClient> {
 export type Meta = { row: string; owner: string; title: string; allowCopy: boolean; base: string; rec: UserFlat }
 export const useOnline = create<{ user: User | null; meta: Record<string, Meta>; dirty: Record<string, boolean>; busy: boolean }>(() => ({ user: null, meta: {}, dirty: {}, busy: false }))
 const patch = (p: Partial<ReturnType<typeof useOnline.getState>>) => useOnline.setState(p)
-const setDirty = (id: string, v: boolean) => { if (!!useOnline.getState().dirty[id] !== v) patch({ dirty: { ...useOnline.getState().dirty, [id]: v } }) }
+const setDirty = (id: string, v: boolean) => {
+  if (!!useOnline.getState().dirty[id] === v) return
+  patch({ dirty: { ...useOnline.getState().dirty, [id]: v } })
+  const m = readMap(), link = m[id] // your own flat keeps the mark over a reload, so the changes can still be saved or discarded
+  if (link) writeMap({ ...m, [id]: { ...link, dirty: v || undefined } })
+}
 
 // ───────── account (a link or a code by e-mail; nothing to remember) ─────────
 let authStarted = false
@@ -72,9 +77,10 @@ export async function listMine(): Promise<Listed[]> {
 
 // ───────── which of my flats is which row ─────────
 const MAP = 'planner-online'
-type Link = { id: string; base?: string }
+type Link = { id: string; base?: string; dirty?: boolean }
 const readMap = (): Record<string, Link> => { try { const m = JSON.parse(localStorage.getItem(MAP) ?? '{}'); return Object.fromEntries(Object.entries(m).map(([k, v]) => [k, typeof v === 'string' ? { id: v } : (v as Link)])) } catch { return {} } }
 const writeMap = (m: Record<string, Link>) => localStorage.setItem(MAP, JSON.stringify(m))
+if (typeof localStorage !== 'undefined') patch({ dirty: Object.fromEntries(Object.entries(readMap()).filter(([, v]) => v.dirty).map(([k]) => [k, true])) })
 /** The row a flat of this browser was published as, if any. */
 export const publishedAs = (flatId: string) => readMap()[flatId]?.id ?? null
 const localOf = (row: string) => Object.entries(readMap()).find(([, v]) => v.id === row)?.[0] ?? null
@@ -165,6 +171,7 @@ function adopt(row: Listed, data: Payload): string | null {
 export async function openOnline(id: string): Promise<string | null> {
   const local = localOf(id)
   if (local && FLATS.some((f) => f.id === local)) { useStore.getState().switchFlat(local); return null }
+  if (useOnline.getState().meta[ONLINE_PREFIX + id]) getFlatSave(ONLINE_PREFIX + id) // open already: write what is waiting before it is replaced
   patch({ busy: true })
   try {
     const { row, data } = await fetchRow(id)
@@ -218,6 +225,69 @@ export async function saveToServer(fid: string, force = false): Promise<string |
   if (typeof t === 'string') return t
   if (!t.rec) return 'Flat not found.'
   return put(fid, t.row, { rec: t.rec, save: publicSave(fid) }, force ? null : t.base)
+}
+
+/** Put what is on the server in place of the flat that is here. Prices and comments of Money mode stay. */
+function replace(fid: string, rowId: string, row: Listed, data: Payload): string | null {
+  const money = getFlatSave(fid)?.money // (also writes a change still waiting to be saved, so it cannot land on top of the new data)
+  const meta = useOnline.getState().meta[fid]
+  if (meta) {
+    const built = buildFlat({ ...data.rec, id: fid, name: row.title })
+    if ('error' in built) return built.error
+    const j = FLATS.findIndex((f) => f.id === fid)
+    if (j >= 0) FLATS[j] = { ...built.def, name: row.title + ' · ' + row.owner_name }
+    patch({ meta: { ...useOnline.getState().meta, [fid]: { ...meta, title: row.title, allowCopy: row.allow_copy, base: row.updated_at, rec: data.rec } } })
+  } else {
+    const err = saveUserFlat({ ...data.rec, id: fid, name: getUserFlat(fid)?.name ?? row.title }, { switchTo: false, keepLayout: true })
+    if (err) return err
+    writeMap({ ...readMap(), [fid]: { ...readMap()[fid], id: rowId, base: row.updated_at } })
+  }
+  putFlatSave(fid, { ...data.save, money })
+  const s = useStore.getState()
+  if (s.flatId === fid) { const { mode } = s; s.switchFlat(fid); useStore.getState().setMode(mode) } // reload what is shown, stay in the same mode
+  setDirty(fid, false) // last: reloading the flat counts as a change
+  useUI.getState().bumpFlats()
+  return null
+}
+/** Throw away what was changed here and not saved: the flat goes back to what is on the server. */
+export async function discardChanges(fid: string): Promise<string | null> {
+  const t = target(fid)
+  if (typeof t === 'string') return t
+  patch({ busy: true })
+  try {
+    const { row, data } = await fetchRow(t.row)
+    return replace(fid, t.row, row, data)
+  } catch (e) { return e instanceof Error ? e.message : 'Could not load the server version.' } finally { patch({ busy: false }) }
+}
+
+// ───────── somebody else's open flat follows its author ─────────
+/** Load the author's newer version of an open flat, if there is one. Your own unsaved changes are never overwritten. */
+export async function refreshOnline(fid: string): Promise<'updated' | 'same' | { error: string }> {
+  const meta = useOnline.getState().meta[fid]
+  if (!meta || useOnline.getState().dirty[fid]) return 'same'
+  try {
+    const { data: head, error } = await (await db()).from('flats').select('updated_at,title').eq('id', meta.row).maybeSingle()
+    if (error) return { error: error.message }
+    if (!head) return { error: WHY.missing }
+    if (head.updated_at === meta.base && head.title === meta.title) return 'same'
+    const { row, data } = await fetchRow(meta.row)
+    if (useOnline.getState().dirty[fid] || !useOnline.getState().meta[fid]) return 'same' // changed or closed while loading
+    const e = replace(fid, meta.row, row, data)
+    return e ? { error: e } : 'updated'
+  } catch (e) { return { error: e instanceof Error ? e.message : 'Could not check for a newer version.' } }
+}
+const CHECK_EVERY = 60_000
+let checking = false
+/** Every minute, and on coming back to the tab. Only the flat on the screen, and only its time stamp unless it has changed. */
+async function follow() {
+  if (checking || document.visibilityState !== 'visible') return
+  checking = true
+  const fid = useStore.getState().flatId
+  try { if (await refreshOnline(fid) === 'updated') useUI.getState().showToast('The author updated this flat.') } finally { checking = false }
+}
+if (typeof document !== 'undefined') {
+  setInterval(() => void follow(), CHECK_EVERY)
+  document.addEventListener('visibilitychange', () => void follow())
 }
 
 /** What a conflict is about: this browser's version and the one on the server now. */

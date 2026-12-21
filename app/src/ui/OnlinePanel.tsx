@@ -4,7 +4,7 @@ import { isOnlineFlat, useStore } from '../store'
 import { useUI } from './uiStore'
 import { Icon } from './Icon'
 import { isUserFlat } from '../lib/libraryActions'
-import { canEdit, closeOnline, copyOnline, initAuth, listMine, listPublic, onlineConfigured, openOnline, publish, publishedAs, saveToServer, setAccess, signIn, signOut, signUp, unpublish, useOnline, type Listed } from '../lib/online'
+import { canEdit, closeOnline, copyOnline, discardChanges, initAuth, listMine, listPublic, onlineConfigured, openOnline, publish, publishedAs, refreshOnline, saveToServer, setAccess, signIn, signOut, signUp, unpublish, useOnline, type Listed } from '../lib/online'
 
 const when = (iso: string) => new Date(iso).toLocaleDateString()
 const useUser = () => { useEffect(() => { initAuth() }, []); return useOnline((s) => s.user) }
@@ -98,7 +98,7 @@ export function OnlinePanel() {
 /** The menu folder with the flats everybody made public. */
 export function PublicFlats() {
   const toast = useUI((u) => u.showToast)
-  const user = useUser(), busy = useOnline((s) => s.busy)
+  const user = useUser(), busy = useOnline((s) => s.busy), opened = useOnline((s) => s.meta)
   const [list, setList] = useState<Listed[] | null>(null), [q, setQ] = useState('')
   const load = useCallback(async () => { try { setList(await listPublic()) } catch (e) { toast(e instanceof Error ? e.message : 'Could not load Public flats.'); setList([]) } }, [toast])
   useEffect(() => { load() }, [load])
@@ -114,6 +114,9 @@ export function PublicFlats() {
           <small>{g.owner_name} · {g.rooms} rooms{g.area ? ' · ' + g.area + ' m²' : ''} · {when(g.created_at)}</small>
           <div className="on-act">
             <button className="btn sm" disabled={busy} onClick={async () => { const e = await openOnline(g.id); if (e) toast(e); else useUI.getState().setPopup(null) }}>Open</button>
+            {Object.entries(opened).filter(([, m]) => m.row === g.id).map(([fid]) => (
+              <button key={fid} className="btn sm" disabled={busy} title="Load the author's latest version" onClick={async () => { const r = await refreshOnline(fid); toast(typeof r === 'object' ? r.error : r === 'updated' ? 'Updated to the latest version.' : 'You have the latest version.') }}>Update</button>
+            ))}
             {g.allow_copy && <button className="btn sm" title="Make your own copy that you can edit" onClick={async () => { const e = await copyOnline(g.id, true); toast(e ?? 'Copied to My flats: it is yours now.') }}>Copy</button>}
           </div>
         </div>
@@ -156,7 +159,7 @@ async function saveFlat(flatId: string, toast: (t: string) => void) {
   toast(e ?? 'Saved to the server.')
 }
 
-/** Floating button on the main screen: shown for a flat that lives on the server and that you may change. Small, top centre, never covers the flat. */
+/** Floating button on the main screen: shown for a flat that lives on the server and that you may change. Small, top centre, never covers the flat. While there are unsaved changes, "Discard" stands next to it. */
 export function SaveToServer() {
   const toast = useUI((u) => u.showToast)
   const flatId = useStore((s) => s.flatId)
@@ -164,9 +167,19 @@ export function SaveToServer() {
   const dirty = !!useOnline((s) => s.dirty[flatId]), busy = useOnline((s) => s.busy)
   const online = isOnlineFlat(flatId)
   if (!onlineConfigured || !(online ? canEdit(flatId) : isUserFlat(flatId) && !!user && !!publishedAs(flatId))) return null
+  const discard = async () => {
+    if (!confirm('Discard the changes that are not saved? The flat goes back to the version on the server. This cannot be undone.')) return
+    const e = await discardChanges(flatId)
+    toast(e ?? 'Changes discarded.')
+  }
   return (
-    <button className={'save-fab' + (dirty ? ' dirty' : '')} disabled={busy || !dirty} onClick={() => saveFlat(flatId, toast)} title={dirty ? 'Put your changes on the server' : 'No changes since the last save'}>
-      <Icon n={dirty ? 'upload' : 'check'} size={15} /> {busy ? 'Saving…' : dirty ? 'Save to server' : 'Saved'}
-    </button>
+    <div className="save-bar">
+      <button className={'save-fab' + (dirty ? ' dirty' : '')} disabled={busy || !dirty} onClick={() => saveFlat(flatId, toast)} title={dirty ? 'Put your changes on the server' : 'No changes since the last save'}>
+        <Icon n={dirty ? 'upload' : 'check'} size={15} /> {busy && dirty ? 'Saving…' : dirty ? 'Save to server' : 'Saved'}
+      </button>
+      {dirty && <button className="save-fab discard" disabled={busy} onClick={discard} title="Discard unsaved changes: back to the version on the server" aria-label="Discard unsaved changes">
+        <Icon n="x" size={15} /> <span>Discard</span>
+      </button>}
+    </div>
   )
 }
