@@ -179,6 +179,7 @@ export class LifeSim {
   /** `dt` seconds on the screen are `min` minutes in the flat; people walk `pace` times faster than in real life, otherwise a way to the kitchen would take hours. */
   step(dt: number, min: number, pace = 1) {
     this.t += min
+    this.moveDoors(dt * pace)
     for (const b of [...this.beings]) this.live(b, dt * pace, min)
     const day = Math.floor(this.t / 1440), h = this.hour()
     if (this.guestDay !== day && h > 16.5) { this.guestDay = day; if (this.w.exit && this.beings.some((b) => !b.guest && !b.away && !pet(b)) && this.rnd() < (isWeekend(this.t) ? 0.6 : 0.25)) this.invite(1 + Math.floor(this.rnd() * 2)) }
@@ -195,13 +196,15 @@ export class LifeSim {
       if (!this.lock.has(s.spot.room)) this.go(b, s)
       else if (b.waits > 45 || b.next) { this.free(b); this.stand2(b) }
     } else if (b.phase === 'in' && s) {
-      b.k = Math.min(1, b.k + dt * 1.8)
+      if (s.spot.id === 'exit' && !this.passable(this.w.exit!.key)) return // the entrance door opens first
+      b.k = Math.min(1, b.k + dt * (s.spot.id === 'exit' ? 1 : 1.8))
       this.glide(b, b.from, [s.spot.x, s.spot.y, s.spot.z, s.spot.rot], b.k)
       if (b.k > 0.35) { b.pose = s.pose ?? s.spot.pose; b.hands = s.hands }
       if (b.k >= 1) { b.phase = 'act'; b.until = this.t + s.mins; this.begin(b, s) }
     } else if (b.phase === 'act' && s) { if (this.over(b, s)) { if (this.t < b.until) b.steps = []; else this.end(b, s); b.phase = 'out'; b.k = 0; b.from = [b.x, b.y, b.z, b.rot]; b.pose = 'stand'; b.hands = 'none'; b.away = false } }
     else if (b.phase === 'out' && s) {
-      b.k += dt * 2.2
+      if (s.spot.id === 'exit' && b.k >= 0 && !this.passable(this.w.exit!.key)) return
+      b.k += dt * (s.spot.id === 'exit' ? 1 : 2.2)
       this.glide(b, b.from, [s.spot.ax, 0, s.spot.az, b.from[3]], Math.max(0, Math.min(1, b.k)))
       if (b.k >= 1) { this.free(b); const n = b.next ?? (b.needs.bladder < 8 && !pet(b) ? [] : b.steps); b.next = null; if (n.length) this.start(b, n); else this.stand(b) }
     }
@@ -213,7 +216,16 @@ export class LifeSim {
   }
   private walk(b: Being, dt: number) {
     let left = (b.r.kind === 'child' ? 1.15 : pet(b) ? 1.5 : 1.3) * dt
-    const cap = left
+    const cap = left, gate = this.ahead(b)
+    if (gate) {
+      const { d, far, into } = gate, by = this.shutBy(into)
+      if (by && by !== b.id && far < 1.2 && roomAt(this.w, b.x, b.z) !== into) { // somebody has locked it
+        if (pet(b)) { this.stand(b); return }
+        if (b.step && b.step.spot.room === into) { this.free(b); b.phase = 'queue'; b.waits = 0; return }
+        left = 0
+      } else if (!this.passable(d.key)) left = Math.max(0, Math.min(left, far - (d.leaf && (b.x - d.x) * d.n[0] * d.swing + (b.z - d.z) * d.n[1] * d.swing > 0 ? d.w + 0.2 : 0.4))) // out of the way of the leaf until it is open
+    }
+    const held = cap - left
     while (left > 0 && b.path.length) {
       const [x, z] = b.path[0], dx = x - b.x, dz = z - b.z, d = Math.hypot(dx, dz)
       if (d > 0.02) { let q = (Math.atan2(dx, dz) - b.rot) % (Math.PI * 2); if (q > Math.PI) q -= Math.PI * 2; if (q < -Math.PI) q += Math.PI * 2; b.rot += q * Math.min(1, dt * 9) }
@@ -224,13 +236,55 @@ export class LifeSim {
       b.walked += go; left -= go
       if (go >= d - 1e-6) b.path.shift()
     }
-    b.moving = dt > 0 ? (1.3 * (cap - Math.max(0, left))) / cap : 0
+    b.moving = dt > 0 ? (1.3 * (cap - held - Math.max(0, left))) / cap : 0
     if (b.next) { this.free(b); this.stand2(b); return }
     if (!b.path.length && b.step) {
       if (this.lock.get(b.step.spot.room) && this.lock.get(b.step.spot.room) !== b.id && this.closed(b.step)) { b.phase = 'queue'; b.waits = 0; return }
+      if (Math.hypot(b.step.spot.ax - b.x, b.step.spot.az - b.z) > 0.3) { this.go(b, b.step); return } // went to wait at the door, and the room is free by now
       b.phase = 'in'; b.k = 0; b.from = [b.x, 0, b.z, b.rot]
     }
   }
+
+  // ───────── doors
+  private open = new Map<string, number>() // 0 = shut, 1 = wide open
+  /** How far a door stands open when nobody needs it: as the user has left it. */
+  rest = (d: LifeDoor): number => d.rest
+  private passable(key: string) { return (this.open.get(key) ?? 0) > 0.92 }
+  /** Who has locked a room from the inside. */
+  private shutBy(room: number) { const id = this.lock.get(room), who = id ? this.beings.find((b) => b.id === id) : null; return who && who.phase !== 'walk' ? who.id : null }
+  /** The next door on the way of somebody who walks: how far it is and the room behind it. */
+  private ahead(b: Being, reach = 2) {
+    let x = b.x, z = b.z, gone = 0
+    for (const [X, Z] of b.path) {
+      const L = Math.hypot(X - x, Z - z); let best: { d: LifeDoor; far: number; into: number } | null = null
+      for (const d of this.w.doors) {
+        const s = (x - d.x) * d.n[0] + (z - d.z) * d.n[1], e = (X - d.x) * d.n[0] + (Z - d.z) * d.n[1]
+        if (s > 0 === e > 0) continue
+        const k = s / (s - e), far = gone + L * k
+        if (Math.abs((x + (X - x) * k - d.x) * d.n[1] - (z + (Z - z) * k - d.z) * d.n[0]) < d.w / 2 + 0.05 && far < reach && (!best || far < best.far)) best = { d, far, into: d.rooms[s > 0 ? 1 : 0] }
+      }
+      if (best) return best
+      gone += L; x = X; z = Z
+      if (gone > reach) return null
+    }
+    return null
+  }
+  private moveDoors(dt: number) {
+    const need = new Set<string>()
+    for (const b of this.beings) {
+      if (b.away) continue
+      if (b.phase === 'walk') { const g = this.ahead(b), by = g && this.shutBy(g.into); if (g && (!by || by === b.id || roomAt(this.w, b.x, b.z) === g.into)) need.add(g.d.key) }
+      else if ((b.phase === 'in' || b.phase === 'out') && b.step?.spot.id === 'exit') need.add(this.w.exit!.key)
+    }
+    for (const d of this.w.doors) {
+      const rest = this.rest(d), now = this.open.get(d.key) ?? rest, locked = d.rooms.some((r) => this.shutBy(r))
+      let to = need.has(d.key) ? 1 : locked ? 0 : rest
+      if (to < now && this.beings.some((b) => !b.away && (b.phase !== 'act' || !b.step?.spot.item) && Math.hypot(b.x - d.x, b.z - d.z) < d.w + 0.15)) to = now // it does not hit whoever is still in its way
+      this.open.set(d.key, now + Math.max(-dt * 1.6, Math.min(dt * 2.6, to - now)))
+    }
+  }
+  /** The doors that do not stand as the user has left them. */
+  doors(): Map<string, number> { return new Map(this.w.doors.flatMap((d) => { const v = this.open.get(d.key); return v === undefined || Math.abs(v - this.rest(d)) < 1e-3 ? [] : [[d.key, v] as [string, number]] })) }
 
   private feel(b: Being, min: number) {
     const s = b.phase === 'act' ? b.step : null, h = min / 60, asleep = s?.act === 'sleep' || s?.act === 'nap'
@@ -287,7 +341,7 @@ export class LifeSim {
     return this.w.spots.filter((s) => uses.includes(s.use) && (!item || s.item === item || s.chair?.id === item) && !(s.small && b.r.kind === 'adult' && s.use !== 'bed') && (!this.taken.has(s.id) || this.taken.get(s.id) === b.id))
       .map((s) => ({ s, d: Math.hypot(s.x - b.x, s.z - b.z) + this.rnd() * 3.5 })).sort((p, q) => p.d - q.d).map((q) => q.s)
   }
-  private randomCell(room = -1) { const all = (room >= 0 ? [this.w.rooms[room]] : this.w.rooms.filter((r) => r.kind !== 'bath')).flatMap((r) => r.cells).filter((c) => this.w.main[c] && this.w.cost[c] === 1); return all.length ? all[Math.floor(this.rnd() * all.length)] : -1 }
+  private randomCell(room = -1) { const all = (room >= 0 ? [this.w.rooms[room]] : this.w.rooms.filter((r) => r.kind !== 'bath')).flatMap((r) => r.cells).filter((c) => this.w.main[c] && this.w.cost[c] === 1), clear = all.filter((c) => { const [x, z] = cellPos(this.w, c); return !this.w.doors.some((d) => Math.hypot(x - d.x, z - d.z) < d.w + 0.2) }); if (clear.length) return clear[Math.floor(this.rnd() * clear.length)] /* nobody stands in a doorway */; return all.length ? all[Math.floor(this.rnd() * all.length)] : -1 }
   private floorSpot(c: number, use: Use = 'air', pose: Pose = 'stand'): Spot { const [x, z] = cellPos(this.w, c); return { id: 'floor/' + ++this.n, item: null, use, room: this.w.room[c], x, y: 0, z, rot: this.rnd() * 6.28, pose, ax: x, az: z } }
 
   // ───────── what to do
@@ -402,6 +456,8 @@ export class LifeSim {
 
   private start(b: Being, steps: Step[]) { b.steps = steps.slice(1); this.go(b, steps[0]) }
   private go(b: Being, s: Step) {
+    const sits = this.taken.get(s.spot.id)
+    if (sits && sits !== b.id) { const p = this.plan(b, s.act); if (p?.length && p[0].spot.id !== s.spot.id) this.start(b, p); else { this.free(b); this.stand(b) } return } // planned a while ago, and somebody was quicker
     b.step = s; b.pose = 'stand'; b.hands = 'none'
     // a bathroom is used by one person at a time: the next one waits at its door
     const by = this.lock.get(s.spot.room), busy = by !== undefined && by !== b.id && this.closed(s)
@@ -431,15 +487,6 @@ export class LifeSim {
   }
 
   // ───────── what the picture needs
-  /** The doors that are not as they were left: 1 = somebody walks through, 0 = the bathroom is locked. */
-  doors(): Map<string, 0 | 1> {
-    const out = new Map<string, 0 | 1>()
-    for (const d of this.w.doors) {
-      if (this.beings.some((b) => !b.away && !pet(b) && (b.phase === 'walk' || b.phase === 'in' || b.phase === 'out') && near(b, d))) out.set(d.key, 1)
-      else if (d.rooms.some((r) => { const who = this.beings.find((b) => b.id === this.lock.get(r)); return who && who.phase !== 'walk' })) out.set(d.key, 0)
-    }
-    return out
-  }
   /** Rooms with somebody awake in them. */
   lit(): Set<string> { const out = new Set<string>(); for (const b of this.beings) { if (b.away || pet(b) || (b.phase === 'act' && (b.step?.act === 'sleep' || b.step?.act === 'nap'))) continue; const r = this.w.rooms[roomAt(this.w, b.x, b.z)]; if (r) out.add(r.id) } return out }
   /** Screens that are on. */
@@ -447,7 +494,6 @@ export class LifeSim {
   private say(b: Being | null, icon: string, text: string) { this.log = [{ id: ++this.n, t: this.t, who: b?.r.name ?? '', icon, text }, ...this.log].slice(0, 80) }
 }
 export const pet = (b: Being) => b.r.kind === 'cat' || b.r.kind === 'dog'
-const near = (b: Being, d: LifeDoor) => Math.hypot(b.x - d.x, b.z - d.z) < 0.95
 const mealOf = (h: number) => (h >= 4 && h < 11 ? 'breakfast' : h < 16 && h >= 11 ? 'lunch' : 'dinner')
 /** A free cell in the room where a place of this kind is. */
 function nearestIn(s: LifeSim, b: Being, use: Use) { const q = s.w.spots.find((x) => x.use === use) ?? { x: b.x, z: b.z, room: -1 }; return nearest(s.w, q.x, q.z, q.room) }

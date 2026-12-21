@@ -5,7 +5,7 @@ import { useStore } from './store'
 import { simDark, useUI } from './ui/uiStore'
 import { rooms } from './plan'
 import { defaultKind } from './autofurnish'
-import { buildWorld, type World } from './lib/lifeWorld'
+import { buildWorld, type LifeDoor, type World } from './lib/lifeWorld'
 import { defaultHousehold, LifeSim, mood, type ActId, type Being, type LogLine, type Need, type Resident } from './lib/life'
 import { lightKey } from './wiring'
 
@@ -34,9 +34,10 @@ const NIGHT = 60
 
 /** The same flat gets the same family after a reload. */
 const seeded = (id: string) => { let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 2147483647; return () => (h = (h * 48271) % 2147483647) / 2147483647 }
-let sim: LifeSim | null = null, flat = '', doors = new Map<string, 0 | 1>()
+const restOf = (d: LifeDoor) => { const st = useStore.getState().doorState[d.key]?.state; return st === undefined ? d.rest : d.glazed ? (st === 2 ? 1 : 0) : st / 2 }
+let sim: LifeSim | null = null, flat = '', doors = new Map<string, number>()
 export const theLife = () => sim
-/** How far a door stands open because of the residents: 0 = shut, 1 = wide open, undefined = as it was left. Read on every frame by the doors. */
+/** How far a door stands open because of the residents: 0 = shut … 1 = wide open, undefined = as it was left. Read on every frame by the doors. */
 export const lifeDoor = (key: string) => (useLife.getState().on ? doors.get(key) : undefined)
 
 function publish() {
@@ -53,13 +54,14 @@ const textOf = (b: Being) => (!b.step ? 'thinking' : b.phase === 'queue' ? 'wait
 /** Keeps the simulation in step with the flat. A change of walls or furniture keeps the people; another flat has its own. */
 export function useLifeWorld(): World {
   const nodes = useStore((s) => s.nodes), customWalls = useStore((s) => s.customWalls), furniture = useStore((s) => s.furniture), openings = useStore((s) => s.openings), kinds = useStore((s) => s.roomKinds), flatId = useStore((s) => s.flatId), home = useLife((s) => s.homes[flatId])
-  const w = useMemo(() => { void openings; void flatId; return buildWorld({ nodes, customWalls, furniture, kind: (id) => { const r = rooms.find((q) => q.id === id); return kinds[id] ?? (r ? defaultKind(r) : 'none') } }) }, [nodes, customWalls, furniture, openings, kinds, flatId])
+  const leaves = useStore((s) => Object.entries(s.doorState).map(([k, d]) => k + (d.hinge ?? '') + (d.swing ?? '') + (d.slide ? 's' : '')).join()) // not whether they are open
+  const w = useMemo(() => { void openings; void flatId; void leaves; return buildWorld({ nodes, customWalls, furniture, kind: (id) => { const r = rooms.find((q) => q.id === id); return kinds[id] ?? (r ? defaultKind(r) : 'none') } }) }, [nodes, customWalls, furniture, openings, kinds, flatId, leaves])
   useEffect(() => {
     const list = home ?? defaultHousehold(w, seeded(flatId))
     if (!sim || flat !== flatId) { sim = new LifeSim(w, list); flat = flatId; lightsKey = ''; useLife.setState((s) => ({ sel: null, menu: null, version: s.version + 1 })) }
     else { if (sim.w !== w) sim.setWorld(w); sim.setPeople(list) }
     if (!home) useLife.setState((s) => ({ homes: { ...s.homes, [flatId]: list } })) // not saved until the user changes something
-    light(true); publish()
+    sim.rest = restOf; light(true); publish()
   }, [w, home, flatId])
   return w
 }
@@ -69,7 +71,7 @@ export function setHome(list: Resident[]) {
   try { localStorage.setItem(KEY, JSON.stringify({ ...saved, [id]: list })); saved[id] = list } catch { /* ignore */ }
 }
 export const home = () => useLife.getState().homes[useStore.getState().flatId] ?? []
-export function restartLife() { if (!sim) return; sim = new LifeSim(sim.w, home()); lightsKey = ''; useLife.setState((s) => ({ version: s.version + 1 })); light(true); publish() }
+export function restartLife() { if (!sim) return; sim = new LifeSim(sim.w, home()); sim.rest = restOf; lightsKey = ''; useLife.setState((s) => ({ version: s.version + 1 })); light(true); publish() }
 export function visit(n: number, party = false) { if (sim && !sim.invite(n, party)) useUI.getState().showToast('This flat has no entrance door for guests to come in'); publish() }
 export function order(act: ActId, item?: string) {
   const who = useLife.getState().sel ?? sim?.beings[0]?.id

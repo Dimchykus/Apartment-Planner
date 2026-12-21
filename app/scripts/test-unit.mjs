@@ -949,6 +949,29 @@ try {
     for (const r of w.rooms) assert.ok(r.cells.some((c) => w.main[c]), r.name)
     for (let i = 0; i < 9000; i++) { sim.step(1 / 30, 5 / 30, 1.6); for (const b of sim.beings) if (!b.away && b.phase === 'walk') { const free = [[0, 0], [0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]].some(([x, z]) => { const c = lw.cellAt(w, b.x + x, b.z + z); return c >= 0 && (w.cost[c] !== 0 || w.room[c] < 0) }); assert.ok(free, b.r.name + ' in a wall') } } // a corner may be grazed
   })
+  test('Life: people and pets wait for a door and walk around its open leaf', () => {
+    const { w, sim } = lifeOf(), side = (b, d) => (b.x - d.x) * d.n[0] + (b.z - d.z) * d.n[1], along = (b, d) => Math.abs((b.x - d.x) * d.n[1] - (b.z - d.z) * d.n[0])
+    let through = 0, pets = 0, stuck = 0, far = 0; const hits = []
+    sim.invite(2)
+    for (let i = 0; i < 26000; i++) {
+      const was = new Map(sim.beings.map((b) => [b, { x: b.x, z: b.z, away: b.away }])), pace = i % 3000 < 1500 ? 1.6 : 3; sim.step(1 / 30, 5 / 30, pace)
+      const left = sim.doors()
+      for (const b of sim.beings) {
+        const o = was.get(b); if (!o || o.away || b.away) continue
+        const moved = Math.hypot(b.x - o.x, b.z - o.z); if (b.phase === 'walk') { stuck = moved < 1e-4 ? stuck + 1 : 0; far = Math.max(far, stuck) }
+        for (const d of w.doors) {
+          const open = left.get(d.key) ?? sim.rest(d)
+          if (side(o, d) > 0 !== side(b, d) > 0 && along(b, d) < d.w / 2) { through++; if (lf.pet(b)) pets++; assert.ok(open > 0.85, `${b.r.name} through ${d.key}, open ${open} (${b.phase}, ${b.step?.label})`) }
+          if (!d.leaf || moved < 1e-4 || b.phase !== 'walk') continue
+          const [[ax, az], [tx, tz]] = d.leaf, len = d.w - 0.07, ux = d.n[1], uz = -d.n[0], h = (ax - d.x) * ux + (az - d.z) * uz > 0 ? -1 : 1, a = open * Math.PI / 2, ex = Math.cos(a) * h * ux + Math.sin(a) * (tx - ax) / len, ez = Math.cos(a) * h * uz + Math.sin(a) * (tz - az) / len
+          const k = Math.max(0, Math.min(len, (b.x - ax) * ex + (b.z - az) * ez)); if (Math.hypot(b.x - ax - ex * k, b.z - az - ez * k) < 0.08) hits.push([b.r.name, d.key, open.toFixed(2), b.step?.label].join(' '))
+        }
+      }
+    }
+    assert.ok(through > 40 && pets > 3, `doors are used: ${through}, by pets ${pets}`)
+    assert.deepEqual([...new Set(hits)], [], 'nobody walks into the leaf')
+    assert.ok(far < 200, 'nobody waits for ever')
+  })
   test('Life: two days of eating, sleeping, washing and work, with nobody left starving', () => {
     const { sim } = lifeOf(), seen = new Set(), low = {}
     for (let i = 0; i < 2 * 1440; i++) { live(sim, 1); for (const b of sim.beings) if (!lf.pet(b)) { if (b.phase === 'act') seen.add(b.step.act); for (const k in b.needs) low[k] = Math.min(low[k] ?? 100, b.needs[k]) } }

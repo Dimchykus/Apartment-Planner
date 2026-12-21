@@ -1,6 +1,6 @@
 // The flat as the residents of the Life mode see it: where a person can walk, which doors there are, and the places at every
 // piece of furniture (seats, beds, the front of the stove). Pure logic in metres (x = east, z = south, y = up); lib/life.ts lives in it.
-import { insetRoom, openingsOf, PX_PER_M, rooms, walls as baseWalls, type Pt, type Wall } from '../plan'
+import { insetRoom, openingsOf, PX_PER_M, rooms, walls as baseWalls, type Pt, type Wall, doorStateOv, doorSwing, isSliding } from '../plan'
 import { partBoxes, sizeOf, type FType, type Furn } from '../catalog'
 import { wallSides } from './wallGeom'
 import { sashes } from './climate'
@@ -18,7 +18,8 @@ export type Spot = {
   small?: boolean                                 // too short for an adult
 }
 export type LifeRoom = { id: string; name: string; kind: string; loggia: boolean; poly: V[]; cells: number[] }
-export type LifeDoor = { key: string; x: number; z: number; n: V; rooms: [number, number] /* on the side of the normal, on the other side; -1 = outside */; entrance: boolean }
+export type LifeDoor = { key: string; x: number; z: number; n: V; rooms: [number, number] /* on the side of the normal, on the other side; -1 = outside */; entrance: boolean
+  w: number; swing: 1 | -1; leaf: [V, V] | null /* the open leaf, from the hinge to its edge; null = it slides */; rest: 0 | 0.5 /* how far it stands open when nobody has touched it */; glazed: boolean }
 export type World = {
   h: number; x0: number; z0: number; nx: number; nz: number
   room: Int16Array; cost: Uint8Array /* 0 = wall, 1 = free, 4 = tight, 40 = through furniture */; main: Uint8Array /* 1 = can be reached without climbing over furniture */
@@ -65,10 +66,12 @@ export function buildWorld({ nodes, customWalls, furniture, kind }: WorldInput):
       const from = o.from / PX_PER_M, W = (o.to - o.from) / PX_PER_M, glazed = o.kind === 'window' && o.sill <= 0.35 && o.top >= 1.8 && !!ra && !!rb && list[no(ra)]?.loggia !== list[no(rb)]?.loggia // the first sash of a tall window is the way to the loggia
       if (o.kind !== 'door' && !glazed) continue
       const to = glazed ? from + 0.045 + (W - 0.09) / sashes(W) : o.to / PX_PER_M, mid = (from + to) / 2, x = ax + ux * mid, z = az + uz * mid, side = (s: number) => { const X = x - uz * s * (t / 2 + 0.3), Z = z + ux * s * (t / 2 + 0.3); return list.findIndex((r) => inPoly(X, Z, r.full)) }
-      const a = side(1) >= 0 ? side(1) : no(ra), b = side(-1) >= 0 ? side(-1) : no(rb), entrance = o.kind === 'door' && !o.glass && a < 0 !== b < 0 && !list[Math.max(a, b)]?.loggia, door: LifeDoor = { key: q.id + ':' + (o.i ?? 0), x, z, n: [-uz, ux], rooms: [a, b], entrance }
+      const a = side(1) >= 0 ? side(1) : no(ra), b = side(-1) >= 0 ? side(-1) : no(rb), entrance = o.kind === 'door' && !o.glass && a < 0 !== b < 0 && !list[Math.max(a, b)]?.loggia, key = q.id + ':' + (o.i ?? 0), W2 = to - from
+      const swing = glazed ? (list[a]?.loggia ? -1 : 1) : doorSwing(q, o, nodes), hk = !glazed && doorStateOv[key]?.hinge === 'b' ? W2 / 2 - 0.035 : 0.035 - W2 / 2, hinge: V = [x + ux * hk, z + uz * hk], len = W2 - 0.07
+      const door: LifeDoor = { key, x, z, n: [-uz, ux], rooms: [a, b], entrance, w: W2, swing, leaf: !glazed && isSliding(q, o) ? null : [hinge, [hinge[0] - uz * swing * len, hinge[1] + ux * swing * len]], rest: glazed || t >= 0.21 ? 0 : 0.5, glazed }
       w.doors.push(door)
       if (a >= 0 && b >= 0) { const cut = Math.min(BODY, Math.max(0, (to - from - 0.22) / 2)); gaps.push([from + cut, to - cut]) }
-      if (entrance && !w.exit) { const s = a >= 0 ? 1 : -1, p = (d: number): V => [x + door.n[0] * s * d, z + door.n[1] * s * d]; w.exit = { inside: p(t / 2 + 0.45), outside: p(-t / 2 - 0.55), rot: Math.atan2(-door.n[0] * s, -door.n[1] * s), room: Math.max(a, b), key: door.key } }
+      if (entrance && !w.exit) { const s = a >= 0 ? 1 : -1, p = (d: number): V => [x + door.n[0] * s * d, z + door.n[1] * s * d]; w.exit = { inside: p(door.leaf && swing === s ? t / 2 + W2 + 0.2 : t / 2 + 0.45), outside: p(-t / 2 - 0.55), rot: Math.atan2(-door.n[0] * s, -door.n[1] * s), room: Math.max(a, b), key: door.key } }
     }
     return [{ ax, az, ux, uz, L, r: t / 2 + BODY, gaps }]
   })
@@ -94,6 +97,16 @@ export function buildWorld({ nodes, customWalls, furniture, kind }: WorldInput):
         const d = Math.hypot(Math.max(0, Math.abs(dx * cos - dz * sin - b.lx) - b.w / 2), Math.max(0, Math.abs(dx * sin + dz * cos - b.lz) - b.d / 2))
         if (d < 0.05) w.cost[c] = Math.max(w.cost[c], chair ? 12 : OVER); else if (d < BODY) w.cost[c] = Math.max(w.cost[c], TIGHT) // a chair can be pushed aside
       }
+    }
+  }
+
+  // ── an open door is walked around, not through
+  for (const { leaf } of w.doors) if (leaf) {
+    const [[ax, az], [bx, bz]] = leaf, L2 = (bx - ax) ** 2 + (bz - az) ** 2
+    for (let c = 0; c < n; c++) {
+      if (!w.cost[c]) continue
+      const [x, z] = cellPos(w, c), k = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2))
+      if (Math.hypot(x - ax - (bx - ax) * k, z - az - (bz - az) * k) < BODY) w.cost[c] = Math.max(w.cost[c], 12)
     }
   }
 
