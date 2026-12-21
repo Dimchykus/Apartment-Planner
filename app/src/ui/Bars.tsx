@@ -72,7 +72,6 @@ export function ModeBar() {
   const setMode = useStore((s) => s.setMode)
   const on2d = useUI((s) => s.on2d)
   const setOn2d = useUI((s) => s.setOn2d)
-  const toolsOpen = useUI((s) => s.toolsOpen)
   const setMenuOpen = useUI((s) => s.setMenuOpen)
   const exitLock = () => document.exitPointerLock?.()
   const view2d = on2d && mode !== 'walk' && mode !== 'fly'
@@ -102,7 +101,7 @@ export function ModeBar() {
     ] }] : []),
   ]
   return (
-    <nav className={'modebar' + (toolsOpen ? ' shiftR' : '')} aria-label="Modes">
+    <nav className="modebar" aria-label="Modes">
       {groups.filter((g) => !(locked && g.name !== 'View')).map((g) => (
         <div key={g.name} className="mgroup">
           {g.items.map((i) => (
