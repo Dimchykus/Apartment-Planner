@@ -22,6 +22,7 @@ import { ClimateView } from './Climate'
 import { m, initialNodes } from './plan'
 import { useStore } from './store'
 import { useUI, isTouch, simDark } from './ui/uiStore'
+import { ChatDock } from './ui/Chat'
 import { Sidebar, ToolPanel, ToolsTab, EDIT_MODES } from './ui/Sidebar'
 import { LeftMenu } from './ui/LeftMenu'
 import { SaveToServer } from './ui/OnlinePanel'
@@ -374,6 +375,7 @@ export default function App() {
       <ToolPanel />
       <ToolsTab />
       <ModeBar />
+      <ChatDock />
       <SunBar />
       {isTouch && (walk || fly) && <Joystick fly={fly} />}
       <Toast />

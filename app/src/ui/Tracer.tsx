@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useUI, isTouch } from './uiStore'
+import { useUI, isTouch, aiAllowed } from './uiStore'
 import { Icon } from './Icon'
 import {
   ROOM_TYPES, roomType, emptyTrace, addWall, removeWall, faces, faceAt, netFaceArea, netFace, interiorPoint, projectOnSeg, loadImage, buildFlat, newFlatId,
@@ -504,10 +504,8 @@ export function Tracer() {
           )}
           {step === 'walls' && (
             <div className="tr-box">
-              <button className="btn primary" disabled={!!detBusy || !t.pxPerM} onClick={autoWalls}><Icon n="sparkles" size={15} /> {detBusy === 'walls' ? 'Reading the plan…' : t.walls.length ? 'Re-detect walls (replaces)' : 'Detect walls automatically'}</button>
+              <button className="btn primary" disabled={!!detBusy || !t.pxPerM} onClick={autoWalls}><Icon n="image" size={15} /> {detBusy === 'walls' ? 'Reading the plan…' : t.walls.length ? 'Re-detect walls (replaces)' : 'Detect walls automatically'}</button>
               {det?.alt && <button className="btn" disabled={!!detBusy} onClick={switchReader} title="Walls are drawn either as filled blocks or as two thin lines with hatching"><Icon n="redo" size={15} /> Not right? Read as {kindName(det.alt.method)}</button>}
-              <button className="btn" disabled={!!detBusy || !visionModel} onClick={aiWalls} title={visionModel ? 'Local AI model: ' + visionModel : 'Needs Ollama with a vision model'}><Icon n="sparkles" size={15} /> {detBusy === 'ai' ? 'AI is looking…' : 'Detect walls (AI finds the flat)'}</button>
-              {!visionModel && aiStatus}
               <div className="seg">
                 <button className={tool === 'edit' ? 'on' : ''} onClick={() => setTool('edit')}><Icon n="cursor" size={15} /> Edit</button>
                 <button className={tool === 'draw' ? 'on' : ''} onClick={() => setTool('draw')}><Icon n="edit" size={15} /> Draw</button>
@@ -524,13 +522,16 @@ export function Tracer() {
               {tool === 'edit' && <small>Drag a yellow corner or a wall to move it (it lines up with other corners; hold Shift to turn that off). Drop a corner on another one to join them.</small>}
               {start && <button className="btn" onClick={() => setStart(null)}><Icon n="check" size={15} /> Finish line</button>}
               <small>{t.walls.some((w) => w.thick) ? 'Each wall has its own measured thickness (typing above sets all walls). ' : ''}{t.walls.filter((w) => !w.divider).length} wall pieces{t.walls.some((w) => w.divider) ? ' + ' + t.walls.filter((w) => w.divider).length + ' divider(s)' : ''} · <span style={{ color: '#1d3557' }}>■</span> outer <span style={{ color: '#e63946' }}>■</span> inner</small>
+              {aiAllowed && <details className="more">
+                <summary>AI helpers (local Ollama)</summary>
+                <button className="btn" disabled={!!detBusy || !visionModel} onClick={aiWalls} title={visionModel ? 'Local AI model: ' + visionModel : 'Needs Ollama with a vision model'}><Icon n="sparkles" size={15} /> {detBusy === 'ai' ? 'AI is looking…' : 'Detect walls (AI finds the flat)'}</button>
+                {!visionModel && aiStatus}
+              </details>}
             </div>
           )}
           {step === 'openings' && (
             <div className="tr-box">
-              <button className="btn primary" disabled={!!detBusy || !t.walls.length} onClick={autoOpenings}><Icon n="sparkles" size={15} /> {detBusy === 'openings' ? 'Reading the plan…' : t.openings.length ? 'Re-detect doors & windows (replaces)' : 'Detect doors & windows automatically'}</button>
-              {visionModel && <button className="btn" disabled={!!detBusy || !t.openings.length} onClick={aiCheck} title={'Local AI model: ' + visionModel}><Icon n="sparkles" size={15} /> {detBusy === 'ai' ? 'AI is looking…' : 'Second opinion on door / window types (AI)'}</button>}
-              {!visionModel && aiStatus}
+              <button className="btn primary" disabled={!!detBusy || !t.walls.length} onClick={autoOpenings}><Icon n="door" size={15} /> {detBusy === 'openings' ? 'Reading the plan…' : t.openings.length ? 'Re-detect doors & windows (replaces)' : 'Detect doors & windows automatically'}</button>
               <div className="seg">
                 <button className={tool === 'edit' ? 'on' : ''} onClick={() => setTool('edit')}><Icon n="cursor" size={15} /> Edit</button>
                 <button className={tool === 'door' ? 'on' : ''} onClick={() => setTool('door')}><Icon n="door" size={15} /> Door</button>
@@ -561,6 +562,11 @@ export function Tracer() {
                 )
               })()}
               <small>{t.openings.filter((o) => o.kind === 'door').length} doors · {t.openings.filter((o) => o.kind === 'window').length} windows</small>
+              {aiAllowed && <details className="more">
+                <summary>AI helpers (local Ollama)</summary>
+                {visionModel && <button className="btn" disabled={!!detBusy || !t.openings.length} onClick={aiCheck} title={'Local AI model: ' + visionModel}><Icon n="sparkles" size={15} /> {detBusy === 'ai' ? 'AI is looking…' : 'Second opinion on door / window types (AI)'}</button>}
+                {!visionModel && aiStatus}
+              </details>}
             </div>
           )}
           {step === 'rooms' && (

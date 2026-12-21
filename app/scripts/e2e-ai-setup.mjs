@@ -26,7 +26,7 @@ try {
   await setUrl('http://localhost:11997')
   console.log('4) running + allowed, no model        -> ', await state())
   await b.shot(OUT + '/setup_nomodel.png')
-  console.log('   run button disabled when not ready:', await b.eval("document.querySelector('.ai-go')?.disabled"))
+  console.log('   AI tools hidden when not ready:', await b.eval("!document.querySelector('.ai-go')"))
   await setUrl('http://localhost:11434')
   await b.eval("window.__planner.ai.getState().testModel()"); await b.sleep(15000)
   console.log('5) back to real Ollama + model test   -> ', await state(), '| ready:', await b.eval("window.__planner.ai.getState().diag.ready"))

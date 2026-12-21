@@ -9,7 +9,7 @@ import { CATALOG, isWallMounted, type FType, type Furn } from './catalog'
 import type { FloorId, WallFinish } from './materials'
 import { autoElectrics, lightKey, type Light, type Switch, type LightGroup } from './wiring'
 import { OPENING_PRESETS, fitOpening, type PresetId } from './openingTools'
-import { useUI } from './ui/uiStore'
+import { useUI, aiAllowed } from './ui/uiStore'
 import type { Nets } from './lib/nets'
 import { rateRouter, spots, wifiScene, withDefaults, type Wifi } from './lib/wifi'
 import type { Climate } from './lib/climate'
@@ -18,7 +18,7 @@ import type { Money, Price } from './lib/money'
 export { CATALOG }
 export type { FType, Furn }
 
-export type Mode = 'view' | 'sun' | 'walk' | 'fly' | 'walls' | 'furniture' | 'move' | 'dims' | 'rooms' | 'style' | 'openings' | 'utilities' | 'wifi' | 'climate' | 'money'
+export type Mode = 'view' | 'sun' | 'walk' | 'fly' | 'walls' | 'furniture' | 'move' | 'dims' | 'rooms' | 'style' | 'openings' | 'utilities' | 'wifi' | 'climate' | 'money' | 'ai'
 export type DoorSt = { state: 0 | 1 | 2; hinge?: 'a' | 'b'; swing?: 1 | -1; slide?: boolean } // 0 closed, 1 half open, 2 open
 export type RoomStyle = { wall?: string; floor?: FloorId; finish?: WallFinish }
 export type Tool = 'move' | 'add'
@@ -423,7 +423,7 @@ export const useStore = create<State>((set) => ({
   mode: 'view',
   selected: null,
   drag: null,
-  setMode: (m) => set((s) => (isOnlineFlat(s.flatId) && !editableOnline.has(s.flatId) && !LOOK_MODES.includes(m) ? {} : { mode: m === 'walls' ? 'openings' : m, /* walls are edited only in the plan tracer, never in the finished flat */ selected: null, selOpening: null, selRoom: null, placing: null, tool: 'move', drawStart: null })),
+  setMode: (m) => set((s) => ((m === 'ai' && !aiAllowed) || (isOnlineFlat(s.flatId) && !editableOnline.has(s.flatId) && !LOOK_MODES.includes(m)) ? {} : { mode: m === 'walls' ? 'openings' : m, /* walls are edited only in the plan tracer, never in the finished flat */ selected: null, selOpening: null, selRoom: null, placing: null, tool: 'move', drawStart: null })),
   setTool: (tool) => set({ tool, drawStart: null, cursor: null, selected: null, selOpening: null }),
   setDrawStart: (drawStart) => set({ drawStart }),
   setCursor: (cursor) => set({ cursor }),

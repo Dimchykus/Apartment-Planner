@@ -1,5 +1,4 @@
 import { useStore } from '../store'
-import { useAI } from '../ai/aiStore'
 import { Icon } from './Icon'
 import { useUI } from './uiStore'
 import { isUserFlat } from '../lib/libraryActions'
@@ -28,8 +27,6 @@ export function StageBanner() {
 /** Furniture layouts of this flat. The setup stays the same; only the furniture differs between layouts. */
 export function VersionsPanel() {
   const s = useStore()
-  const ai = useAI()
-  const cur = ai.variants.find((v) => v.id === ai.applied)
   const locked = useLocked() // somebody's flat: the layouts can be looked at, not changed
   return (<>
     <div className="flats">
@@ -47,7 +44,6 @@ export function VersionsPanel() {
       <button className="btn" onClick={() => s.addVersion(undefined, 'copy')} title="Copy of the current layout">+ Copy of this</button>
       <button className="btn" onClick={() => s.addVersion(undefined, 'empty')}>+ Empty</button>
     </div>}
-    {!locked && cur && <button className="btn" onClick={() => s.saveAsVersion(cur.furniture, 'AI layout ' + Math.round(cur.match * 100) + '%')}><Icon n="sparkles" size={14} /> Keep the shown AI layout as a version</button>}
     <small className="muted">{locked ? 'This flat is somebody\'s: you can look at its layouts, not change them.' : 'Edits are saved into the selected layout automatically.'} Walls, windows and rooms are shared by all layouts.</small>
   </>)
 }

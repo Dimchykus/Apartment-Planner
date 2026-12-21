@@ -107,7 +107,7 @@ export function StylePanel() {
     <div className="sel">
       <b>Latest look</b>
       <button className="btn primary wide" onClick={s.modernizeFlat} title="Saves a new layout with walnut kitchen, open-shelf vanity, brick loggia & railing, and warm walls — without deleting existing layouts">
-        <Icon n="sparkles" size={15} /> Modernize flat (new layout)
+        <Icon n="palette" size={15} /> Modernize flat (new layout)
       </button>
       <small className="muted">Keeps your current layouts untouched and creates a new upgraded layout.</small>
     </div>

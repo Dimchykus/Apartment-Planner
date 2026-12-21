@@ -83,8 +83,8 @@ export function CriteriaPanel() {
         </select>
       </label>
       <small>🔒 Kitchen and bathroom stay where the building's plumbing is.</small>
-      <small>These wishes steer <b>✨ AI furnish</b>. {rulesNow ? 'The offline rules also re-furnish on every change.' : 'Press AI furnish to apply them.'}</small>
-      <label className="check"><input type="checkbox" checked={rulesNow} onChange={(e) => ui.setRulesOnCriteria(e.target.checked)} /> also re-furnish instantly with the offline rules</label>
+      <small>These wishes steer how rooms are furnished. {rulesNow ? 'The offline rules re-furnish on every change.' : 'Furnish again to apply them.'}</small>
+      <label className="check"><input type="checkbox" checked={rulesNow} onChange={(e) => ui.setRulesOnCriteria(e.target.checked)} /> re-furnish instantly with the offline rules</label>
       <div className="scores" title="How well the current layout meets each criterion (0-100%), measured on the layout itself. The marker shows your slider.">
         {CRITERIA_KEYS.map((k) => (
           <div key={k.key} className="score">

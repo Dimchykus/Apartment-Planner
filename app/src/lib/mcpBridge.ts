@@ -112,7 +112,8 @@ function shiftWall(id: string, dx: number, dz: number) {
   return { wall: id, requested: { dx: r2(dx), dz: r2(dz) }, moved: after.map((p, i) => ({ node: i ? w.b : w.a, dx: r2(p[0] - before[i][0]), dz: r2(p[1] - before[i][1]) })) }
 }
 
-const ops: Record<string, (a: Args) => unknown | Promise<unknown>> = {
+/** The edits themselves: used by the MCP server and by the AI tab's chat. */
+export const ops: Record<string, (a: Args) => unknown | Promise<unknown>> = {
   get_flat: () => {
     const s = S(), areas = roomAreas(s.nodes, s.customWalls)
     return {

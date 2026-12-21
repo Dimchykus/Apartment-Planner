@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore, type Mode } from '../store'
-import { useUI, isTouch } from './uiStore'
+import { useUI, isTouch, aiAllowed } from './uiStore'
 import { Icon } from './Icon'
 import { FLATS } from '../flats'
 import { resetTouchInput } from './touch'
@@ -97,13 +97,16 @@ export function ModeBar() {
       { id: 'style', label: 'Style', icon: 'palette', active: mode === 'style', go: () => { exitLock(); setMode('style') } },
       sizes,
     ] },
+    ...(aiAllowed ? [{ name: 'AI', items: [ // everything that needs the local AI lives in its own tab
+      { id: 'ai', label: 'AI', icon: 'sparkles', active: mode === 'ai', go: () => { exitLock(); setMode('ai') } },
+    ] }] : []),
   ]
   return (
     <nav className={'modebar' + (toolsOpen ? ' shiftR' : '')} aria-label="Modes">
-      {groups.filter((g) => !(locked && g.name === 'Edit')).map((g) => (
+      {groups.filter((g) => !(locked && g.name !== 'View')).map((g) => (
         <div key={g.name} className="mgroup">
           {g.items.map((i) => (
-            <button key={i.id} className={'mbtn' + (i.active ? ' on' : '')} onClick={i.go} disabled={stage === 'setup' && ['furniture', 'move'].includes(i.id)} title={stage === 'setup' && ['furniture', 'move'].includes(i.id) ? 'Finish the flat setup first' : i.label} aria-pressed={i.active}>
+            <button key={i.id} className={'mbtn' + (i.active ? ' on' : '')} onClick={i.go} disabled={stage === 'setup' && ['furniture', 'move', 'ai'].includes(i.id)} title={stage === 'setup' && ['furniture', 'move', 'ai'].includes(i.id) ? 'Finish the flat setup first' : i.label} aria-pressed={i.active}>
               <Icon n={i.icon} size={19} /><span>{i.label}</span>
             </button>
           ))}

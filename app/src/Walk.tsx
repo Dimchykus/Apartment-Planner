@@ -169,7 +169,7 @@ export function Flyer() {
   const keys = useRef<Record<string, boolean>>({})
   const speed = useRef(3)
   useEffect(() => {
-    const d = (e: KeyboardEvent) => { keys.current[e.code] = true; if (e.code === 'Space' && document.pointerLockElement) e.preventDefault() }
+    const d = (e: KeyboardEvent) => { if ((e.target as HTMLElement).closest?.('input, textarea, select')) return; keys.current[e.code] = true; if (e.code === 'Space' && document.pointerLockElement) e.preventDefault() }
     const u = (e: KeyboardEvent) => (keys.current[e.code] = false)
     const w = (e: WheelEvent) => { speed.current = Math.min(40, Math.max(0.5, speed.current * (e.deltaY < 0 ? 1.2 : 1 / 1.2))) }
     addEventListener('keydown', d); addEventListener('keyup', u)

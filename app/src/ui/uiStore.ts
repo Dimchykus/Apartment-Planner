@@ -7,6 +7,8 @@ import { PLACES, sunPosition, type Place } from '../lib/sun'
 export type Quality = 'low' | 'med' | 'high'
 export type Theme = 'light' | 'dark'
 export const isTouch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
+/** The AI runs on Ollama on a computer: it is offered on computers and tablets, never on a phone (a touch screen with a short side under 600 px). */
+export const aiAllowed = !(isTouch && typeof screen !== 'undefined' && Math.min(screen.width, screen.height) < 600)
 
 const KEY = 'planner-ui-v1'
 export type Popup = 'flats' | 'online' | 'layouts' | 'share' | 'settings'

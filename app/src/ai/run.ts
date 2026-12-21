@@ -6,7 +6,7 @@ import { chatJSON, parseJSON, type AISettings } from './ollama'
 import { SYSTEM_PROMPT, FURNISHABLE, buildRoomPrompt, pickDirection } from './prompt'
 
 export type Variant = {
-  id: string; label: string; furniture: Furn[]; match: number; scores: Record<string, number>
+  id: string; label: string; model?: string; furniture: Furn[]; match: number; scores: Record<string, number>
   idea: string; log: string[]; ms: number; placed: number; dropped: number; filled: number; blocked: string[]
 }
 

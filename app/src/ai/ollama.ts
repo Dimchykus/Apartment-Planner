@@ -1,8 +1,8 @@
 // Minimal Ollama client (runs in the browser; Ollama must allow the page's origin: OLLAMA_ORIGINS).
-export type AISettings = { url: string; model: string; auto: boolean; temperature: number; variants: number; fillEssentials: boolean; timeoutSec: number }
+export type AISettings = { url: string; model: string; picked: string[] /* models the user ticked, `model` is the first of them */; auto: boolean; temperature: number; variants: number; fillEssentials: boolean; timeoutSec: number }
 export const RECOMMENDED = 'qwen2.5:14b'
 export const LIGHT_MODEL = 'qwen2.5:7b'
-export const DEFAULT_AI: AISettings = { url: 'http://localhost:11434', model: RECOMMENDED, auto: true, temperature: 0.9, variants: 3, fillEssentials: true, timeoutSec: 300 }
+export const DEFAULT_AI: AISettings = { url: 'http://localhost:11434', model: RECOMMENDED, picked: [], auto: true, temperature: 0.9, variants: 3, fillEssentials: true, timeoutSec: 300 }
 
 /** Best installed model: the recommended one, then bigger Qwen models, then the light one, then any Qwen, then anything. */
 export function pickModel(models: string[]): string {
@@ -28,7 +28,7 @@ export function explainError(e: unknown, url: string): string {
 }
 
 /** One chat completion that must answer with JSON. Different seed / temperature => different layouts. */
-export async function chatJSON(s: AISettings, system: string, user: string, signal?: AbortSignal): Promise<{ text: string; ms: number }> {
+export async function chatJSON(s: AISettings, system: string, user: string, signal?: AbortSignal, json = true): Promise<{ text: string; ms: number }> {
   const t0 = performance.now()
   const ctl = new AbortController()
   const timer = setTimeout(() => ctl.abort(), s.timeoutSec * 1000)
@@ -37,7 +37,7 @@ export async function chatJSON(s: AISettings, system: string, user: string, sign
     const r = await fetch(base(s.url) + '/api/chat', {
       method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: s.model, stream: false, format: 'json', think: false,
+        model: s.model, stream: false, ...(json ? { format: 'json' } : {}), think: false,
         messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
         options: { temperature: s.temperature, top_p: 0.95, seed: Math.floor(Math.random() * 2 ** 31), num_ctx: 12288, num_predict: 3500 },
       }),
@@ -46,6 +46,32 @@ export async function chatJSON(s: AISettings, system: string, user: string, sign
     const d = await r.json()
     return { text: String(d.message?.content ?? ''), ms: performance.now() - t0 }
   } finally { clearTimeout(timer) }
+}
+
+export type ToolCall = { function: { name: string; arguments: Record<string, unknown> } }
+export type ChatMsg = { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; tool_calls?: ToolCall[]; tool_name?: string }
+
+/** A conversation turn, streamed: `onText` gets the whole answer so far. */
+export async function chatStream(s: AISettings, messages: ChatMsg[], onText: (t: string) => void, signal?: AbortSignal, tools?: unknown[]): Promise<ToolCall[]> {
+  const r = await fetch(base(s.url) + '/api/chat', { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: s.model, stream: true, think: false, messages, tools, options: { temperature: tools ? 0.2 : 0.6, num_ctx: 12288, num_predict: 1500 } }) })
+  if (!r.ok || !r.body) throw new Error('Ollama answered ' + r.status + ': ' + (await r.text()).slice(0, 200))
+  const rd = r.body.getReader(), dec = new TextDecoder()
+  let buf = '', all = ''
+  const calls: ToolCall[] = []
+  for (;;) {
+    const { done, value } = await rd.read()
+    buf += done ? '\n' : dec.decode(value, { stream: true })
+    const lines = buf.split('\n'); buf = lines.pop() ?? ''
+    for (const ln of lines) {
+      if (!ln.trim()) continue
+      const d = JSON.parse(ln)
+      if (d.error) throw new Error(d.error)
+      all += String(d.message?.content ?? '')
+      calls.push(...(d.message?.tool_calls ?? []))
+    }
+    onText(all.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trimStart())
+    if (done) return calls
+  }
 }
 
 /** Pull the JSON object out of an answer (models sometimes wrap it in text or <think> blocks). */
@@ -173,6 +199,18 @@ export async function pullModel(url: string, name: string, onProgress: (status: 
       onProgress(String(d.status ?? ''), d.total ? Math.min(1, (d.completed ?? 0) / d.total) : null)
     }
   }
+}
+
+/** Take every loaded model out of memory and return their names. Ollama itself keeps running: its API cannot quit it. */
+export async function unloadModels(url: string): Promise<string[]> {
+  const r = await fetch(base(url) + '/api/ps')
+  if (!r.ok) throw new Error('Ollama answered ' + r.status)
+  const names: string[] = ((await r.json()).models ?? []).map((m: { name: string }) => m.name)
+  for (const model of names) {
+    const q = await fetch(base(url) + '/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, keep_alive: 0 }) })
+    if (!q.ok) throw new Error('Could not stop ' + model + ': ' + (await q.text()).slice(0, 200))
+  }
+  return names
 }
 
 export async function deleteModel(url: string, name: string): Promise<void> {

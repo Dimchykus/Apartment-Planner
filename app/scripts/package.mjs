@@ -45,7 +45,7 @@ AI FURNISHING (optional, free, runs on your computer)
   1. Install Ollama: https://ollama.com/download  (keep it running)
   2. In a terminal run:  ollama pull qwen2.5:14b      (about 9 GB, needs about 12 GB of free memory)
      Small computer? Use the light one instead:  ollama pull qwen2.5:7b
-  3. Open the menu -> "AI furnish". The card checks every step and tells you what is missing, with commands you can copy.
+  3. Open the "AI" tab in the bottom bar. It checks every step and tells you what is missing, with commands you can copy.
      Opened FlatPlanner.html from a file, or from a web address? Ollama must be told to trust it once:
        Windows PowerShell:  setx OLLAMA_ORIGINS "*"   (then quit Ollama from the tray and start it again)
        macOS Terminal:      launchctl setenv OLLAMA_ORIGINS "*"   (then restart Ollama)

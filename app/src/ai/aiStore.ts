@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { useStore } from '../store'
 import { useUI } from '../ui/uiStore'
-import { DEFAULT_AI, deleteModel, diagnose, explainError, listModelInfo, pickModel, pullModel, type AISettings, type Diagnosis } from './ollama'
+import { DEFAULT_AI, deleteModel, diagnose, explainError, listModelInfo, pickModel, pullModel, unloadModels, type AISettings, type Diagnosis } from './ollama'
 import { aiFurnish, type Variant } from './run'
 
 const KEY = 'planner-ai-v1'
@@ -28,6 +28,8 @@ type AIState = {
   checking: boolean
   testModel: () => Promise<void>
   busy: { i: number; n: number; note: string } | null
+  toggleModel: (name: string) => void
+  stopModels: () => Promise<void>       // cancels a generation and frees the memory the models take
   variants: Variant[]                  // every layout the model produced (best first), kept until cleared
   applied: string | null
   error: string
@@ -39,6 +41,12 @@ type AIState = {
   clear: () => void
 }
 
+/** The models a generation runs with: the ticked ones that are installed, else the best one. */
+export const chosenModels = (s: AISettings, installed: string[]) => {
+  const picked = s.picked.filter((m) => installed.includes(m))
+  return picked.length ? picked : [s.model]
+}
+
 let ctl: AbortController | null = null
 let pullCtl: AbortController | null = null
 export const useAI = create<AIState>((set, get) => ({
@@ -48,13 +56,30 @@ export const useAI = create<AIState>((set, get) => ({
     if (get().checking) return
     set({ checking: true })
     let d = await diagnose(get().settings)
-    // keep the best installed model unless the user picked one by hand
-    if (d.models.length && (get().settings.auto || !d.models.includes(get().settings.model))) {
+    // the ticked models that are still installed come first; with none, keep the best installed one
+    const picked = get().settings.picked.filter((m) => d.models.includes(m))
+    if (picked.length && picked[0] !== get().settings.model) { get().patch({ model: picked[0], auto: false }); d = await diagnose(get().settings) }
+    if (!picked.length && d.models.length && (get().settings.auto || !d.models.includes(get().settings.model))) {
       const best = pickModel(d.models)
       if (best !== get().settings.model) { get().patch({ model: best, auto: true }); d = await diagnose(get().settings) }
     }
     set({ diag: d, models: d.models, connected: d.running && d.steps[1].ok === true, checking: false, error: '' })
     if (d.running && d.steps[1].ok === true) { try { set({ sizes: Object.fromEntries((await listModelInfo(get().settings.url)).map((m) => [m.name, m.size])) }) } catch { /* sizes are optional */ } }
+  },
+  toggleModel: (name) => {
+    const { settings, models } = get()
+    const cur = chosenModels(settings, models)
+    const picked = cur.includes(name) ? cur.filter((m) => m !== name) : [...cur, name]
+    if (!picked.length) return // one model always stays
+    get().patch({ picked, model: picked[0], auto: false })
+    get().refreshModels()
+  },
+  stopModels: async () => {
+    ctl?.abort()
+    try {
+      const names = await unloadModels(get().settings.url)
+      useUI.getState().showToast(names.length ? 'Stopped ' + names.join(', ') + ': memory is free' : 'No model is running')
+    } catch (e) { set({ error: explainError(e, get().settings.url) }); useUI.getState().showToast(explainError(e, get().settings.url)) }
   },
   testModel: async () => {
     if (get().checking) return
@@ -70,15 +95,28 @@ export const useAI = create<AIState>((set, get) => ({
     ctl = new AbortController()
     set({ busy: { i: 0, n: get().settings.variants, note: 'starting…' }, error: '' })
     try {
-      const { variants, errors } = await aiFurnish({
-        settings: get().settings, nodes: main.nodes, customWalls: main.customWalls, roomKinds: main.roomKinds, criteria: main.criteria, pins: main.hintOv, signal: ctl.signal,
-        onProgress: (i, n, note) => set({ busy: { i, n, note } }),
-      })
+      const models = chosenModels(get().settings, get().models), per = get().settings.variants, total = per * models.length
+      const variants: Variant[] = [], errors: string[] = []
+      for (const [k, model] of models.entries()) {
+        const tag = models.length > 1 ? model + ' · ' : ''
+        try {
+          const r = await aiFurnish({
+            settings: { ...get().settings, model }, nodes: main.nodes, customWalls: main.customWalls, roomKinds: main.roomKinds, criteria: main.criteria, pins: main.hintOv, signal: ctl.signal,
+            onProgress: (i, _n, note) => set({ busy: { i: k * per + i, n: total, note: tag + note } }),
+          })
+          variants.push(...r.variants.map((v) => ({ ...v, id: v.id + '-' + k, model })))
+          errors.push(...r.errors.map((e) => tag + e))
+        } catch (e) {
+          if ((e instanceof DOMException && e.name === 'AbortError') || models.length === 1) throw e
+          errors.push(tag + explainError(e, get().settings.url)) // one broken model must not lose the others' layouts
+        }
+      }
       if (!variants.length) { set({ error: errors[0] ?? 'The model gave no usable layout.', busy: null }); return }
-      const all = [...variants, ...get().variants].sort((a, b) => b.match - a.match).slice(0, 12)
+      variants.sort((a, b) => b.match - a.match)
+      const all = [...variants, ...get().variants].sort((a, b) => b.match - a.match).slice(0, 18)
       set({ variants: all, busy: null, error: errors.length ? errors.join(' · ') : '' })
-      get().apply(variants.sort((a, b) => b.match - a.match)[0].id) // show the best new one right away
-      useUI.getState().showToast(`AI made ${variants.length} layout${variants.length > 1 ? 's' : ''}: showing the best (${Math.round(Math.max(...variants.map((v) => v.match)) * 100)}% match).`)
+      get().apply(variants[0].id) // show the best new one right away
+      useUI.getState().showToast(`AI made ${variants.length} layout${variants.length > 1 ? 's' : ''}: showing the best (${Math.round(variants[0].match * 100)}% match).`)
     } catch (e) {
       set({ busy: null, error: explainError(e, get().settings.url) })
     }

@@ -20,7 +20,6 @@ import { WifiPanel } from './WifiPanel'
 import { MoneyPanel } from './MoneyPanel'
 import { ClimatePanel } from './ClimatePanel'
 import { MODS } from './mods'
-import { useAI } from '../ai/aiStore'
 import { startCarry } from '../Editor'
 import { describeRooms } from '../autofurnish'
 import { duplicateFlat, deleteUserFlat, exportFlat, importFlatFile, exportProject, importProject, renameUserFlat, isUserFlat } from '../lib/libraryActions'
@@ -41,7 +40,7 @@ export function Card({ id, title, icon, dflt = true, badge, children }: { id: st
 
 const MODE_TITLES: Record<string, [string, string]> = {
   view: ['Look around', 'orbit'], walk: ['Walk through', 'walk'], fly: ['Free flight', 'fly'], walls: ['Doors & windows', 'door'], furniture: ['Furniture', 'box'],
-  move: ['Move items', 'move'], rooms: ['Rooms & zones', 'rooms'], dims: ['Dimensions', 'ruler'], style: ['Walls & floors', 'palette'], openings: ['Doors & windows', 'door'],
+  move: ['Move items', 'move'], rooms: ['Rooms & zones', 'rooms'], dims: ['Dimensions', 'ruler'], style: ['Walls & floors', 'palette'], openings: ['Doors & windows', 'door'], ai: ['AI', 'sparkles'],
   ...Object.fromEntries(MODS.map((q) => [q.id, [q.title, q.icon]])),
 }
 
@@ -89,6 +88,7 @@ const ViewTools = memo(function ViewTools() {
   )
 })
 
+/** Everything the current mode needs: its tools and settings. */
 function ModePanel() {
   const s = useStore()
   const on2d = useUI((u) => u.on2d)
@@ -107,6 +107,7 @@ function ModePanel() {
   if (mode === 'wifi') return <WifiPanel />
   if (mode === 'money') return <MoneyPanel />
   if (mode === 'climate') return <ClimatePanel />
+  if (mode === 'ai') return <AiPanel />
   if (mode === 'openings') return (<><OpeningsPanel /><ViewTools /></>)
   if (mode === 'move') return (<>
     <div className="sel">
@@ -129,7 +130,7 @@ function ModePanel() {
     <AddFurniture />
     {sel ? <FurnPanel sel={sel} /> : tip('Click an item to edit it. Use Move to drag.')}
     {bad > 0 && <div className="warn">⚠ {bad} item(s) don't fit <button className="btn sm" onClick={() => s.fixAll()}>Fix all</button></div>}
-    <div className="row2"><button className="btn primary" onClick={() => useAI.getState().run()} disabled={!!useAI.getState().busy}><Icon n="sparkles" size={15} /> AI furnish</button><button className="btn" onClick={s.autoFurnish} title="Instant, always the same result">Offline rules</button></div>
+    <button className="btn primary wide" onClick={s.autoFurnish} title="Instant, always the same result">Auto-furnish</button>
     <button className="btn wide" onClick={s.clearFurniture}>Clear all</button>
     <CriteriaPanel />
     <SpaceSummary />
@@ -178,7 +179,7 @@ export function Overview() {
     </table>
     <small className="muted">Net area without walls · full loggia {tot.gross.toFixed(1)} m²</small>
     <button className="btn wide" onClick={() => useStore.getState().modernizeFlat()} title="Creates a new layout with the latest finishes, open brick loggia & upgraded furniture without deleting existing layouts">
-      <Icon n="sparkles" size={15} /> Modernize to latest look
+      <Icon n="palette" size={15} /> Modernize to latest look
     </button>
   </>)
 }
@@ -286,17 +287,8 @@ export function Share() {
   </>)
 }
 
-export const EDIT_MODES: string[] = ['walls', 'furniture', 'move', 'rooms', 'style', 'openings', 'dims', ...MODS.map((q) => q.id)]
+export const EDIT_MODES: string[] = ['walls', 'furniture', 'move', 'rooms', 'style', 'openings', 'dims', 'ai', ...MODS.map((q) => q.id)]
 export const narrow = () => typeof window !== 'undefined' && window.innerWidth < 760
-
-/** Everything the current mode needs: its tools and settings (AI furnish in Furniture). */
-function ToolCards() {
-  const mode = useStore((s) => s.mode)
-  return (<>
-    {mode === 'furniture' && <Card id="ai" title="AI furnish (Ollama)" icon="sparkles"><AiPanel /></Card>}
-    <ModePanel />
-  </>)
-}
 
 /** Phones only: the settings of the current mode in a bottom sheet (on a computer they are in the right-hand panel). */
 export function Sidebar() {
@@ -315,7 +307,7 @@ export function Sidebar() {
         <button className="ibtn" onClick={() => setMenuOpen(false)} title="Hide"><Icon n="left" /></button>
       </header>
       <button className="grab-handle" aria-label="Expand or collapse" onClick={() => setSheetFull(!sheetFull)}><i /></button>
-      <div className="side-body"><ToolCards /></div>
+      <div className="side-body"><ModePanel /></div>
     </aside>
   )
 }
@@ -334,7 +326,7 @@ export function ToolPanel() {
         <div className="side-t"><b>{title}</b></div>
         <button className="ibtn" onClick={() => setToolsOpen(false)} title="Hide (H)"><Icon n="right" /></button>
       </header>
-      <div className="side-body"><ToolCards /></div>
+      <div className="side-body"><ModePanel /></div>
     </aside>
   )
 }
