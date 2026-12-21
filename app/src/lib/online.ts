@@ -7,7 +7,7 @@ import { FLATS } from '../flats'
 import { getFlatSave, putFlatSave, setOnlineEditable, useStore, ONLINE_PREFIX, isOnlineFlat, type FlatSave } from '../store'
 import { useUI } from '../ui/uiStore'
 import { buildFlat, newFlatId, type UserFlat } from './library'
-import { getUserFlat, saveUserFlat } from './libraryActions'
+import { ensureLocalFlat, getUserFlat, saveUserFlat } from './libraryActions'
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
@@ -140,13 +140,33 @@ async function fetchRow(id: string): Promise<{ row: Listed; data: Payload }> {
   return { row: data as unknown as Listed, data: (data as unknown as { data: Payload }).data }
 }
 
-/** Open a public flat. Your own flat opens as the copy you have in "My flats"; anybody else's is view only until it is unlocked. */
+/** Put your own online flat into "My flats", linked to its row, so it stays in this browser and "Save to server" updates it. */
+function adopt(row: Listed, data: Payload): string | null {
+  const nid = newFlatId(), seen = ONLINE_PREFIX + row.id
+  let money: FlatSave['money']
+  try { money = JSON.parse(localStorage.getItem('planner-online-money-v1') ?? '{}')[seen] } catch { /* no prices were typed */ }
+  putFlatSave(nid, { ...data.save, money })
+  const err = saveUserFlat({ ...data.rec, id: nid, name: row.title, updated: Date.now() }, { switchTo: false, keepLayout: true })
+  if (err) return err
+  writeMap({ ...Object.fromEntries(Object.entries(readMap()).filter(([, v]) => v.id !== row.id)), [nid]: { id: row.id, base: row.updated_at } })
+  useStore.getState().switchFlat(nid)
+  const j = FLATS.findIndex((f) => f.id === seen) // it may have been open for looking, before signing in
+  if (j >= 0) FLATS.splice(j, 1)
+  const meta = { ...useOnline.getState().meta }, dirty = { ...useOnline.getState().dirty }
+  delete meta[seen]; delete dirty[seen]; setOnlineEditable(seen, false)
+  patch({ meta, dirty })
+  useUI.getState().bumpFlats()
+  return null
+}
+
+/** Open a public flat. Your own flat opens as the copy you have in "My flats" (and is put there if this browser has none); anybody else's is view only. */
 export async function openOnline(id: string): Promise<string | null> {
   const local = localOf(id)
   if (local && FLATS.some((f) => f.id === local)) { useStore.getState().switchFlat(local); return null }
   patch({ busy: true })
   try {
     const { row, data } = await fetchRow(id)
+    if (useOnline.getState().user?.id === row.owner) return adopt(row, data)
     const fid = ONLINE_PREFIX + id
     const built = buildFlat({ ...data.rec, id: fid, name: row.title })
     if ('error' in built) return built.error
@@ -233,6 +253,7 @@ export async function saveMerged(c: Conflict, merged: Payload, planChanged: bool
 export function closeOnline() {
   const s = useStore.getState(), fid = s.flatId
   if (useOnline.getState().dirty[fid] && !confirm('You have changes that are not saved to the server. Close anyway?')) return
+  ensureLocalFlat()
   const target = FLATS.find((f) => !isOnlineFlat(f.id))
   if (target) s.switchFlat(target.id)
   for (let i = FLATS.length - 1; i >= 0; i--) if (isOnlineFlat(FLATS[i].id)) FLATS.splice(i, 1)

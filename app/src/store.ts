@@ -141,7 +141,7 @@ const KEY = 'planner-v2'
 export const ONLINE_PREFIX = 'online-'
 export const isOnlineFlat = (id: string) => id.startsWith(ONLINE_PREFIX)
 /** The modes in which a flat of somebody else can be used: nothing here changes the flat itself. */
-const LOOK_MODES: Mode[] = ['view', 'sun', 'walk', 'fly', 'climate', 'wifi', 'dims' /* only measures */, 'money' /* the prices are the user's own and never change the flat */]
+const LOOK_MODES: Mode[] = ['view', 'sun', 'walk', 'fly', 'climate', 'wifi', 'dims' /* only measures */]
 /** Flats of other people that were unlocked with the password (or are the user's own): these can be edited, but only in memory until "Save to server". */
 const editableOnline = new Set<string>()
 export const setOnlineEditable = (id: string, on: boolean) => { if (on) editableOnline.add(id); else editableOnline.delete(id) }

@@ -54,7 +54,7 @@ function Mods() {
     </button>
     {at && createPortal(
       <div ref={list} className="mods" role="menu" aria-label="Mods" style={at}>
-        {MODS.filter((q) => !(locked && q.id === 'utilities')).map((q) => (
+        {MODS.filter((q) => !(locked && (q.id === 'utilities' || q.id === 'money'))).map((q) => (
           <button key={q.id} role="menuitemradio" aria-checked={mode === q.id} className={mode === q.id ? 'on' : ''} onClick={() => go(q.id)}>
             <i><Icon n={q.icon} size={20} /></i><span><b>{q.label}</b><small>{q.text}</small></span>
           </button>

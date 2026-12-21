@@ -11,6 +11,7 @@ const bundled48: UserFlat = { ...(data48.flat as unknown as Omit<UserFlat, 'imag
 const bundled29: UserFlat = { ...(data29.flat as unknown as Omit<UserFlat, 'image'>), image: image29 }
 const BUNDLED: UserFlat[] = [bundled48, bundled29]
 
+export const DEFAULT_FLAT = bundled48
 export const DEFAULT_FLAT_ID = bundled48.id
 export const DEFAULT_FLAT_IDS = new Set<string>(BUNDLED.map((f) => f.id))
 /** Initial furniture, layouts and settings for each bundled flat before the first user edit. */
@@ -30,9 +31,11 @@ try {
     localStorage.setItem(SEEDED, '1')
   }
 } catch { /* no storage: the flats below are built from the bundle */ }
+// every flat of the user was removed: the default one takes its place, as an ordinary flat that can be edited
+try { if (!readUserFlats().length) writeUserFlats([bundled48]) } catch { /* no storage */ }
 const stored = loadUserFlats()
 
-/** When the browser cannot store anything (or every flat was removed behind our back) the app still needs one flat: the first bundled one. */
+/** When the browser cannot store anything the app still needs one flat: the first bundled one. */
 const fallbackDef = (): FlatDef => {
   const r = buildFlat(bundled48)
   if ('error' in r) throw new Error('The bundled flat does not build: ' + r.error)
