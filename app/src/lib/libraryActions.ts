@@ -1,5 +1,5 @@
 // Everything the UI does with the user's flats: save, rename, duplicate, delete, export, import.
-import { FLATS, BUILTIN_IDS } from '../flats'
+import { FLATS, BUILTIN_IDS, DEFAULT_FLAT } from '../flats'
 import { useStore, forgetFlatSave, getFlatSave, putFlatSave, isOnlineFlat, type FlatSave } from '../store'
 import { useUI } from '../ui/uiStore'
 import type { FlatDef, Opening, Pt, Wall } from '../plan'
@@ -136,13 +136,22 @@ export function renameUserFlat(id: string, name: string) {
   else if (useStore.getState().flatId === id) { /* the name is shown from FLATS; the layout keeps as is */ }
 }
 
+/** The app needs a flat of this browser to fall back on: when there is none left, the default one is put back. */
+export function ensureLocalFlat() {
+  if (FLATS.some((f) => !isOnlineFlat(f.id))) return
+  const err = saveUserFlat({ ...DEFAULT_FLAT })
+  if (err) useUI.getState().showToast(err)
+}
+
 export function deleteUserFlat(id: string) {
-  if (!isUserFlat(id) || FLATS.filter((f) => isUserFlat(f.id)).length < 2) return // the last flat stays: the app needs one
+  if (!isUserFlat(id)) return
   writeUserFlats(readUserFlats().filter((f) => f.id !== id))
   const j = FLATS.findIndex((f) => f.id === id)
   if (j >= 0) FLATS.splice(j, 1)
-  if (useStore.getState().flatId === id) useStore.getState().switchFlat((FLATS.find((f) => !isOnlineFlat(f.id)) ?? FLATS[0]).id)
   forgetFlatSave(id)
+  if (!FLATS.length) ensureLocalFlat() // nothing at all is left to show (an open online flat would do)
+  if (useStore.getState().flatId === id) useStore.getState().switchFlat((FLATS.find((f) => !isOnlineFlat(f.id)) ?? FLATS[0]).id)
+  forgetFlatSave(id) // again: leaving the flat saves it once more
   useUI.getState().bumpFlats()
 }
 

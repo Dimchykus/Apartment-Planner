@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useUI, isTouch } from './uiStore'
 import { Icon } from './Icon'
-import { useStore, shareLink, type FType } from '../store'
+import { useStore, isOnlineFlat, shareLink, type FType } from '../store'
 import { FurniturePicker } from './FurniturePicker'
 import { isWallMounted } from '../catalog'
 import { FLATS, BUILTIN_IDS } from '../flats'
@@ -247,20 +247,20 @@ export function Library() {
   const file = useRef<HTMLInputElement>(null)
   return (<>
     <div className="flats">
-      {FLATS.filter((f) => !f.id.startsWith('online-')).map((f) => {
-        const mine = isUserFlat(f.id)
+      {FLATS.map((f) => {
+        const mine = isUserFlat(f.id), online = isOnlineFlat(f.id)
         return (
           <div key={f.id} className={'flat' + (f.id === s.flatId ? ' on' : '')}>
             <button className="flat-main" onClick={() => f.id !== s.flatId && s.switchFlat(f.id)} title="Open this flat">
               <b>{f.name.replace(/ · .*$/, '')}</b>
-              <small>{BUILTIN_IDS.has(f.id) ? 'example · ' : ''}{f.statedTotal ? f.statedTotal + ' m²' : ''} · {f.rooms.filter((r) => !r.skip).length} rooms</small>
+              <small>{online ? 'from Online · ' : BUILTIN_IDS.has(f.id) ? 'example · ' : ''}{f.statedTotal ? f.statedTotal + ' m²' : ''} · {f.rooms.filter((r) => !r.skip).length} rooms</small>
             </button>
             <div className="flat-act">
               {mine && <button className="ibtn" title="Edit the plan" onClick={() => u.openTracer(f.id)}><Icon n="edit" size={15} /></button>}
               {mine && <button className="ibtn" title="Rename" onClick={() => { const n = prompt('Flat name', f.name); if (n) renameUserFlat(f.id, n) }}><Icon n="menu" size={15} /></button>}
-              <button className="ibtn" title="Make an editable copy in My flats" onClick={() => { const id = duplicateFlat(f.id); if (id) u.showToast('Copy created. Use the pencil to edit its walls and rooms.') }}><Icon n="copy" size={15} /></button>
+              {!online && <button className="ibtn" title="Make an editable copy in My flats" onClick={() => { const id = duplicateFlat(f.id); if (id) u.showToast('Copy created. Use the pencil to edit its walls and rooms.') }}><Icon n="copy" size={15} /></button>}
               {mine && <button className="ibtn" title="Export to a file" onClick={() => exportFlat(f.id)}><Icon n="download" size={15} /></button>}
-              {mine && FLATS.filter((q) => isUserFlat(q.id)).length > 1 && <button className="ibtn danger" title="Delete" onClick={() => { if (confirm('Delete "' + f.name + '"? This cannot be undone.')) deleteUserFlat(f.id) }}><Icon n="trash" size={15} /></button>}
+              {mine && <button className="ibtn danger" title="Delete" onClick={() => { if (confirm('Delete "' + f.name + '"? This cannot be undone.' + (FLATS.length < 2 ? ' It is your only flat, so the example flat takes its place.' : ''))) deleteUserFlat(f.id) }}><Icon n="trash" size={15} /></button>}
             </div>
           </div>
         )
