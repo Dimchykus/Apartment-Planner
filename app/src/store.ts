@@ -165,12 +165,13 @@ function persist(current: string) {
 
 function loadSave(): Save {
   try {
-    if (location.hash.startsWith('#s=')) {
-      const d = JSON.parse(decodeURIComponent(atob(location.hash.slice(3))))
-      if (d.flatId) return { current: d.flatId, flats: { [d.flatId]: d } }
-    }
     const raw = localStorage.getItem(KEY)
-    return raw ? JSON.parse(raw) : {}
+    const mine: Save = raw ? JSON.parse(raw) : {}
+    if (location.hash.startsWith('#s=')) { // a link made by an older version: the other flats saved here stay
+      const d = JSON.parse(decodeURIComponent(atob(location.hash.slice(3))))
+      if (d.flatId) return { current: d.flatId, flats: { ...mine.flats, [d.flatId]: d } }
+    }
+    return { ...mine, current: new URLSearchParams(location.search).get('flat') ?? mine.current }
   } catch { return {} }
 }
 const save: Save = loadSave()
@@ -623,11 +624,6 @@ if (import.meta.hot) {
   import.meta.hot.accept(() => { location.reload() })
 }
 
-export function shareLink() {
-  const { flatId, nodes, furniture, customWalls, roomKinds, hintOv, criteria, openings, doorState, roomStyle, lightOv, nets, wifi, climate, north } = get()
-  return location.origin + location.pathname + '#s=' + btoa(encodeURIComponent(JSON.stringify({ flatId, nodes, furniture, customWalls, roomKinds, hintOv, criteria, openings, doorState, roomStyle, lightOv, nets, wifi, climate, north, look: LOOK })))
-}
-const get = useStore.getState
 
 export const getAllWalls = (): Wall[] => [...baseWalls, ...useStore.getState().customWalls]
 export const useAllWalls = (): Wall[] => {

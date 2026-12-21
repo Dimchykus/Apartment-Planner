@@ -1,7 +1,8 @@
+import { onlineLink } from '../lib/links'
 import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useUI, isTouch } from './uiStore'
 import { Icon } from './Icon'
-import { useStore, isOnlineFlat, shareLink, type FType } from '../store'
+import { useStore, isOnlineFlat, type FType } from '../store'
 import { FurniturePicker } from './FurniturePicker'
 import { isWallMounted } from '../catalog'
 import { FLATS, BUILTIN_IDS } from '../flats'
@@ -275,9 +276,12 @@ export function Library() {
 
 export function Share() {
   const u = useUI()
+  useStore((s) => s.flatId)
+  const link = onlineLink()
   const f = useRef<HTMLInputElement>(null)
   return (<>
-    <button className="btn wide" onClick={() => { navigator.clipboard?.writeText(shareLink()); u.showToast('Link copied: it contains your current layout.') }}><Icon n="copy" size={15} /> Copy link</button>
+    <button className="btn wide" disabled={!link} onClick={() => { const l = onlineLink(); if (!l) return; navigator.clipboard?.writeText(l); u.showToast('Link copied. Others can open it if the flat is public.') }}><Icon n="copy" size={15} /> Copy link</button>
+    {!link && <p className="hint">Only flats that are online have a link. Publish this one in Online to send it.</p>}
     <div className="row2">
       <button className="btn" onClick={exportProject}><Icon n="download" size={15} /> Export project</button>
       <button className="btn" onClick={() => f.current?.click()}><Icon n="upload" size={15} /> Import project</button>

@@ -12,7 +12,7 @@ Result: `app/share/FlatPlanner.zip` (about 4 MB).
 |---|---|
 | **FlatPlanner.html** (inside the zip) | Double-click. Works offline, in any modern browser, also on a phone. |
 | **website/** folder (inside the zip) | Upload to any static host, e.g. drag it onto https://app.netlify.com/drop, and share the link. |
-| Share link (menu → Share & backup → Copy link) | Only on the hosted version: opens the same layout. |
+| Short link (menu → Share → Copy link) | Only for flats published in Online, on the hosted version. Flats kept only in the browser have no link. |
 | Project file (Export project) | A `.json` with all flats and layouts; the friend uses Import project. |
 | One flat (My flats → export) | A `.flat.json` with plan image and traced geometry. |
 

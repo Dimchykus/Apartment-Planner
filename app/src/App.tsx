@@ -1,3 +1,4 @@
+import { startLinks } from './lib/links'
 import { startMcpBridge } from './lib/mcpBridge'
 import { Suspense, lazy, useEffect, useMemo, useRef } from 'react'
 import { Canvas, useThree, useFrame } from '@react-three/fiber'
@@ -200,7 +201,7 @@ function ContextGuard() {
     const lost = () => {
       if (useUI.getState().quality === 'low') return
       useUI.getState().setQuality('low')
-      setTimeout(() => { history.replaceState(null, '', location.pathname + location.hash); location.reload() }, 300) // without ?quality=, which would bring the heavy mode back
+      setTimeout(() => { const u = new URL(location.href); u.searchParams.delete('quality'); history.replaceState(null, '', u); location.reload() }, 300) // without ?quality=, which would bring the heavy mode back
     }
     const el = gl.domElement
     el.addEventListener('webglcontextlost', lost)
@@ -288,10 +289,10 @@ export default function App() {
   }, [mode])
   useEffect(() => {
     const q = new URLSearchParams(location.search)
-    const md = q.get('mode'); if (md) useStore.getState().setMode(md as never)
     if (q.has('debug') || import.meta.env.DEV) (window as unknown as Record<string, unknown>).__planner = { ...((window as unknown as { __planner?: object }).__planner ?? {}), store: useStore, ui: useUI, ai: useAI } // for tests / demos
     const dup = q.get('dup') // ?dup=<flat id>: make an editable copy and open it in the tracer (used for demos / tests)
     if (dup) { const id = duplicateFlat(dup); if (id) useUI.getState().openTracer(id) }
+    void startLinks() // ?flat= / ?online= / ?mode= and the address that follows the app
   }, [])
 
   return (

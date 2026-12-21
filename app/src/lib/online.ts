@@ -117,6 +117,7 @@ export async function publish(flatId: string, o: { title: string; author: string
     writeMap({ ...readMap(), [flatId]: { id: ins.id, base: ins.updated_at } })
   }
   setDirty(flatId, false)
+  useUI.getState().bumpFlats()
   return null
 }
 export async function setAccess(id: string, p: { is_public?: boolean; allow_copy?: boolean }): Promise<string | null> {
@@ -129,6 +130,7 @@ export async function unpublish(id: string): Promise<string | null> {
   const m = readMap()
   for (const k of Object.keys(m)) if (m[k].id === id) delete m[k]
   writeMap(m)
+  useUI.getState().bumpFlats()
   return null
 }
 

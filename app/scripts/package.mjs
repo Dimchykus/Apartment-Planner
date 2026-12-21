@@ -59,7 +59,7 @@ YOUR OWN FLAT
   "Export" saves a flat to a file you can send to a friend ("Import" opens it).
 
 SHARING A DESIGN
-  "Copy share link" (menu -> Share) puts your layout into a link. It works with the website version.
+  "Copy link" (menu -> Share) gives a short link to a flat published in Online. It works with the website version; flats kept only in the browser have no link.
   "Export project" saves everything (all flats, walls, furniture) to a .json file; "Import project" loads it.
 
 Your work is saved automatically in the browser you use (per file / per web address).

@@ -594,7 +594,6 @@ try {
     assert.ok(at && bed.rooms[bed.room[cl.cellAt(bed, at.x + Math.sin(at.rot) * 0.2, at.z + Math.cos(at.rot) * 0.2)]].name === 'Bedroom', 'it looks into the room that was pointed at'); assert.equal(cl.hangAc(0, 0, s.nodes, s.customWalls, 0.9, 0.22), null)
     s.setClimate({ units: { [acOf().id]: { target: 20 } } }); useStore.getState().undo(); assert.deepEqual(useStore.getState().climate, {}); useStore.getState().redo()
     assert.equal(cl.conditions(useStore.getState().climate, useStore.getState().furniture).units[0].target, 20)
-    assert.ok(JSON.parse(decodeURIComponent(atob(storeMod.shareLink().split('#s=')[1]))).climate.units)
     for (const f of EXAMPLE_FLATS) {
       useStore.getState().switchFlat(f.id); assert.deepEqual(useStore.getState().climate, {}, 'every flat has its own')
       const q = useStore.getState(), r = planMod.rooms.find((x) => x.floor === 'parquet' && !x.skip), c = planMod.insetRoom(r, q.nodes).reduce((a, p, _, l) => [a[0] + p[0] / l.length / planMod.PX_PER_M, a[1] + p[1] / l.length / planMod.PX_PER_M], [0, 0]), hang = cl.hangAc(...c, q.nodes, q.customWalls, 0.9, 0.22)
@@ -743,7 +742,6 @@ try {
     useStore.getState().setWifi({ x: 9, z: 4 }); useStore.getState().undo()
     assert.deepEqual(useStore.getState().wifi, {})
     useStore.getState().redo(); assert.equal(useStore.getState().wifi.x, 9)
-    assert.ok(JSON.parse(decodeURIComponent(atob(storeMod.shareLink().split('#s=')[1]))).wifi.x === 9, 'it is in the share link')
     for (const f of EXAMPLE_FLATS) {
       useStore.getState().switchFlat(f.id)
       assert.deepEqual(useStore.getState().wifi, {}, 'every flat has its own')
@@ -882,7 +880,7 @@ try {
     assert.equal(costOf(a, {}), null)
   })
 
-  test('Money: setPrice / extras are saved with the flat, undoable, and kept out of the share link and published data', () => {
+  test('Money: setPrice / extras are saved with the flat, undoable, and kept out of published data', () => {
     reset()
     const s = useStore
     const id = s.getState().furniture[0].id
@@ -893,7 +891,6 @@ try {
     const x = s.getState().addExtra('Paint', 'm²')
     assert.ok(billOf().some((l) => l.key === 'extra:' + x && l.unit === 'm²' && l.group === 'extra'))
     assert.equal(storeMod.getFlatSave(s.getState().flatId).money.extras[0].name, 'Paint')
-    assert.ok(!decodeURIComponent(atob(storeMod.shareLink().split('#s=')[1])).includes('shop.example'), 'prices never go into a share link')
     s.getState().removeExtra(x)
     assert.equal((s.getState().money.extras ?? []).length, 0)
     s.getState().setPrice('furn:' + id, null)
