@@ -907,8 +907,8 @@ function FloatingConsole({ color, style }: { color: string; style?: string }) {
   </>)
 }
 
-/** GamePro RS100 Black racing simulator cockpit (55 × 136 × 108 cm): tubular steel frame, black reclining bucket seat,
- *  angled wheel deck, 3-pedal plate, side shifter mount, and optional monitor stand. Front faces +z. */
+/** GamePro RS100 Black racing simulator cockpit (55×136×108 cm + 20 cm right-side shifter mount = 75×136×108 cm):
+ *  tubular steel frame, black reclining bucket seat, angled wheel deck, 3-pedal plate, right-side gearbox mount, and optional monitor stand. Front faces +z. */
 function SimCockpit({ color, style }: { color: string; style?: string }) {
   const frame = { c: '#16181c', metal: 0.62, rough: 0.38 }
   const seatBlack = '#191b1f', shell = '#121317', steel = { c: '#b8bdc2', metal: 0.9, rough: 0.24 }
@@ -918,99 +918,104 @@ function SimCockpit({ color, style }: { color: string; style?: string }) {
     <Picture p={[0, 0, -0.012]} rot={[0, Math.PI, 0]} w={w - 0.024} h={h - 0.024} map={screenMap('game')} glow={0.55} plain={{ c: '#2a63ff', r: 0.1, e: '#2a63ff', ei: 0.8 }} />
   </>)
   return (<>
-    {/* Tubular powder-coated steel chassis & rubber leveling feet (55×136 cm footprint) */}
-    {[[-0.21, -0.58], [0.21, -0.58], [-0.21, 0.62], [0.21, 0.62]].map(([x, z], i) => (
-      <Cy key={i} p={[x, 0.014, z]} r={0.022} h={0.028} seg={14} c="#111215" rough={0.85} />
-    ))}
-    {[-0.21, 0.21].map((x) => (
-      <Tube key={x} pts={[[x, 0.048, -0.62], [x, 0.048, 0.64]]} r={0.022} seg={14} {...frame} />
-    ))}
-    {[-0.6, -0.14, 0.28, 0.63].map((z) => (
-      <Cy key={z} p={[0, 0.048, z]} rot={[0, 0, X]} r={0.018} h={0.42} seg={14} {...frame} />
-    ))}
+    {/* Main 55×136 cm cockpit shifted +0.10 along x so the 20 cm right-side shifter (-x from driver's view) fits inside [-0.375, +0.375] */}
+    <group position={[0.1, 0, 0]}>
+      {/* Tubular powder-coated steel chassis & rubber leveling feet */}
+      {[[-0.21, -0.58], [0.21, -0.58], [-0.21, 0.62], [0.21, 0.62]].map(([x, z], i) => (
+        <Cy key={i} p={[x, 0.014, z]} r={0.022} h={0.028} seg={14} c="#111215" rough={0.85} />
+      ))}
+      {[-0.21, 0.21].map((x) => (
+        <Tube key={x} pts={[[x, 0.048, -0.62], [x, 0.048, 0.64]]} r={0.022} seg={14} {...frame} />
+      ))}
+      {[-0.6, -0.14, 0.28, 0.63].map((z) => (
+        <Cy key={z} p={[0, 0.048, z]} rot={[0, 0, X]} r={0.018} h={0.42} seg={14} {...frame} />
+      ))}
 
-    {/* Reclining black sports bucket seat (seat width 46 cm, shoulder width 55 cm, height 108 cm) */}
-    {[-0.16, 0.16].map((x) => <Bx key={x} p={[x, 0.105, -0.34]} s={[0.024, 0.075, 0.38]} {...frame} />)}
-    <B p={[0, 0.17, -0.32]} s={[0.45, 0.075, 0.46]} c={shell} r={0.026} rough={0.4} />
-    <B p={[0, 0.205, -0.3]} s={[0.35, 0.07, 0.43]} c={seatBlack} r={0.028} rough={0.88} tex="fabric" />
-    {[-1, 1].map((s) => (
-      <group key={s}>
-        <B p={[s * 0.205, 0.245, -0.3]} rot={[0, 0, s * 0.18]} s={[0.068, 0.115, 0.43]} c={color} r={0.028} rough={0.82} tex="fabric" />
-        {/* Recliner hinge cover */}
-        <Cy p={[s * 0.235, 0.23, -0.5]} rot={[0, 0, X]} r={0.028} h={0.022} seg={16} c="#22252b" rough={0.5} />
-      </group>
-    ))}
-    <group position={[0, 0.54, -0.54]} rotation={[-0.22, 0, 0]}>
-      <B p={[0, 0.03, -0.026]} s={[0.45, 0.76, 0.056]} c={shell} r={0.028} rough={0.35} />
-      <B p={[0, 0.0, 0.014]} s={[0.32, 0.66, 0.058]} c={seatBlack} r={0.026} rough={0.88} tex="fabric" />
-      {/* Integrated headrest (top reaches 1.08 m) */}
-      <B p={[0, 0.34, 0.018]} s={[0.24, 0.16, 0.062]} c={seatBlack} r={0.032} rough={0.85} tex="fabric" />
-      <B p={[0, 0.35, 0.048]} s={[0.14, 0.03, 0.008]} c={color} r={0.004} rough={0.6} />
+      {/* Reclining black sports bucket seat (seat width 46 cm, shoulder width 55 cm, height 108 cm) */}
+      {[-0.16, 0.16].map((x) => <Bx key={x} p={[x, 0.105, -0.34]} s={[0.024, 0.075, 0.38]} {...frame} />)}
+      <B p={[0, 0.17, -0.32]} s={[0.45, 0.075, 0.46]} c={shell} r={0.026} rough={0.4} />
+      <B p={[0, 0.205, -0.3]} s={[0.35, 0.07, 0.43]} c={seatBlack} r={0.028} rough={0.88} tex="fabric" />
       {[-1, 1].map((s) => (
         <group key={s}>
-          <B p={[s * 0.205, -0.03, 0.058]} rot={[0, -s * 0.26, 0]} s={[0.074, 0.54, 0.125]} c={seatBlack} r={0.03} rough={0.88} tex="fabric" />
-          {/* Shoulder wings (55 cm total width) */}
-          <B p={[s * 0.232, 0.17, 0.052]} rot={[0, -s * 0.22, 0]} s={[0.082, 0.22, 0.115]} c={color} r={0.032} rough={0.82} tex="fabric" />
-          {/* Harness pass-through slots */}
-          <Bx p={[s * 0.068, 0.22, 0.044]} s={[0.05, 0.032, 0.016]} c="#0c0d10" />
+          <B p={[s * 0.205, 0.245, -0.3]} rot={[0, 0, s * 0.18]} s={[0.068, 0.115, 0.43]} c={color} r={0.028} rough={0.82} tex="fabric" />
+          <Cy p={[s * 0.235, 0.23, -0.5]} rot={[0, 0, X]} r={0.028} h={0.022} seg={16} c="#22252b" rough={0.5} />
         </group>
       ))}
-    </group>
-
-    {/* Twin angled tubular steel wheel-mount arms & tiltable wheel deck */}
-    {[-0.21, 0.21].map((x) => (
-      <Tube key={x} pts={[[x, 0.048, 0.12], [x, 0.34, 0.21], [x, 0.62, 0.15]]} r={0.02} seg={14} {...frame} />
-    ))}
-    <Cy p={[0, 0.62, 0.15]} rot={[0, 0, X]} r={0.018} h={0.44} seg={14} {...frame} />
-    <group position={[0, 0.655, 0.13]} rotation={[0.2, 0, 0]}>
-      <B p={[0, -0.022, 0]} s={[0.32, 0.012, 0.2]} r={0.003} {...frame} />
-      {/* Wheelbase & GT racing wheel */}
-      <B p={[0, 0.044, 0.025]} s={[0.15, 0.12, 0.19]} c="#181a1f" r={0.016} metal={0.5} rough={0.35} />
-      <Cy p={[0, 0.044, -0.095]} rot={[X, 0, 0]} r={0.024} h={0.07} seg={18} {...steel} />
-      <group position={[0, 0.044, -0.14]}>
-        <Torus p={[0, 0, 0]} r={0.138} t={0.015} seg={36} c="#1b1c20" rough={0.78} />
-        <Bx p={[0, 0.138, 0]} s={[0.02, 0.032, 0.032]} c="#c1272d" rough={0.5} />
-        <B p={[0, -0.008, 0.004]} s={[0.13, 0.08, 0.024]} c="#181a1f" r={0.008} metal={0.5} rough={0.35} />
-        <Bx p={[0, 0.01, -0.012]} s={[0.25, 0.02, 0.01]} c="#2f333a" metal={0.7} rough={0.3} />
-        {[-0.08, 0.08].map((x) => <Bx key={x} p={[x, 0.014, 0.02]} s={[0.042, 0.05, 0.006]} {...steel} />)}
-      </group>
-    </group>
-
-    {/* Right-side gear shifter bracket & shifter (stays inside 55 cm width) */}
-    <Tube pts={[[0.21, 0.048, -0.02], [0.235, 0.34, -0.04]]} r={0.014} seg={12} {...frame} />
-    <B p={[0.235, 0.355, -0.04]} s={[0.075, 0.012, 0.14]} r={0.003} {...frame} />
-    <B p={[0.235, 0.39, -0.04]} s={[0.068, 0.058, 0.095]} c="#181a1f" r={0.008} metal={0.5} rough={0.4} />
-    <Cy p={[0.235, 0.465, -0.04]} r={0.0065} h={0.095} seg={10} {...steel} />
-    <Sp p={[0.235, 0.52, -0.04]} r={0.021} c="#181a1f" rough={0.45} />
-
-    {/* Angled steel pedal plate (15°) & 3 racing pedals */}
-    <group position={[0, 0.125, 0.47]} rotation={[-0.26, 0, 0]}>
-      <B p={[0, 0, 0]} s={[0.4, 0.016, 0.32]} r={0.004} {...frame} />
-      {[-0.115, 0, 0.115].map((x, i) => (
-        <group key={x} position={[x, 0.008, 0.03]}>
-          <Bx p={[0, 0.085, -0.01]} rot={[0.18, 0, 0]} s={[0.014, 0.17, 0.018]} {...steel} />
-          <B p={[0, 0.16, -0.02]} rot={[0.18, 0, 0]} s={[i === 1 ? 0.064 : 0.052, 0.105, 0.01]} r={0.004} {...steel} />
-          <Cy p={[0, 0.075, 0.045]} rot={[X - 0.3, 0, 0]} r={0.012} h={0.1} seg={12} c="#3c4048" metal={0.6} rough={0.35} />
-        </group>
-      ))}
-    </group>
-
-    {/* Optional front monitor stand (single ultrawide or triple angled screens) */}
-    {withMon && (
-      <group>
-        {[-0.21, 0.21].map((x) => <B key={x} p={[x, 0.5, 0.61]} s={[0.036, 0.86, 0.036]} r={0.004} {...frame} />)}
-        <B p={[0, 0.89, 0.61]} s={[0.48, 0.036, 0.036]} r={0.004} {...frame} />
-        {style === 'triple' ? (
-          <group position={[0, 0.91, 0.57]}>
-            {monitor(0.32, 0.22)}
-            <group position={[-0.16, 0, 0]} rotation={[0, -0.72, 0]}><group position={[-0.1, 0, 0]}>{monitor(0.2, 0.22)}</group></group>
-            <group position={[0.16, 0, 0]} rotation={[0, 0.72, 0]}><group position={[0.1, 0, 0]}>{monitor(0.2, 0.22)}</group></group>
+      <group position={[0, 0.54, -0.54]} rotation={[-0.22, 0, 0]}>
+        <B p={[0, 0.03, -0.026]} s={[0.45, 0.76, 0.056]} c={shell} r={0.028} rough={0.35} />
+        <B p={[0, 0.0, 0.014]} s={[0.32, 0.66, 0.058]} c={seatBlack} r={0.026} rough={0.88} tex="fabric" />
+        <B p={[0, 0.34, 0.018]} s={[0.24, 0.16, 0.062]} c={seatBlack} r={0.032} rough={0.85} tex="fabric" />
+        <B p={[0, 0.35, 0.048]} s={[0.14, 0.03, 0.008]} c={color} r={0.004} rough={0.6} />
+        {[-1, 1].map((s) => (
+          <group key={s}>
+            <B p={[s * 0.205, -0.03, 0.058]} rot={[0, -s * 0.26, 0]} s={[0.074, 0.54, 0.125]} c={seatBlack} r={0.03} rough={0.88} tex="fabric" />
+            <B p={[s * 0.232, 0.17, 0.052]} rot={[0, -s * 0.22, 0]} s={[0.082, 0.22, 0.115]} c={color} r={0.032} rough={0.82} tex="fabric" />
+            <Bx p={[s * 0.068, 0.22, 0.044]} s={[0.05, 0.032, 0.016]} c="#0c0d10" />
           </group>
-        ) : (
-          <group position={[0, 0.91, 0.57]}>{monitor(0.54, 0.26)}</group>
-        )}
+        ))}
       </group>
-    )}
+
+      {/* Twin angled tubular steel wheel-mount arms & tiltable wheel deck */}
+      {[-0.21, 0.21].map((x) => (
+        <Tube key={x} pts={[[x, 0.048, 0.12], [x, 0.34, 0.21], [x, 0.62, 0.15]]} r={0.02} seg={14} {...frame} />
+      ))}
+      <Cy p={[0, 0.62, 0.15]} rot={[0, 0, X]} r={0.018} h={0.44} seg={14} {...frame} />
+      <group position={[0, 0.655, 0.13]} rotation={[0.2, 0, 0]}>
+        <B p={[0, -0.022, 0]} s={[0.32, 0.012, 0.2]} r={0.003} {...frame} />
+        <B p={[0, 0.044, 0.025]} s={[0.15, 0.12, 0.19]} c="#181a1f" r={0.016} metal={0.5} rough={0.35} />
+        <Cy p={[0, 0.044, -0.095]} rot={[X, 0, 0]} r={0.024} h={0.07} seg={18} {...steel} />
+        <group position={[0, 0.044, -0.14]}>
+          <Torus p={[0, 0, 0]} r={0.138} t={0.015} seg={36} c="#1b1c20" rough={0.78} />
+          <Bx p={[0, 0.138, 0]} s={[0.02, 0.032, 0.032]} c="#c1272d" rough={0.5} />
+          <B p={[0, -0.008, 0.004]} s={[0.13, 0.08, 0.024]} c="#181a1f" r={0.008} metal={0.5} rough={0.35} />
+          <Bx p={[0, 0.01, -0.012]} s={[0.25, 0.02, 0.01]} c="#2f333a" metal={0.7} rough={0.3} />
+          {[-0.08, 0.08].map((x) => <Bx key={x} p={[x, 0.014, 0.02]} s={[0.042, 0.05, 0.006]} {...steel} />)}
+        </group>
+      </group>
+
+      {/* Angled steel pedal plate (15°) & 3 racing pedals */}
+      <group position={[0, 0.125, 0.47]} rotation={[-0.26, 0, 0]}>
+        <B p={[0, 0, 0]} s={[0.4, 0.016, 0.32]} r={0.004} {...frame} />
+        {[-0.115, 0, 0.115].map((x, i) => (
+          <group key={x} position={[x, 0.008, 0.03]}>
+            <Bx p={[0, 0.085, -0.01]} rot={[0.18, 0, 0]} s={[0.014, 0.17, 0.018]} {...steel} />
+            <B p={[0, 0.16, -0.02]} rot={[0.18, 0, 0]} s={[i === 1 ? 0.064 : 0.052, 0.105, 0.01]} r={0.004} {...steel} />
+            <Cy p={[0, 0.075, 0.045]} rot={[X - 0.3, 0, 0]} r={0.012} h={0.1} seg={12} c="#3c4048" metal={0.6} rough={0.35} />
+          </group>
+        ))}
+      </group>
+
+      {/* Optional front monitor stand (single ultrawide or triple angled screens) */}
+      {withMon && (
+        <group>
+          {[-0.21, 0.21].map((x) => <B key={x} p={[x, 0.5, 0.61]} s={[0.036, 0.86, 0.036]} r={0.004} {...frame} />)}
+          <B p={[0, 0.89, 0.61]} s={[0.48, 0.036, 0.036]} r={0.004} {...frame} />
+          {style === 'triple' ? (
+            <group position={[0, 0.91, 0.57]}>
+              {monitor(0.32, 0.22)}
+              <group position={[-0.16, 0, 0]} rotation={[0, -0.72, 0]}><group position={[-0.1, 0, 0]}>{monitor(0.2, 0.22)}</group></group>
+              <group position={[0.16, 0, 0]} rotation={[0, 0.72, 0]}><group position={[0.1, 0, 0]}>{monitor(0.2, 0.22)}</group></group>
+            </group>
+          ) : (
+            <group position={[0, 0.91, 0.57]}>{monitor(0.54, 0.26)}</group>
+          )}
+        </group>
+      )}
+    </group>
+
+    {/* Attached right-side gearbox mount protruding 20 cm to driver's right (x: -0.375..-0.175) */}
+    <Tube pts={[[-0.11, 0.048, -0.02], [-0.28, 0.048, -0.02], [-0.28, 0.44, -0.02]]} r={0.016} seg={12} {...frame} />
+    <Tube pts={[[-0.11, 0.24, 0.14], [-0.28, 0.44, -0.02]]} r={0.012} seg={10} {...frame} />
+    <B p={[-0.275, 0.452, -0.02]} s={[0.19, 0.014, 0.28]} r={0.004} {...frame} />
+    {/* H-pattern / sequential gearbox housing, metal gate, boot, stalk & shift knob */}
+    <B p={[-0.295, 0.505, -0.01]} s={[0.12, 0.092, 0.16]} c="#181a1f" r={0.01} metal={0.55} rough={0.38} />
+    <B p={[-0.295, 0.554, -0.01]} s={[0.095, 0.008, 0.12]} r={0.003} {...steel} />
+    {[-0.025, 0, 0.025].map((x) => <Bx key={x} p={[-0.295 + x, 0.5585, -0.01]} s={[0.007, 0.003, 0.075]} c="#111215" />)}
+    <Bx p={[-0.295, 0.5585, -0.01]} s={[0.056, 0.003, 0.008]} c="#111215" />
+    <Cy p={[-0.295, 0.575, -0.01]} r={0.014} r2={0.028} h={0.036} seg={16} c="#141518" rough={0.85} />
+    <Cy p={[-0.295, 0.63, -0.01]} r={0.0065} h={0.11} seg={12} {...steel} />
+    <Sp p={[-0.295, 0.695, -0.01]} r={0.024} c="#1a1c21" rough={0.42} />
+    <Cy p={[-0.295, 0.716, -0.01]} r={0.014} h={0.005} seg={16} c="#c1272d" rough={0.4} />
   </>)
 }
 
