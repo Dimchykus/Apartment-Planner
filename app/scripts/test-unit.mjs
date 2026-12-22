@@ -936,8 +936,9 @@ try {
 
   // ───────── life in the flat
   const lw = await server.ssrLoadModule('/src/lib/lifeWorld.ts'), lf = await server.ssrLoadModule('/src/lib/life.ts')
-  const lifeOf = () => {
+  const lifeOf = (change) => {
     useStore.getState().switchFlat(FLATS.find((f) => BUILTIN_IDS.has?.(f.id) ?? BUILTIN_IDS.includes(f.id)).id)
+    change?.()
     let seed = 7; const st = useStore.getState(), rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
     const w = lw.buildWorld({ ...st, kind: (id) => st.roomKinds[id] ?? autoMod.defaultKind(planMod.rooms.find((r) => r.id === id)) })
     return { w, sim: new lf.LifeSim(w, lf.defaultHousehold(w, rnd), rnd) }
@@ -969,6 +970,15 @@ try {
     assert.ok(through > 40 && pets > 3, `doors are used: ${through}, by pets ${pets}`)
     assert.deepEqual([...new Set(hits)], [], 'nobody touches the leaf, and it goes through nobody')
     assert.ok(far < 200, 'nobody waits for ever')
+  })
+  test('Life: a door that pivots around its middle is walked past, not through', () => {
+    const { w: w0 } = lifeOf(), had = useStore.getState().doorState
+    const { w, sim } = lifeOf(() => { for (const d of w0.doors) if (!d.glazed) useStore.getState().setDoor(d.key, { state: 1, roto: true, slide: false }) }); let hits = 0, walked = 0
+    assert.ok(w.doors.some((d) => d.roto))
+    sim.step(1 / 30, 5 / 30, 1.6); for (const d of w.doors) if (!d.glazed) assert.ok(sim.doors().has(d.key), 'a door that was left ajar is drawn as the simulation has it')
+    for (let i = 0; i < 12000; i++) { sim.step(1 / 30, 5 / 30, 1.6); const left = sim.doors(); for (const b of sim.beings) if (!b.away && b.phase === 'walk') for (const d of w.doors) if (d.roto) { walked++; if (lw.leafDist(d, left.get(d.key) ?? sim.rest(d), b.x, b.z) < (lf.pet(b) ? 0.08 : 0.2)) hits++ } }
+    useStore.setState({ doorState: had })
+    assert.ok(walked > 100); assert.equal(hits, 0)
   })
   test('Life: two days of eating, sleeping, washing and work, with nobody left starving', () => {
     const { sim } = lifeOf(), seen = new Set(), low = {}

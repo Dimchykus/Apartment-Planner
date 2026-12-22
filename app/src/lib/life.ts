@@ -225,7 +225,7 @@ export class LifeSim {
         if (b.step && b.step.spot.room === into) { this.free(b); b.phase = 'queue'; b.waits = 0; return }
         left = 0
       } else if (!this.passable(d.key)) {
-        const front = d.leaf && (b.x - d.x) * d.n[0] * d.swing + (b.z - d.z) * d.n[1] * d.swing > 0
+        const front = d.leaf && (d.roto || (b.x - d.x) * d.n[0] * d.swing + (b.z - d.z) * d.n[1] * d.swing > 0)
         if (!front) left = Math.max(0, Math.min(left, far - (b.r.kind === 'dog' ? 0.6 : 0.42)))
         else if (b.aside !== d.key && away(b, (x, z) => sweepDist(d, x, z)) < girth(b)) this.stepAside(b, d) // it opens towards them
         else if (b.aside !== d.key || b.path.length === b.after) { const [X, Z] = b.path[0], L = Math.hypot(X - b.x, Z - b.z) || 1, k = left / L; if (far < 0.4 || away(b, (x, z) => sweepDist(d, x, z), b.x + (X - b.x) * k, b.z + (Z - b.z) * k) < girth(b) + 0.02) left = 0 }
@@ -305,8 +305,8 @@ export class LifeSim {
       this.open.set(d.key, next)
     }
   }
-  /** The doors that do not stand as the user has left them. */
-  doors(): Map<string, number> { return new Map(this.w.doors.flatMap((d) => { const v = this.open.get(d.key); return v === undefined || (Math.abs(v - this.rest(d)) < 1e-3 && !(d.glazed && v > 0)) /* a sash left open by the user leans into the way */ ? [] : [[d.key, v] as [string, number]] })) }
+  /** How far every door stands open, for the drawing. A shut window to the loggia is left out: the user may have tilted it. */
+  doors(): Map<string, number> { return new Map(this.w.doors.flatMap((d) => { const v = this.open.get(d.key); return v === undefined || (d.glazed && v < 1e-3) ? [] : [[d.key, v] as [string, number]] })) }
 
   private feel(b: Being, min: number) {
     const s = b.phase === 'act' ? b.step : null, h = min / 60, asleep = s?.act === 'sleep' || s?.act === 'nap'

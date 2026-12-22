@@ -12,6 +12,7 @@ import { misplaced, overflowZones, type OverflowZone } from './autofurnish'
 import { Model } from './Models'
 import { FurnOpacity, FurnFinish, HostWall } from './modelKit'
 import { attach, shown, facesWall, wallBehind, wallOfItem } from './lib/cutaway'
+import { isInteractive, isProjectorOn, furnActionLabel, triggerFurnInteract, useFurnInteract } from './lib/furnInteract'
 
 const UNIT_EDGES = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1))
 const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
@@ -433,24 +434,31 @@ function AddWallTool() {
   )
 }
 
-const FurnItem = memo(function FurnItem({ q, on, hov, bad, editable, movable, onHover, onUnhover, onUse }: {
-  q: Furn; on: boolean; hov: boolean; bad: boolean; editable: boolean; movable: boolean
+const FurnItem = memo(function FurnItem({ q, on, hov, bad, editable, movable, live, onHover, onUnhover, onUse }: {
+  q: Furn; on: boolean; hov: boolean; bad: boolean; editable: boolean; movable: boolean; live: boolean
   onHover: (id: string) => void; onUnhover: (id: string) => void; onUse?: (ids: string[]) => void
 }) {
   const c = { ...CATALOG[q.type], ...sizeOf(q) }
   const parts = partBoxes(q)
   const base = CATALOG[q.type], sy = c.h / base.h
-  const stretch = q.type === 'wardrobe' || q.type === 'kitchen' || (q.type === 'vanity' && q.style === 'shelves') || (q.type === 'wc' && q.style === 'wall') ? [1, sy, c.d / base.d] : [c.w / base.w, sy, c.d / base.d]
+  const stretch = q.type === 'contourLight' ? [1, 1, 1] : q.type === 'wardrobe' || q.type === 'kitchen' || (q.type === 'vanity' && q.style === 'shelves') || (q.type === 'wc' && q.style === 'wall') ? [1, sy, c.d / base.d] : [c.w / base.w, sy, c.d / base.d]
+  const canAct = live && isInteractive(q.type)
+  const isActive = useFurnInteract((s) => !!s.active[q.id])
+  const seatedId = useFurnInteract((s) => s.seat?.id ?? null)
+  const hasCockpit = useStore((s) => q.type === 'projectorScreen' && s.furniture.some((f) => f.type === 'simCockpit'))
+  const projectorOn = useFurnInteract((s) => q.type === 'projectorScreen' && useStore.getState().furniture.some((f) => f.type === 'projector' && isProjectorOn(f, !!s.active[f.id])))
+  const projected = q.type === 'projectorScreen' && projectorOn ? (hasCockpit ? 'game' : 'tv') : undefined
+  const hoverLabel = canAct ? furnActionLabel(q, isActive, seatedId) : CATALOG[q.type].label
   const outline = (pad: number, color: string, opacity?: number) => parts.map((b, i) => (
     <lineSegments key={i} position={[b.lx, c.h / 2, b.lz]} scale={[b.w + pad, c.h + pad, b.d + pad]} geometry={UNIT_EDGES} raycast={noRaycast}>
       <lineBasicMaterial color={color} depthTest={false} transparent={opacity !== undefined} opacity={opacity ?? 1} />
     </lineSegments>
   ))
   return (
-    <group ref={attach(on ? null : wallOfItem(q), 'on')} userData={{ furnId: q.id, passRay: q.type === 'curtains' /* interact.ts looks past it */ }} position={[q.x, q.y ?? 0, q.z]} rotation={[0, q.rot, 0]}
-      onClick={onUse ? (e) => { if (e.delta > 5 || !shown(e.eventObject)) return; e.stopPropagation(); onUse(hitFurnIds(e.intersections)) } : undefined}
-      onPointerOver={editable ? (e) => { if (!shown(e.eventObject) || givesWay(q, e.intersections)) return; e.stopPropagation(); onHover(q.id) } : undefined}
-      onPointerOut={editable ? (e) => { e.stopPropagation(); onUnhover(q.id) } : undefined}
+    <group ref={attach(on ? null : wallOfItem(q), 'on')} userData={{ furnId: q.id, passRay: q.type === 'curtains' /* interact.ts looks past it */, ...(isInteractive(q.type) ? { interact: { type: 'furn', furnId: q.id } } : {}) }} position={[q.x, q.y ?? 0, q.z]} rotation={[0, q.rot, 0]}
+      onPointerOver={editable || canAct ? (e) => { if (!shown(e.eventObject) || (editable && givesWay(q, e.intersections))) return; e.stopPropagation(); onHover(q.id) } : undefined}
+      onPointerOut={editable || canAct ? (e) => { e.stopPropagation(); onUnhover(q.id) } : undefined}
+      onClick={onUse ? (e) => { if (e.delta > 5 || !shown(e.eventObject)) return; e.stopPropagation(); onUse(hitFurnIds(e.intersections)) } : canAct ? (e) => { if (e.delta > 5 || !shown(e.eventObject)) return; e.stopPropagation(); triggerFurnInteract(q, false) } : undefined}
       onPointerDown={editable ? (e) => {
         if (!shown(e.eventObject) || givesWay(q, e.intersections)) return // hidden together with its wall (lib/cutaway.ts), or a curtain in front of something
         e.stopPropagation()
@@ -485,17 +493,19 @@ const FurnItem = memo(function FurnItem({ q, on, hov, bad, editable, movable, on
       <group scale={stretch as [number, number, number]} rotation={[0, facesWall(q) ? Math.PI : 0, 0]}>
         <FurnFinish.Provider value={q.finish}>
           <HostWall.Provider value={q.type === 'kitchen' || q.type === 'vanity' ? wallBehind(q) : null}>
-          <Model type={q.type} color={q.color ?? c.color} w={q.w} h={q.h} low={q.low} style={q.style} />
+          <Model type={q.type} color={q.color ?? c.color} w={q.w} d={q.d} h={q.h} low={q.low} style={q.style} open={isActive} projected={projected} />
           </HostWall.Provider>
         </FurnFinish.Provider>
       </group>
       {bad && !on && outline(0.004, '#e5222b')}
       {hov && (
         <>
-          {outline(0.006, '#2563eb', 0.9)}
-          <Html position={[0, c.h + 0.16, 0]} center zIndexRange={[8, 0]} style={{ pointerEvents: 'none' }}>
-            <div className="lbl hover">{CATALOG[q.type].label}</div>
-          </Html>
+          {editable && outline(0.006, '#2563eb', 0.9)}
+          {hoverLabel && (
+            <Html position={[0, c.h + 0.16, 0]} center zIndexRange={[8, 0]} style={{ pointerEvents: 'none' }}>
+              <div className="lbl hover">{hoverLabel}</div>
+            </Html>
+          )}
         </>
       )}
       {on && outline(0.008, '#ff8a00')}
@@ -540,6 +550,8 @@ export const Furniture = memo(function Furniture({ editable, movable = false, sh
   const nodes = useStore((s) => s.nodes)
   const custom = useStore((s) => s.customWalls)
   const doorState = useStore((s) => s.doorState)
+  const mode = useStore((s) => s.mode)
+  const live = !editable && (mode === 'view' || mode === 'sun' || mode === 'wifi' || mode === 'climate')
   const [hovered, setHovered] = useState<string | null>(null)
   const deferredFurn = useDeferredValue(furniture)
 
@@ -573,11 +585,11 @@ export const Furniture = memo(function Furniture({ editable, movable = false, sh
   const onHover = useCallback((id: string) => setHovered(id), [])
   const onUnhover = useCallback((id: string) => setHovered((h) => (h === id ? null : h)), [])
 
-  const activeHover = editable ? hovered : null
+  const activeHover = editable || live ? hovered : null
   useEffect(() => {
-    document.body.style.cursor = !editable ? '' : draggingFurn ? 'grabbing' : activeHover ? (movable ? 'grab' : 'pointer') : ''
+    document.body.style.cursor = !(editable || live) ? '' : draggingFurn ? 'grabbing' : activeHover ? (movable ? 'grab' : 'pointer') : ''
     return () => { document.body.style.cursor = '' }
-  }, [editable, activeHover, movable, draggingFurn])
+  }, [editable, live, activeHover, movable, draggingFurn])
 
   return (
     <FurnOpacity.Provider value={opacity}>
@@ -587,10 +599,11 @@ export const Furniture = memo(function Furniture({ editable, movable = false, sh
           key={q.id}
           q={q}
           on={editable && sel === q.id}
-          hov={editable && hovered === q.id && sel !== q.id && !draggingFurn}
+          hov={(editable || live) && hovered === q.id && sel !== q.id && !draggingFurn}
           bad={badIds.has(q.id)}
           editable={editable}
           movable={movable}
+          live={live}
           onHover={onHover}
           onUnhover={onUnhover}
           onUse={onUse}

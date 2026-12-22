@@ -54,7 +54,7 @@ const textOf = (b: Being) => (!b.step ? 'thinking' : b.phase === 'queue' ? 'wait
 /** Keeps the simulation in step with the flat. A change of walls or furniture keeps the people; another flat has its own. */
 export function useLifeWorld(): World {
   const nodes = useStore((s) => s.nodes), customWalls = useStore((s) => s.customWalls), furniture = useStore((s) => s.furniture), openings = useStore((s) => s.openings), kinds = useStore((s) => s.roomKinds), flatId = useStore((s) => s.flatId), home = useLife((s) => s.homes[flatId])
-  const leaves = useStore((s) => Object.entries(s.doorState).map(([k, d]) => k + (d.hinge ?? '') + (d.swing ?? '') + (d.slide ? 's' : '')).join()) // not whether they are open
+  const leaves = useStore((s) => Object.entries(s.doorState).map(([k, d]) => k + (d.hinge ?? '') + (d.swing ?? '') + (d.slide ? 's' : '') + (d.roto ? 'r' : '')).join()) // not whether they are open
   const w = useMemo(() => { void openings; void flatId; void leaves; return buildWorld({ nodes, customWalls, furniture, kind: (id) => { const r = rooms.find((q) => q.id === id); return kinds[id] ?? (r ? defaultKind(r) : 'none') } }) }, [nodes, customWalls, furniture, openings, kinds, flatId, leaves])
   useEffect(() => {
     const list = home ?? defaultHousehold(w, seeded(flatId))

@@ -14,14 +14,14 @@ const GROUPS: [string, FType[]][] = [
   ['Storage & hallway', ['bookcase', 'cubeShelf', 'wallCabinet', 'shoeCabinet', 'coatRack', 'shelf', 'drawerUnit']],
   ['Bathroom & laundry', ['bathtub', 'shower', 'wc', 'vanity', 'bathCabinet', 'mirror', 'towelWarmer', 'boiler', 'washer', 'dryer', 'washerDryer', 'laundryBasket']],
   ['Office & sport', ['desk', 'cornerDesk', 'gamingDesk', 'officeChair', 'gamingChair', 'simCockpit', 'treadmill', 'exerciseBike', 'yogaMat']],
-  ['Lighting', ['floorLamp', 'tableLamp', 'pendantLight', 'wallLamp']],
+  ['Lighting', ['floorLamp', 'tableLamp', 'pendantLight', 'wallLamp', 'contourLight']],
   ['Decor & textiles', ['plant', 'flowers', 'floorVase', 'decor', 'painting', 'gallery', 'wallPanel', 'wallClock', 'floorMirror', 'curtains']],
   ['Climate', ['ac', 'radiator', 'fan']],
 ]
 
 const cm = (x: number) => Math.round(x * 100)
 const ON_TABLE = new Set<FType>(['flowers', 'tableLamp', 'decor'])
-const placeText = (t: FType) => !CATALOG[t].wallMounted ? '' : ON_TABLE.has(t) ? ' · lift it onto a table or shelf' : t === 'pendantLight' ? ' · hangs from the ceiling' : t === 'projector' ? ' · ceiling or table' : t === 'projectorScreen' ? ' · ceiling or wall' : t === 'wallCabinet' ? ' · hangs under the ceiling' : ' · on the wall'
+const placeText = (t: FType) => !CATALOG[t].wallMounted ? '' : ON_TABLE.has(t) ? ' · lift it onto a table or shelf' : t === 'pendantLight' ? ' · hangs from the ceiling' : t === 'projector' ? ' · ceiling or table' : t === 'projectorScreen' || t === 'contourLight' ? ' · ceiling or wall' : t === 'wallCabinet' ? ' · hangs under the ceiling' : ' · on the wall'
 const sizeText = (t: FType) => { const c = CATALOG[t]; return t === 'roundTable' ? `Ø${cm(c.w)} cm, ${cm(c.h)} cm high` : `${cm(c.w)} × ${cm(c.d)} × ${cm(c.h)} cm` }
 
 function Thumb({ type, style, big }: { type: FType; style?: string; big?: boolean }) {

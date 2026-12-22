@@ -1,6 +1,6 @@
 // Rule-based furnishing. Everything works in metres on the *clear* room outline (wall thickness already removed),
 // so nothing can end up inside a wall. Items shrink step by step (sizes lists) until they fit.
-import { rooms, walls as baseWalls, insetRoom, openingsOf, areaM2, flat, PX_PER_M, doorSwing, isSliding, type Pt, type Wall, type Room, type Opening } from './plan'
+import { rooms, walls as baseWalls, insetRoom, openingsOf, areaM2, flat, PX_PER_M, doorSwing, isSliding, isRoto, type Pt, type Wall, type Room, type Opening } from './plan'
 import { CATALOG, PRESETS, sizeOf, partBoxes, type FType, type Furn } from './catalog'
 import { DEFAULT_CRITERIA, type Criteria } from './criteria'
 
@@ -116,8 +116,10 @@ function doorOBB(w: Wall, o: Opening, nodes: Record<string, Pt>): OBB | null {
   const lw = Math.max(0.35, (b - a) - 0.07) // exact door leaf width (frame takes 3.5 cm per side)
   const hx = (b - a) / 2 // exact doorway opening half-width (no extra sideways overhang)
   const mid = (a + b) / 2
-  const backOut = ht + 0.04 // 4 cm threshold clearance on the non-swing side so items cannot block the doorway
-  const swingOut = isSliding(w, o) ? ht + 0.06 : Math.max(ht + 0.06, lw) // exact 90° leaf reach on the swing side
+  const roto = isRoto(w, o) && !isSliding(w, o)
+  const rotoOut = Math.max(ht + 0.06, lw / 2 + 0.02)
+  const backOut = roto ? rotoOut : ht + 0.04 // 4 cm threshold clearance on the non-swing side (or half-leaf for roto)
+  const swingOut = isSliding(w, o) ? ht + 0.06 : roto ? rotoOut : Math.max(ht + 0.06, lw) // exact 90° leaf reach on the swing side
   const off = sg * (swingOut - backOut) / 2
   const hz = (swingOut + backOut) / 2
   return { c: [A[0] + u[0] * mid + v[0] * off, A[1] + u[1] * mid + v[1] * off], ax: u, az: v, hx, hz }
@@ -224,9 +226,9 @@ function wallCands(ctx: Ctx, w: number, d: number): Cand[] {
 /** dining tables (rectangular or round): chairs tuck under them */
 const isTable = (t: FType) => t === 'diningTable' || t === 'roundTable'
 /** Lies under or behind other things: overlapping them is fine. */
-const THIN = new Set<FType>(['rug', 'wallPanel', 'curtains', 'projectorScreen', 'projector'])
+const THIN = new Set<FType>(['rug', 'wallPanel', 'curtains', 'projectorScreen', 'projector', 'contourLight'])
 /** Soft things that never block a door. */
-const SOFT = new Set<FType>(['rug', 'curtains', 'projectorScreen', 'projector'])
+const SOFT = new Set<FType>(['rug', 'curtains', 'projectorScreen', 'projector', 'contourLight'])
 const isDesk = (t: FType) => t === 'desk' || t === 'gamingDesk' || t === 'cornerDesk'
 const under = (c: FType, t: FType) => (c === 'chair' && isTable(t)) || ((c === 'officeChair' || c === 'gamingChair') && isDesk(t))
 /** A chair pushed under its table or desk: the two may overlap. */
@@ -1321,7 +1323,7 @@ export function probePin(type: FType, pin: Pt, furn: Furn[], nodes: Record<strin
   const gone = new Set(furn.filter((f) => f.type === type).map((f) => f.id))
   const others = furn.filter((f) => !gone.has(f.id) && !(f.group && gone.has(f.group)))
   for (const g of others) {
-    if (g.type === 'curtains' || g.type === 'projectorScreen' || g.type === 'projector') continue // nothing has to make room for them
+    if (g.type === 'curtains' || g.type === 'projectorScreen' || g.type === 'projector' || g.type === 'contourLight') continue // nothing has to make room for them
     const gs = sizeOf(g), o = mk(g.x, g.z, g.rot, gs.w, gs.d)
     if ((g.y ?? 0) > 0.3) ctx.shelves.push(o); else ctx.placed.push({ o, h: gs.h })
   }

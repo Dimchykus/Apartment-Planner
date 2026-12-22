@@ -114,7 +114,7 @@ export function buildRenderData(options: RenderOptions) {
         kind: o.kind, wall: w.id, cx: r4(m(A[0] + ux * mid)), cz: r4(m(A[1] + uy * mid)), ang: r4(Math.atan2(uy, ux)),
         width: r4(m(o.to - o.from)), sill: o.sill, top: o.top, thick: r4(m(w.thick)),
         state: cfg?.state ?? (w.thick / PX_PER_M >= 0.21 ? 0 : 1), hinge: cfg?.hinge ?? 'a',
-        swing: doorSwing(w, o, nodes, s.doorState), slide: !!cfg?.slide, glass: !!o.glass, rail: !!o.rail,
+        swing: doorSwing(w, o, nodes, s.doorState), slide: !!cfg?.slide, roto: !!cfg?.roto, glass: !!o.glass, rail: !!o.rail,
       }
     })
   })

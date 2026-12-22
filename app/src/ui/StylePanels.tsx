@@ -136,7 +136,16 @@ export function SelectedOpeningCard() {
           <button className="btn sm" onClick={() => s.setDoor(key, { swing: (doorSwing(w, o, s.nodes, s.doorState) === 1 ? -1 : 1) })}>⤾ Change opening side</button>
         </div>
       )}
-      {o.kind === 'door' && <label className="check"><input type="checkbox" checked={!!door?.slide} onChange={(e) => s.setDoor(key, { slide: e.target.checked })} /> sliding door (runs along the wall)</label>}
+      {o.kind === 'door' && (
+        <>
+          <div className="lbl-row"><span>Door mechanism</span></div>
+          <div className="seg">
+            <button className={!door?.slide && !door?.roto ? 'on' : ''} onClick={() => s.setDoor(key, { slide: false, roto: false })}>Hinged</button>
+            <button className={door?.roto && !door?.slide ? 'on' : ''} onClick={() => s.setDoor(key, { slide: false, roto: true })}>Roto</button>
+            <button className={door?.slide ? 'on' : ''} onClick={() => s.setDoor(key, { slide: true, roto: false })}>Sliding</button>
+          </div>
+        </>
+      )}
       {o.kind === 'window' && <label className="check"><input type="checkbox" checked={!!o.rail} onChange={(e) => s.setRail(w.id, e.target.checked)} /> open balcony side (railing, no glass)</label>}
       {!o.rail && (<>
       <label className="slider">Width {cm((o.to - o.from) / PX_PER_M)} cm
@@ -184,11 +193,13 @@ export function OpeningsList() {
           const idx = op.i ?? 0
           const active = sel?.wall === wl.id && sel.i === idx
           const lbl = op.rail ? 'Railing' : op.kind === 'door' ? (op.glass ? 'Glazed door' : 'Door') : op.sill <= 0.3 && op.top >= 2.2 ? 'Panoramic' : 'Window'
+          const dCfg = op.kind === 'door' ? s.doorState[doorKey(wl.id, idx)] : undefined
+          const mech = dCfg?.slide ? ' · sliding' : dCfg?.roto ? ' · roto' : ''
           return (
             <div key={wl.id + ':' + idx} className={'flat' + (active ? ' on' : '')}>
               <button className="flat-main" onClick={() => { s.select(null); s.selectOpening({ wall: wl.id, i: idx }) }}>
                 <b>{lbl} · {cm((op.to - op.from) / PX_PER_M)}×{cm(op.top - op.sill)} cm</b>
-                <small>wall {wl.id}{op.kind === 'window' ? ` · sill ${cm(op.sill)} cm` : ''}</small>
+                <small>wall {wl.id}{mech}{op.kind === 'window' ? ` · sill ${cm(op.sill)} cm` : ''}</small>
               </button>
               <div className="flat-act">
                 <button className="ibtn danger" title="Remove" onClick={() => s.removeOpening(wl.id, idx)}><Icon n="trash" size={14} /></button>
