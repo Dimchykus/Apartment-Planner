@@ -14,6 +14,10 @@ function load(): AISettings {
   } catch { return { ...DEFAULT_AI } }
 }
 
+/** Has the local AI ever worked here? Only then may the app look for it by itself: browsers ask the visitor for permission when a site calls localhost. */
+const USED = 'planner-ai-used'
+export const aiKnown = (): boolean => { try { return localStorage.getItem(USED) === '1' } catch { return false } }
+
 type AIState = {
   settings: AISettings
   models: string[]
@@ -63,6 +67,7 @@ export const useAI = create<AIState>((set, get) => ({
       const best = pickModel(d.models)
       if (best !== get().settings.model) { get().patch({ model: best, auto: true }); d = await diagnose(get().settings) }
     }
+    if (d.ready) { try { localStorage.setItem(USED, '1') } catch { /* asked again next time */ } }
     set({ diag: d, models: d.models, connected: d.running && d.steps[1].ok === true, checking: false, error: '' })
     if (d.running && d.steps[1].ok === true) { try { set({ sizes: Object.fromEntries((await listModelInfo(get().settings.url)).map((m) => [m.name, m.size])) }) } catch { /* sizes are optional */ } }
   },

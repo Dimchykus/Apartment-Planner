@@ -3,7 +3,7 @@ import { buildFlat, loadUserFlats, readUserFlats, writeUserFlats, type UserFlat 
 import { EXAMPLE_FLATS } from '../scripts/fixtures/exampleFlats'
 import image48 from './assets/flat48.jpg?inline'
 import data48 from './assets/flat48.json'
-import image29 from './assets/plan2.png?inline'
+import image29 from './assets/flat29.jpg?inline'
 import data29 from './assets/flat29.json'
 
 /** The flats the app ships with. They are put into "My flats" on the first start (so they can be edited like any other). */

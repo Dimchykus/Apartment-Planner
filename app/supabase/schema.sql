@@ -1,4 +1,4 @@
--- Flat Planner · online mod. Run once in the Supabase SQL editor.
+-- Flat Planner · online mod. Run once in the Supabase SQL editor, then run production.sql.
 create table if not exists public.flats (
   id          uuid primary key default gen_random_uuid(),
   owner       uuid not null default auth.uid() references auth.users(id) on delete cascade,
@@ -116,7 +116,8 @@ end $$;
 grant execute on function public.check_flat_password(uuid, text), public.set_flat_password(uuid, text), public.edit_flat(uuid, text, json, timestamptz) to anon, authenticated;
 
 -- ───────── sign-up without e-mail confirmation ─────────
--- The app creates accounts with this function (the e-mail counts as confirmed at once) and then signs in with the password.
+-- NOT USED ANY MORE: production.sql closes this function, the app signs people up with the normal sign-up of Supabase and a letter.
+-- The app created accounts with this function (the e-mail counts as confirmed at once) and then signs in with the password.
 -- Nobody gets a letter. (Alternative: switch "Confirm email" off in the dashboard and use the plain sign-up.)
 create or replace function public.register_user(p_email text, p_password text) returns text
 language plpgsql security definer set search_path = public, auth, extensions as $$

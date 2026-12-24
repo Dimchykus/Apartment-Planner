@@ -58,7 +58,7 @@
       <code id="splash-detail" hidden></code>
       <div class="actions" id="splash-actions" hidden></div>
     </div>
-    <noscript><style>#splash-bar { display: none }</style><p style="position: fixed; bottom: 24px; left: 0; right: 0; z-index: 1001; text-align: center">Flat Planner needs JavaScript. Please switch it on and reload the page.</p></noscript>
+    <noscript><style>#splash-bar { display: none }</style><p style="position: fixed; bottom: 24px; left: 0; right: 0; z-index: 1001; text-align: center">Flat Planner needs JavaScript. Please switch it on and reload the page. <a href="/about.html">What it does</a></p></noscript>
     <script>
       // Plain script on purpose: it has to work when the app itself could not be downloaded or started.
       (function () {
@@ -99,6 +99,7 @@
           if (detail) { $('splash-detail').textContent = detail; $('splash-detail').hidden = false }
           button('Reload', function () { location.reload() }, true)
           try { if (localStorage.getItem('planner-v2') || localStorage.getItem('planner-user-flats-v1')) button('Download backup', backup) } catch (e) { /* storage is blocked */ }
+          if (window.__feedbackUrl) button('Report the problem', function () { window.open(window.__feedbackUrl, '_blank', 'noopener') })
           $('splash-actions').hidden = false
         }
         // errors before the app is on the screen (afterwards the error boundary takes over)

@@ -158,6 +158,8 @@ type UI = {
   setAiModal: (v: boolean) => void
   flatsVersion: number            // bumped whenever the flat list changes
   toast: string | null
+  /** The browser refused to store the flats (full or blocked): StorageAlert says so until a save works again. */
+  saveFailed: boolean
   setMenuOpen: (v: boolean) => void
   setSheetFull: (v: boolean) => void
   setTheme: (t: Theme) => void
@@ -261,6 +263,7 @@ export const useUI = create<UI>((set, get) => ({
   setAiModal: (aiModal) => set({ aiModal }),
   flatsVersion: 0,
   toast: crashed ? 'Graphics were set back to Performance: the last mode was too heavy for this device.' : null,
+  saveFailed: false,
   setMenuOpen: (menuOpen) => set({ menuOpen }),
   setSheetFull: (sheetFull) => set({ sheetFull }),
   setTheme: (theme) => set({ theme }),

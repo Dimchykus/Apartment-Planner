@@ -1,32 +1,59 @@
 import { useCallback, useEffect, useState } from 'react'
+import type * as React from 'react'
 import { FLATS } from '../flats'
 import { isOnlineFlat, useStore } from '../store'
 import { useUI } from './uiStore'
 import { Icon } from './Icon'
 import { isUserFlat } from '../lib/libraryActions'
-import { canEdit, closeOnline, copyOnline, discardChanges, initAuth, listMine, listPublic, onlineConfigured, openOnline, publish, publishedAs, refreshOnline, renameOnline, saveToServer, setAccess, signIn, signOut, signUp, unpublish, useOnline, type Listed } from '../lib/online'
+import { canEdit, closeOnline, copyOnline, deleteAccount, discardChanges, explain, initAuth, listMine, listPublic, onlineConfigured, openOnline, publish, publishedAs, refreshOnline, renameOnline, reportFlat, saveToServer, sendReset, setAccess, setPassword, signIn, signOut, signUp, unpublish, useOnline, type Listed } from '../lib/online'
 
 const when = (iso: string) => new Date(iso).toLocaleDateString()
 const useUser = () => { useEffect(() => { initAuth() }, []); return useOnline((s) => s.user) }
 
-/** Sign in or create an account with an e-mail and a password: no letters to wait for. */
+type AuthView = 'in' | 'up' | 'forgot'
+/** Sign in, create an account (the address is confirmed by a letter) or ask for a letter to choose a new password. */
 export function AuthForm() {
   const toast = useUI((u) => u.showToast)
-  const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [create, setCreate] = useState(false), [busy, setBusy] = useState(false)
-  const ok = /.+@.+\..+/.test(email) && pw.length >= 6
+  const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [view, setView] = useState<AuthView>('in'), [busy, setBusy] = useState(false), [sent, setSent] = useState('')
+  const ok = /.+@.+\..+/.test(email) && (view === 'forgot' || pw.length >= (view === 'up' ? 8 : 6))
+  const show = (v: AuthView) => (e: React.MouseEvent) => { e.preventDefault(); setView(v); setSent('') }
   const go = async () => {
-    setBusy(true)
-    const e = create ? await signUp(email.trim(), pw) : await signIn(email.trim(), pw)
+    setBusy(true); setSent('')
+    const at = email.trim()
+    if (view === 'in') { const e = await signIn(at, pw); if (e) toast(e) }
+    else if (view === 'forgot') { const e = await sendReset(at); if (e) toast(e); else setSent('If ' + at + ' has an account, a letter with a link is on its way.') }
+    else {
+      const r = await signUp(at, pw)
+      if (r === 'confirm') setSent('We sent a letter to ' + at + '. Open the link in it to finish. No letter? Look in spam, or sign in if you already have an account.')
+      else if (r) toast(r.error)
+    }
     setBusy(false)
-    if (e) toast(e)
   }
+  const enter = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && ok && !busy) go() }
   return (
     <div className="on-form">
-      <small className="muted">To publish a flat you need an account. Looking at public flats needs none.</small>
-      <input type="email" autoComplete="email" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
-      <input type="password" autoComplete={create ? 'new-password' : 'current-password'} placeholder="Password (6+ characters)" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ok && go()} />
-      <button className="btn primary wide" disabled={busy || !ok} onClick={go}>{create ? 'Create account' : 'Sign in'}</button>
-      <small className="muted">{create ? 'Have an account? ' : 'New here? '}<a href="#" onClick={(e) => { e.preventDefault(); setCreate(!create) }}>{create ? 'Sign in' : 'Create an account'}</a></small>
+      <small className="muted">{view === 'forgot' ? 'We will send you a link to choose a new password.' : 'To publish a flat you need an account. Looking at public flats needs none.'}</small>
+      <input type="email" autoComplete="email" placeholder="E-mail" aria-label="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={enter} />
+      {view !== 'forgot' && <input type="password" autoComplete={view === 'up' ? 'new-password' : 'current-password'} placeholder={view === 'up' ? 'Password (8+ characters)' : 'Password'} aria-label="Password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={enter} />}
+      <button className="btn primary wide" disabled={busy || !ok} onClick={go}>{view === 'up' ? 'Create account' : view === 'forgot' ? 'Send the link' : 'Sign in'}</button>
+      {sent && <p className="hint" role="status">{sent}</p>}
+      <small className="muted">
+        {view === 'in' ? <><a href="#" onClick={show('up')}>Create an account</a> · <a href="#" onClick={show('forgot')}>Forgot the password?</a></> : <a href="#" onClick={show('in')}>Back to sign in</a>}
+      </small>
+    </div>
+  )
+}
+
+/** Opened from the "new password" letter. */
+function NewPassword() {
+  const toast = useUI((u) => u.showToast)
+  const [pw, setPw] = useState(''), [busy, setBusy] = useState(false)
+  const go = async () => { setBusy(true); const e = await setPassword(pw); setBusy(false); toast(e ?? 'The new password is saved.') }
+  return (
+    <div className="on-form">
+      <small className="muted">Choose a new password.</small>
+      <input type="password" autoComplete="new-password" placeholder="New password (8+ characters)" aria-label="New password" value={pw} onChange={(e) => setPw(e.target.value)} />
+      <button className="btn primary wide" disabled={busy || pw.length < 8} onClick={go}>Save the password</button>
     </div>
   )
 }
@@ -43,8 +70,8 @@ export function Publish({ onDone, flat }: { onDone: () => void; flat?: string })
   const def = FLATS.find((f) => f.id === id)
   const again = !!publishedAs(id)
   const go = async () => {
-    setBusy(true); localStorage.setItem('planner-author', author)
-    const e = await publish(id, { title: title || def?.name.replace(/ · .*$/, '') || 'Flat', author, isPublic: pub, allowCopy: copy })
+    setBusy(true); try { localStorage.setItem('planner-author', author) } catch { /* typed again next time */ }
+    const e = await publish(id, { title: title || def?.name.replace(/ · .*$/, '') || 'Flat', author, isPublic: pub, allowCopy: copy }).catch(explain)
     setBusy(false)
     if (e) toast(e); else { toast(again ? 'Updated online.' : 'Published.'); onDone() }
   }
@@ -65,8 +92,9 @@ export function Publish({ onDone, flat }: { onDone: () => void; flat?: string })
 export function OnlinePanel() {
   const toast = useUI((u) => u.showToast)
   const user = useUser()
+  const recovering = useOnline((s) => s.recovering)
   const [mine, setMine] = useState<Listed[]>([]), [publishing, setPublishing] = useState(false)
-  const refresh = useCallback(async () => { try { setMine(await listMine()) } catch (e) { toast(e instanceof Error ? e.message : 'Could not load.') } }, [toast])
+  const refresh = useCallback(async () => { try { setMine(await listMine()) } catch (e) { toast(explain(e)) } }, [toast])
   useEffect(() => { if (onlineConfigured && user) refresh() }, [refresh, user])
 
   if (!onlineConfigured) return <p className="hint">Online is not set up: put <b>VITE_SUPABASE_URL</b> and <b>VITE_SUPABASE_ANON_KEY</b> in <b>app/.env.local</b> and restart (see <b>supabase/schema.sql</b>).</p>
@@ -74,7 +102,7 @@ export function OnlinePanel() {
   return (<>
     <div className="sel">
       <b>My published flats</b>
-      {!user ? <AuthForm /> : (<>
+      {!user ? <AuthForm /> : recovering ? <NewPassword /> : (<>
         <small className="muted">{user.email} · <a href="#" onClick={(e) => { e.preventDefault(); signOut() }}>Sign out</a></small>
         <div className="on-list">
           {mine.map((g) => (
@@ -91,6 +119,11 @@ export function OnlinePanel() {
           ))}
         </div>
         {publishing ? <Publish onDone={() => { setPublishing(false); refresh() }} /> : <button className="btn primary wide" onClick={() => setPublishing(true)}><Icon n="upload" size={15} /> Publish a flat</button>}
+        <small className="muted"><a href="#" onClick={async (e) => {
+          e.preventDefault()
+          if (!confirm('Delete the account ' + user.email + ' and everything published with it? The flats in this browser stay. This cannot be undone.')) return
+          toast(await deleteAccount() ?? 'The account is deleted.')
+        }}>Delete my account</a></small>
       </>)}
     </div>
   </>)
@@ -101,7 +134,7 @@ export function PublicFlats() {
   const toast = useUI((u) => u.showToast)
   const user = useUser(), busy = useOnline((s) => s.busy), opened = useOnline((s) => s.meta)
   const [list, setList] = useState<Listed[] | null>(null), [q, setQ] = useState('')
-  const load = useCallback(async () => { try { setList(await listPublic()) } catch (e) { toast(e instanceof Error ? e.message : 'Could not load Public flats.'); setList([]) } }, [toast])
+  const load = useCallback(async () => { try { setList(await listPublic()) } catch (e) { toast(explain(e)); setList([]) } }, [toast])
   useEffect(() => { load() }, [load])
   const shown = (list ?? []).filter((g) => (g.title + ' ' + g.owner_name).toLowerCase().includes(q.trim().toLowerCase()))
   return (<>
@@ -119,6 +152,7 @@ export function PublicFlats() {
               <button key={fid} className="btn sm" disabled={busy} title="Load the author's latest version" onClick={async () => { const r = await refreshOnline(fid); toast(typeof r === 'object' ? r.error : r === 'updated' ? 'Updated to the latest version.' : 'You have the latest version.') }}>Update</button>
             ))}
             {g.allow_copy && <button className="btn sm" title="Make your own copy that you can edit" onClick={async () => { const e = await copyOnline(g.id, true); toast(e ?? 'Copied to My flats: it is yours now.') }}>Copy</button>}
+            {g.owner !== user?.id && <button className="btn sm" title="Tell us that this flat should not be here" onClick={async () => { const why = prompt('What is wrong with "' + g.title + '"?'); if (why?.trim()) toast(await reportFlat(g.id, why) ?? 'Thank you, we will look at it.') }}>Report</button>}
           </div>
         </div>
       ))}

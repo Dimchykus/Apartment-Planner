@@ -175,6 +175,8 @@ export type FlatDef = {
   id: string; name: string; image: string; imgW: number; imgH: number; pxPerM: number
   nodes: Record<string, Pt>; walls: Wall[]; rooms: Room[]; editable: Record<string, Editable>
   statedTotal: number
+  /** Floor area worked out from the walls (loggia counted half), for flats without the developer's figures. */
+  netTotal?: number
   start: { pos: Pt; look: Pt } // walking start / look-at, px
   furniture: import('./store').Furn[]
   /** Where the developer's plan draws main items (px). Auto-furnish keeps them there, fitted to the rooms. */

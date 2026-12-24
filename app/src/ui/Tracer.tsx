@@ -8,7 +8,7 @@ import {
 import { getUserFlat, saveUserFlat, bakeAppEdits } from '../lib/libraryActions'
 import { detectPlan, type Detected } from '../lib/detect'
 import { attachOpenings, reattach, moveNodes, mergeNodes, nodeNear, alignTo, pruneNodes, resizeRoom, type Attach } from '../lib/traceEdit'
-import { useAI } from '../ai/aiStore'
+import { aiKnown, useAI } from '../ai/aiStore'
 import { aiReviewOpenings, aiFindFlat, pickVisionModel } from '../ai/visionPlan'
 import type { FType } from '../catalog'
 import type { Pt } from '../plan'
@@ -355,16 +355,16 @@ export function Tracer() {
       let box: [number, number, number, number] | undefined
       try { box = await aiFindFlat(ai.settings, visionModel, rec.image, rec.imgW, rec.imgH) } catch (e) { if (e instanceof DOMException && e.name === 'AbortError') throw e }
       const d = await detectPlan(rec.image, rec.imgW, rec.imgH, t.pxPerM, box)
-      if (d.walls.length < 3) { setErr('Even with the AI marking the flat, no walls could be read from this picture Draw them with the Draw tool.'); return }
+      if (d.walls.length < 3) { setErr('Even with the AI marking the flat, no walls could be read from this picture. Draw them with the Draw tool.'); return }
       applyWalls(d, box ? `AI found the flat; read ${d.walls.length} wall pieces inside it. Fix what is off.` : `AI did not find the flat, so the whole picture was read: ${d.walls.length} wall pieces.`)
     } catch (e) { setErr(e instanceof Error && e.name === 'AbortError' ? 'The AI took too long.' : 'AI failed: ' + (e instanceof Error ? e.message : String(e))) } finally { setDetBusy('') }
   }
   useEffect(() => {
     if (!rec.image || !t.pxPerM) return
-    if (step === 'walls' && ai.connected === null) ai.refreshModels()
+    if (step === 'walls' && ai.connected === null && aiKnown()) ai.refreshModels()
     if (step === 'walls' && !traceRef.current.walls.length && !tried.current.walls) { tried.current.walls = true; autoWalls() }
     if (step === 'openings' && !traceRef.current.openings.length && traceRef.current.walls.length && !tried.current.openings) { tried.current.openings = true; autoOpenings() }
-    if (step === 'openings' && ai.connected === null) ai.refreshModels()
+    if (step === 'openings' && ai.connected === null && aiKnown()) ai.refreshModels()
   }, [step]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── actions

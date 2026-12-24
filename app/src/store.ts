@@ -160,7 +160,16 @@ function persist(current: string) {
     if (changed) localStorage.setItem(ONLINE_MONEY_KEY, JSON.stringify(om))
   } catch { /* ignore */ }
   const flats = Object.fromEntries(Object.entries(save.flats ?? {}).filter(([id]) => !isOnlineFlat(id)))
-  try { localStorage.setItem(KEY, JSON.stringify({ current: isOnlineFlat(current) ? undefined : current, flats })) } catch { /* ignore */ }
+  lastSave = JSON.stringify({ current: isOnlineFlat(current) ? undefined : current, flats })
+  let failed = false
+  try { localStorage.setItem(KEY, lastSave) } catch { failed = true }
+  if (useUI.getState().saveFailed !== failed) useUI.setState({ saveFailed: failed })
+}
+let lastSave: string | null = null
+/** All layouts as they are now, also when the browser could not store them: what a backup has to contain. */
+export function layoutsJson(): string {
+  if (saveTimer) flushSave()
+  return lastSave ?? localStorage.getItem(KEY) ?? '{}'
 }
 
 function loadSave(): Save {

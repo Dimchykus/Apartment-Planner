@@ -1,8 +1,9 @@
-// Example flats used by the tests and the model benchmark; the app itself no longer ships them.
+// Example flats used by the tests and the model benchmark. The app knows them only for browsers that still have edits of them,
+// so their pictures are separate files (no ?inline): nobody else downloads them.
 import type { FlatDef, Opening, Wall, Room } from '../../src/plan'
-import plan1 from '../../src/assets/plan1.png?inline'
-import plan2 from '../../src/assets/plan2.png?inline'
-import plan3 from '../../src/assets/plan3.png?inline'
+import plan1 from '../../src/assets/plan1.png'
+import plan2 from '../../src/assets/plan2.png'
+import plan3 from '../../src/assets/plan3.png'
 
 const win = (from: number, to: number, sill = 0.9, top = 2.1, end?: 'b'): Opening => ({ from, to, sill, top, kind: 'window', end })
 const door = (from: number, to: number, top = 2.1, end?: 'b'): Opening => ({ from, to, sill: 0, top, kind: 'door', end })

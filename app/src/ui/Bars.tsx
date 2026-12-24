@@ -7,6 +7,7 @@ import { FLATS } from '../flats'
 import { resetTouchInput } from './touch'
 import { MODS } from './mods'
 import { useLocked } from '../lib/online'
+import { FEEDBACK_URL } from '../lib/feedback'
 
 export function takeScreenshot() {
   const c = document.querySelector('canvas')
@@ -180,15 +181,15 @@ export function Help() {
       <div className="modal-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Help">
         <button className="ibtn modal-x" onClick={() => u.setHelp(false)} aria-label="Close"><Icon n="x" /></button>
         <h2>Welcome to Flat Planner</h2>
-        <p className="lead">See a flat in 3D before you buy it: walk through it, move walls, try furniture and layouts.</p>
+        <p className="lead">See your flat in 3D before you move in: walk through it, try furniture, plan wiring and budget.</p>
         <div className="steps3">
-          <div><b>1</b><h4>Look</h4><p>{touch ? 'Drag to rotate, pinch to zoom.' : 'Drag to rotate, wheel to zoom, right-drag to move.'} Try <b>Walk</b> and <b>Fly</b> in the bar at the bottom.</p></div>
-          <div><b>2</b><h4>Furnish</h4><p>Open <b>Furniture</b> and press <b>Auto-furnish</b>. Pick a placement style (space, comfort, light …) and fine-tune.</p></div>
-          <div><b>3</b><h4>Your own flat</h4><p><b>Flats</b> (top left) → <b>New flat from a plan image</b>. Upload your plan, trace it in 2 minutes.</p></div>
+          <div><b>1</b><h4>Your plan</h4><p>Upload a picture of your floor plan. The app finds the walls, you check them.</p></div>
+          <div><b>2</b><h4>Furnish</h4><p>Open <b>Furniture</b> and press <b>Auto-furnish</b>, then move things as you like.</p></div>
+          <div><b>3</b><h4>Look around</h4><p>{touch ? 'One finger turns, two zoom.' : 'Drag to turn, wheel to zoom, right-drag to move.'} <b>Walk</b> takes you inside.</p></div>
         </div>
         {!touch && (
-          <div className="keys">
-            <h4>Keyboard</h4>
+          <details className="keys">
+            <summary>Keyboard shortcuts</summary>
             <dl>
               <dt><kbd>H</kbd></dt><dd>show / hide the settings panel</dd>
               <dt><kbd>0</kbd></dt><dd>reset the camera view</dd>
@@ -197,11 +198,12 @@ export function Help() {
               <dt><kbd>R</kbd> <kbd>Q</kbd> <kbd>E</kbd> <kbd>Del</kbd></dt><dd>rotate / remove the selected furniture</dd>
               <dt><kbd>Esc</kbd></dt><dd>release the mouse · cancel</dd>
             </dl>
-          </div>
+          </details>
         )}
         <div className="modal-f">
-          <small>Everything is saved automatically in this browser.{location.protocol !== 'file:' && <> <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></>}</small>
-          <button className="btn primary" onClick={() => u.setHelp(false)}>Start</button>
+          <small>Saved in this browser.{location.protocol !== 'file:' && <> <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="/about.html" target="_blank" rel="noopener">About</a></>} · <a href={FEEDBACK_URL} target="_blank" rel="noopener">Send feedback</a></small>
+          <button className="btn" onClick={() => u.setHelp(false)}>Look at the example</button>
+          <button className="btn primary" onClick={() => { u.setHelp(false); u.openTracer(null) }}><Icon n="upload" size={15} /> Upload my plan</button>
         </div>
       </div>
     </div>

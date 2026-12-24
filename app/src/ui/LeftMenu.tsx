@@ -26,8 +26,8 @@ function FlatsPopup() {
 }
 
 function OnlinePopup() {
-  const [tab, setTab] = useState<'public' | 'mine'>('public')
-  const user = useOnline((s) => s.user)
+  const user = useOnline((s) => s.user), letter = useOnline((s) => s.letter)
+  const [tab, setTab] = useState<'public' | 'mine'>(letter ? 'mine' : 'public')
   if (!onlineConfigured) return <p className="hint">Online is not set up: put <b>VITE_SUPABASE_URL</b> and <b>VITE_SUPABASE_ANON_KEY</b> in <b>app/.env.local</b> and restart (see <b>supabase/schema.sql</b>).</p>
   return (<>
     <div className="seg">

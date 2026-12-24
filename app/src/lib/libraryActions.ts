@@ -1,6 +1,6 @@
 // Everything the UI does with the user's flats: save, rename, duplicate, delete, export, import.
 import { FLATS, BUILTIN_IDS, DEFAULT_FLAT } from '../flats'
-import { useStore, forgetFlatSave, getFlatSave, putFlatSave, isOnlineFlat, type FlatSave } from '../store'
+import { useStore, forgetFlatSave, getFlatSave, layoutsJson, putFlatSave, isOnlineFlat, type FlatSave } from '../store'
 import { useUI } from '../ui/uiStore'
 import type { FlatDef, Opening, Pt, Wall } from '../plan'
 import { buildFlat, projectOnSeg, newFlatId, readUserFlats, writeUserFlats, traceFromDef, exportFlatJson, parseFlatBundle, type UserFlat } from './library'
@@ -204,19 +204,18 @@ export async function importFlatFile(file: File): Promise<void> {
 
 // ───────── whole-project backup (all flats + all layouts) ─────────
 export function exportProject() {
-  getFlatSave(useStore.getState().flatId) // flush any pending changes into localStorage before exporting
-  const data = { kind: 'flat-planner-project', version: 1, userFlats: readUserFlats(), layouts: localStorage.getItem('planner-v2') ?? '{}' }
+  const data = { kind: 'flat-planner-project', version: 1, userFlats: readUserFlats(), layouts: layoutsJson() }
   download('flat-planner-project.json', JSON.stringify(data))
 }
 export async function importProject(file: File): Promise<void> {
   try {
     const d = JSON.parse(await file.text())
-    if (d?.kind !== 'flat-planner-project') throw new Error('This file is not a Flat Planner project.')
+    if (d?.kind !== 'flat-planner-project' || !Array.isArray(d.userFlats) || typeof d.layouts !== 'string') throw new Error('This file is not a Flat Planner project.')
     const existing = readUserFlats()
     const merged = [...existing.filter((e) => !(d.userFlats as UserFlat[]).some((n) => n.id === e.id)), ...(d.userFlats as UserFlat[])]
     const err = writeUserFlats(merged)
     if (err) throw new Error(err)
-    localStorage.setItem('planner-v2', d.layouts)
+    try { localStorage.setItem('planner-v2', d.layouts) } catch { writeUserFlats(existing); throw new Error('The browser storage is full: nothing was imported.') }
     useUI.getState().showToast('Project imported. Reloading…')
     setTimeout(() => location.reload(), 600)
   } catch (e) {

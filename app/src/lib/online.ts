@@ -18,13 +18,29 @@ const COLS = 'id,owner,owner_name,title,rooms,area,is_public,allow_copy,has_pass
 
 let client: Promise<SupabaseClient> | null = null
 export function db(): Promise<SupabaseClient> {
-  client ??= import('@supabase/supabase-js').then((m) => m.createClient(URL!, KEY!, { auth: { persistSession: true, detectSessionInUrl: false } }))
+  client ??= import('@supabase/supabase-js').then(
+    (m) => m.createClient(URL!, KEY!, { auth: { persistSession: true, detectSessionInUrl: true } }), // true: the links in the letters (confirm the e-mail, new password) lead back here
+    () => { client = null; throw new Error('Could not load the online part. Check the connection and reload the page.') }, // the next click tries again
+  )
   return client
+}
+
+/** What a user is told instead of the words of the database or the browser. */
+export function explain(e: unknown): string {
+  const { code, message = '' } = (e ?? {}) as { code?: string; message?: string }
+  if (code === 'PGRST116' || code === '22P02') return 'This flat is not online any more, or its author has hidden it.'
+  if (code === 'PGRST202') return 'This does not work on the server yet. Please write to us with "Send feedback".'
+  if (/failed to fetch|networkerror|load failed/i.test(message)) return 'No connection to the server. Check the internet and try again.'
+  if (message === 'too many flats') return 'You have reached the limit of published flats. Remove one you do not need.'
+  if (code === 'email_not_confirmed') return 'Confirm your e-mail first: open the link in the letter we sent you.'
+  if (code === 'invalid_credentials') return 'Wrong e-mail or password.'
+  if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') return 'Too many tries. Wait a few minutes and try again.'
+  return message || 'Something went wrong. Try again.'
 }
 
 /** What the app knows about flats that are online. `meta` is for flats of other people that are open; `dirty` = changed here since they were opened / saved. */
 export type Meta = { row: string; owner: string; title: string; allowCopy: boolean; base: string; rec: UserFlat }
-export const useOnline = create<{ user: User | null; meta: Record<string, Meta>; dirty: Record<string, boolean>; busy: boolean }>(() => ({ user: null, meta: {}, dirty: {}, busy: false }))
+export const useOnline = create<{ user: User | null; meta: Record<string, Meta>; dirty: Record<string, boolean>; busy: boolean; letter: boolean /* opened from a letter: show the account, not the public flats */; recovering: boolean /* came from a "new password" letter */ }>(() => ({ user: null, meta: {}, dirty: {}, busy: false, letter: false, recovering: false }))
 const patch = (p: Partial<ReturnType<typeof useOnline.getState>>) => useOnline.setState(p)
 const setDirty = (id: string, v: boolean) => {
   if (!!useOnline.getState().dirty[id] === v) return
@@ -33,45 +49,100 @@ const setDirty = (id: string, v: boolean) => {
   if (link) writeMap({ ...m, [id]: { ...link, dirty: v || undefined } })
 }
 
-// ───────── account (a link or a code by e-mail; nothing to remember) ─────────
+// ───────── account (e-mail and password; the address is confirmed by a letter) ─────────
 let authStarted = false
 /** Start following the signed-in user (once). */
 export async function initAuth() {
   if (!onlineConfigured || authStarted) return
   authStarted = true
-  const c = await db()
+  let c: SupabaseClient
+  try { c = await db() } catch { authStarted = false; return } // offline: the next panel that needs it tries again
   c.auth.onAuthStateChange((_e, s) => patch({ user: s?.user ?? null }))
   const { data, error } = await c.auth.getUser()
-  if (error) { await c.auth.signOut({ scope: 'local' }); patch({ user: null }) } // the account is gone or the session is stale: start clean
+  if (error && error.name === 'AuthRetryableFetchError') patch({ user: (await c.auth.getSession()).data.session?.user ?? null }) // no connection: stay signed in
+  else if (error) { await c.auth.signOut({ scope: 'local' }); patch({ user: null }) } // the account is gone or the session is stale: start clean
   else patch({ user: data.user ?? null })
 }
 /** Sign in with e-mail and password. Returns an error text or null. */
 export async function signIn(email: string, password: string): Promise<string | null> {
-  const { error } = await (await db()).auth.signInWithPassword({ email, password })
-  return error?.message ?? null
+  try {
+    const { error } = await (await db()).auth.signInWithPassword({ email, password })
+    return error ? explain(error) : null
+  } catch (e) { return explain(e) }
 }
-/** Create an account and sign in. No e-mail is sent or asked for: the server marks the address as confirmed (register_user in schema.sql). */
-export async function signUp(email: string, password: string): Promise<string | null> {
-  const c = await db()
-  const { data, error } = await c.rpc('register_user', { p_email: email, p_password: password })
-  if (error) return error.message
-  const WHY: Record<string, string> = { exists: 'This e-mail already has an account: sign in instead.', weak_password: 'The password needs at least 6 characters.', invalid_email: 'This does not look like an e-mail address.' }
-  if (data !== 'ok') return WHY[data as string] ?? String(data)
-  return signIn(email, password)
+/** Where the links in the letters lead: the app itself, without the flat or the mode that is open. */
+const home = () => location.origin + location.pathname
+/** Create an account. 'confirm' = a letter with a link was sent; null = signed in at once (e-mail confirmation is off on the server). */
+export async function signUp(email: string, password: string): Promise<'confirm' | { error: string } | null> {
+  try {
+    const { data, error } = await (await db()).auth.signUp({ email, password, options: { emailRedirectTo: home() } })
+    if (error) return { error: explain(error) }
+    return data.session ? null : 'confirm' // the same answer for an address that has an account: it is nobody's business who has one
+  } catch (e) { return { error: explain(e) } }
+}
+/** Send a letter with a link that lets the user choose a new password. */
+export async function sendReset(email: string): Promise<string | null> {
+  try {
+    const { error } = await (await db()).auth.resetPasswordForEmail(email, { redirectTo: home() })
+    return error ? explain(error) : null
+  } catch (e) { return explain(e) }
+}
+export async function setPassword(password: string): Promise<string | null> {
+  try {
+    const { error } = await (await db()).auth.updateUser({ password })
+    if (error) return explain(error)
+    patch({ recovering: false })
+    return null
+  } catch (e) { return explain(e) }
+}
+/** Remove the account and everything published with it. The flats in this browser stay. */
+export async function deleteAccount(): Promise<string | null> {
+  try {
+    const c = await db(), { error } = await c.rpc('delete_my_account')
+    if (error) return explain(error)
+    await c.auth.signOut({ scope: 'local' })
+    writeMap({}); patch({ user: null, dirty: {} })
+    useUI.getState().bumpFlats()
+    return null
+  } catch (e) { return explain(e) }
+}
+/** The page was opened from a letter: finish signing in and say what happened. Call it before the address is rewritten. */
+export async function followLetter() {
+  const h = new URLSearchParams(location.hash.slice(1))
+  if (!onlineConfigured || !(h.has('access_token') || h.has('error_code'))) return
+  patch({ letter: true })
+  if (h.has('error_code')) {
+    history.replaceState(null, '', location.pathname + location.search)
+    useUI.getState().showToast('This link is out of date or was used already. Ask for a new one.')
+  } else {
+    const recovering = h.get('type') === 'recovery'
+    await initAuth()
+    if (!useOnline.getState().user) { useUI.getState().showToast('Could not sign you in with this link. Ask for a new one.'); return }
+    if (recovering) patch({ recovering })
+    else useUI.getState().showToast('Your e-mail is confirmed, you are signed in.')
+  }
+  useUI.getState().setPopup('online')
+}
+/** Tell the owner of the site that a public flat should not be there. */
+export async function reportFlat(id: string, reason: string): Promise<string | null> {
+  try {
+    const { error } = await (await db()).rpc('report_flat', { p_id: id, p_reason: reason.trim().slice(0, 500) })
+    return error ? explain(error) : null
+  } catch (e) { return explain(e) }
 }
 export async function signOut() { await (await db()).auth.signOut() }
 
 // ───────── lists ─────────
 export async function listPublic(): Promise<Listed[]> {
   const { data, error } = await (await db()).from('flats').select(COLS).eq('is_public', true).order('created_at', { ascending: false }).limit(200)
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(explain(error))
   return data as Listed[]
 }
 export async function listMine(): Promise<Listed[]> {
   const u = useOnline.getState().user
   if (!u) return []
   const { data, error } = await (await db()).from('flats').select(COLS).eq('owner', u.id).order('created_at', { ascending: false })
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(explain(error))
   return data as Listed[]
 }
 
@@ -79,7 +150,7 @@ export async function listMine(): Promise<Listed[]> {
 const MAP = 'planner-online'
 type Link = { id: string; base?: string; dirty?: boolean }
 const readMap = (): Record<string, Link> => { try { const m = JSON.parse(localStorage.getItem(MAP) ?? '{}'); return Object.fromEntries(Object.entries(m).map(([k, v]) => [k, typeof v === 'string' ? { id: v } : (v as Link)])) } catch { return {} } }
-const writeMap = (m: Record<string, Link>) => localStorage.setItem(MAP, JSON.stringify(m))
+const writeMap = (m: Record<string, Link>) => { try { localStorage.setItem(MAP, JSON.stringify(m)) } catch { useUI.setState({ saveFailed: true }) } }
 if (typeof localStorage !== 'undefined') patch({ dirty: Object.fromEntries(Object.entries(readMap()).filter(([, v]) => v.dirty).map(([k]) => [k, true])) })
 /** The row a flat of this browser was published as, if any. */
 export const publishedAs = (flatId: string) => readMap()[flatId]?.id ?? null
@@ -102,23 +173,23 @@ export async function publish(flatId: string, o: { title: string; author: string
   const c = await db(), link = readMap()[flatId]
   const meta = {
     owner_name: o.author.trim().slice(0, 40) || 'Anonymous', title: o.title.trim().slice(0, 80) || def.name,
-    rooms: def.rooms.filter((r) => !r.skip).length, area: def.statedTotal ?? 0, is_public: o.isPublic, allow_copy: o.allowCopy,
+    rooms: def.rooms.filter((r) => !r.skip).length, area: def.statedTotal || def.netTotal || 0, is_public: o.isPublic, allow_copy: o.allowCopy,
   }
   const data = { rec, save: publicSave(flatId) }
   let row: string | null = link?.id ?? null
   if (row) {
     const { data: ok, error } = await c.from('flats').update(meta).eq('id', row).select('id')
-    if (error) return error.message
+    if (error) return explain(error)
     if (!ok?.length) row = null // it was removed online: publish anew
   }
   if (row) {
     const r = await c.rpc('edit_flat', { p_id: row, p_password: null, p_data: data, p_base: null })
-    if (r.error) return r.error.message
+    if (r.error) return explain(r.error)
     if (!r.data.ok) return WHY[r.data.error] ?? r.data.error
     writeMap({ ...readMap(), [flatId]: { id: row!, base: r.data.updated_at } })
   } else {
     const { data: ins, error } = await c.from('flats').insert({ ...meta, data }).select('id,updated_at').single()
-    if (error) return error.message
+    if (error) return explain(error)
     row = ins.id
     writeMap({ ...readMap(), [flatId]: { id: ins.id, base: ins.updated_at } })
   }
@@ -128,14 +199,14 @@ export async function publish(flatId: string, o: { title: string; author: string
 }
 export async function setAccess(id: string, p: { is_public?: boolean; allow_copy?: boolean }): Promise<string | null> {
   const { error } = await (await db()).from('flats').update(p).eq('id', id)
-  return error?.message ?? null
+  return error ? explain(error) : null
 }
 /** A new name for a published flat: what others see, and your own copy in "My flats". */
 export async function renameOnline(id: string, name: string): Promise<string | null> {
   const title = name.trim().slice(0, 80)
   if (!title) return null
   const { data, error } = await (await db()).from('flats').update({ title }).eq('id', id).select('id')
-  if (error) return error.message
+  if (error) return explain(error)
   if (!data?.length) return WHY.missing
   const local = localOf(id)
   if (local) renameUserFlat(local, title)
@@ -144,7 +215,7 @@ export async function renameOnline(id: string, name: string): Promise<string | n
 }
 export async function unpublish(id: string): Promise<string | null> {
   const { error } = await (await db()).from('flats').delete().eq('id', id)
-  if (error) return error.message
+  if (error) return explain(error)
   const m = readMap()
   for (const k of Object.keys(m)) if (m[k].id === id) delete m[k]
   writeMap(m)
@@ -156,7 +227,7 @@ export async function unpublish(id: string): Promise<string | null> {
 export type Payload = { rec: UserFlat; save: FlatSave }
 async function fetchRow(id: string): Promise<{ row: Listed; data: Payload }> {
   const { data, error } = await (await db()).from('flats').select(COLS + ',data').eq('id', id).single()
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(explain(error))
   return { row: data as unknown as Listed, data: (data as unknown as { data: Payload }).data }
 }
 
@@ -202,7 +273,7 @@ export async function openOnline(id: string): Promise<string | null> {
     useStore.getState().switchFlat(fid)
     useUI.getState().bumpFlats()
     return null
-  } catch (e) { return e instanceof Error ? e.message : 'Could not open it.' } finally { patch({ busy: false }) }
+  } catch (e) { return explain(e) } finally { patch({ busy: false }) }
 }
 /** Can this open flat be changed? Only by its author, signed in. */
 export const canEdit = (fid: string): boolean => {
@@ -222,7 +293,7 @@ async function put(fid: string, row: string, data: Payload, base: string | null)
   patch({ busy: true })
   try {
     const { data: r, error } = await c.rpc('edit_flat', { p_id: row, p_password: null, p_data: data, p_base: base })
-    if (error) return error.message
+    if (error) return explain(error)
     if (!r.ok) return WHY[r.error] ?? r.error
     const me = useOnline.getState().meta[fid]
     if (me) patch({ meta: { ...useOnline.getState().meta, [fid]: { ...me, base: r.updated_at, rec: data.rec } } })
@@ -269,7 +340,7 @@ export async function discardChanges(fid: string): Promise<string | null> {
   try {
     const { row, data } = await fetchRow(t.row)
     return replace(fid, t.row, row, data)
-  } catch (e) { return e instanceof Error ? e.message : 'Could not load the server version.' } finally { patch({ busy: false }) }
+  } catch (e) { return explain(e) } finally { patch({ busy: false }) }
 }
 
 // ───────── somebody else's open flat follows its author ─────────
@@ -279,14 +350,14 @@ export async function refreshOnline(fid: string): Promise<'updated' | 'same' | {
   if (!meta || useOnline.getState().dirty[fid]) return 'same'
   try {
     const { data: head, error } = await (await db()).from('flats').select('updated_at,title').eq('id', meta.row).maybeSingle()
-    if (error) return { error: error.message }
+    if (error) return { error: explain(error) }
     if (!head) return { error: WHY.missing }
     if (head.updated_at === meta.base && head.title === meta.title) return 'same'
     const { row, data } = await fetchRow(meta.row)
     if (useOnline.getState().dirty[fid] || !useOnline.getState().meta[fid]) return 'same' // changed or closed while loading
     const e = replace(fid, meta.row, row, data)
     return e ? { error: e } : 'updated'
-  } catch (e) { return { error: e instanceof Error ? e.message : 'Could not check for a newer version.' } }
+  } catch (e) { return { error: explain(e) } }
 }
 const CHECK_EVERY = 60_000
 let checking = false
@@ -311,7 +382,7 @@ export async function loadConflict(fid: string): Promise<Conflict | string> {
   try {
     const { row, data } = await fetchRow(t.row)
     return { fid, row: t.row, at: row.updated_at, mine: { rec: t.rec, save: publicSave(fid) }, theirs: data }
-  } catch (e) { return e instanceof Error ? e.message : 'Could not load the server version.' }
+  } catch (e) { return explain(e) }
 }
 /** Save the merged flat (based on the server version that was looked at, so a third change is noticed) and make it the one open here. */
 export async function saveMerged(c: Conflict, merged: Payload, planChanged: boolean): Promise<string | null> {
@@ -358,7 +429,7 @@ export async function copyOnline(id: string, thenOpen = false): Promise<string |
     useUI.getState().bumpFlats()
     if (thenOpen) { const cur = useOnline.getState().meta[useStore.getState().flatId]; if (cur) closeOnline(); useStore.getState().switchFlat(nid) } // carry on with the copy, which is yours
     return null
-  } catch (e) { return e instanceof Error ? e.message : 'Could not copy it.' }
+  } catch (e) { return explain(e) }
 }
 
 // ───────── "changed here, not saved online yet" ─────────

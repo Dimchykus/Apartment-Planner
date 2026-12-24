@@ -50,7 +50,7 @@ try {
   const { roomSize, itemWallDistances } = dimsMod
 
   test('First start: the bundled flats (48 and Apartment 29) come furnished and cannot be lost', () => {
-    assert.deepEqual(FLATS.map((f) => f.name), ['48', 'Apartment 29'])
+    assert.deepEqual(FLATS.map((f) => f.name), ['Example: 1 bedroom, 48 m²', 'Example: 1 bedroom, 38 m²'])
     const s = useStore.getState()
     assert.equal(s.flatId, FLATS[0].id)
     assert.equal(s.stage, 'design')

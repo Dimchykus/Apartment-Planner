@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import { ErrorBoundary } from './ui/ErrorBoundary.tsx'
+import { FEEDBACK_URL } from './lib/feedback.ts'
 
 /** three.js draws with WebGL 2: without it there would only be an empty page. */
 function hasWebGL() {
@@ -13,6 +14,7 @@ function hasWebGL() {
   } catch { return false }
 }
 
+window.__feedbackUrl = FEEDBACK_URL
 if (hasWebGL()) {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

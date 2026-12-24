@@ -1,3 +1,4 @@
+import { FEEDBACK_URL } from '../lib/feedback'
 import { onlineLink } from '../lib/links'
 import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useUI, isTouch } from './uiStore'
@@ -222,6 +223,7 @@ export function Scene() {
       </label>
       <label className="check"><input type="checkbox" checked={u.parking} onChange={(e) => u.setParking(e.target.checked)} /> Parking &amp; cars around building</label>
     </details>
+    <a className="btn wide" href={FEEDBACK_URL} target="_blank" rel="noopener"><Icon n="chat" size={15} /> Send feedback</a>
     <details className="more">
       <summary>Performance &amp; advanced</summary>
       <label className="row">Resolution
@@ -266,7 +268,7 @@ export function Library() {
           <div key={f.id} className={'flat' + (f.id === s.flatId ? ' on' : '')}>
             <button className="flat-main" onClick={() => f.id !== s.flatId && s.switchFlat(f.id)} title="Open this flat">
               <b>{f.name.replace(/ · .*$/, '')}</b>
-              <small>{online ? 'from Online · ' : BUILTIN_IDS.has(f.id) ? 'example · ' : ''}{f.statedTotal ? f.statedTotal + ' m²' : ''} · {f.rooms.filter((r) => !r.skip).length} rooms</small>
+              <small>{online ? 'from Online · ' : BUILTIN_IDS.has(f.id) ? 'example · ' : ''}{f.statedTotal || f.netTotal ? (f.statedTotal || f.netTotal) + ' m² · ' : ''}{f.rooms.filter((r) => !r.skip).length} rooms</small>
             </button>
             <div className="flat-act">
               {mine && <button className="ibtn" title="Edit the plan" onClick={() => u.openTracer(f.id)}><Icon n="edit" size={15} /></button>}

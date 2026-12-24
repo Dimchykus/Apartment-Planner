@@ -1,5 +1,6 @@
 import { startLinks } from './lib/links'
 import { startMcpBridge } from './lib/mcpBridge'
+import { StorageAlert } from './ui/StorageAlert'
 import { Suspense, lazy, useEffect, useMemo, useRef } from 'react'
 import { Canvas, useThree, useFrame } from '@react-three/fiber'
 import { OrbitControls, OrthographicCamera, Environment, Lightformer, SoftShadows } from '@react-three/drei'
@@ -386,6 +387,7 @@ export default function App() {
       <LifeBar /* before the sun bar: it hands the clock over */ />
       <SunBar />
       {isTouch && (walk || fly) && <Joystick fly={fly} />}
+      <StorageAlert />
       <Toast />
       <Help />
       <ConflictDialog />

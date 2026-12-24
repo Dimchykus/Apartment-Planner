@@ -312,7 +312,7 @@ export function buildFlat(u: Pick<UserFlat, 'id' | 'name' | 'image' | 'imgW' | '
   }
   const def: FlatDef = {
     id: u.id, name: u.name, image: u.image, imgW: u.imgW, imgH: u.imgH, pxPerM: pxm,
-    nodes, walls, rooms, editable, statedTotal: Math.round(counted * 100) / 100,
+    nodes, walls, rooms, editable, statedTotal: Math.round(counted * 100) / 100, netTotal: Math.round(netTotal * 100) / 100,
     start: { pos: start, look: cen }, furniture: [], hints,
   }
   return { def, problems, netTotal: Math.round(netTotal * 100) / 100 }

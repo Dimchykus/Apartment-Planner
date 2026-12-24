@@ -1,7 +1,7 @@
 // The chat with the local AI, always at hand in the bottom right corner of the screen.
 import { useEffect, useRef, useState } from 'react'
 import { useAssist } from '../ai/assist'
-import { chosenModels, useAI } from '../ai/aiStore'
+import { aiKnown, chosenModels, useAI } from '../ai/aiStore'
 import { useLocked } from '../lib/online'
 import { useStore } from '../store'
 import { Icon } from './Icon'
@@ -117,7 +117,7 @@ export function ChatDock() {
   const messages = useMessages()
   const ready = !!ai.diag?.ready
   const [call, setCall] = useState<string | null>(null) // language of the voice call that is on
-  const shown = aiAllowed && !locked && stage !== 'setup' // nothing to edit in somebody else's flat or before the flat is set up
+  const shown = aiAllowed && (ready || aiKnown()) && !locked && stage !== 'setup' // the AI tab is where it is set up; nothing to edit in somebody else's flat or before the flat is set up
   useEffect(() => { if (shown && !hidden && useAI.getState().diag === null) useAI.getState().refreshModels() }, [shown, hidden])
   if (!shown) return null
   return (
