@@ -1,11 +1,27 @@
 -- Flat Planner · what the public site needs on top of schema.sql. Run once in the Supabase SQL editor, after schema.sql.
--- It can be run again without harm. Run it together with publishing the version of the app that signs people up by letter:
--- the older version creates accounts through register_user, which is closed here.
+-- It can be run again without harm.
 begin;
 
--- ───────── accounts: only the normal sign-up of Supabase, which sends a letter and limits the number of tries ─────────
--- register_user confirmed any address without asking its owner and could be called without limit.
-revoke execute on function public.register_user(text, text) from public, anon, authenticated;
+-- ───────── accounts: any e-mail, no letters ─────────
+-- The address counts as confirmed at once, so nobody waits for a letter (the mail of Supabase has a very low limit).
+-- The price: an address is not proven to belong to the person, and a forgotten password cannot be restored by letter.
+-- Not more than 300 new accounts an hour for the whole site, so a script cannot fill the database.
+create or replace function public.register_user(p_email text, p_password text) returns text
+language plpgsql security definer set search_path = public, auth, extensions as $$
+declare uid uuid := gen_random_uuid(); em text := lower(trim(coalesce(p_email, '')));
+begin
+  if em !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then return 'invalid_email'; end if;
+  if char_length(coalesce(p_password, '')) < 8 then return 'weak_password'; end if;
+  if exists (select 1 from auth.users where lower(email) = em) then return 'exists'; end if;
+  if (select count(*) from auth.users where created_at > now() - interval '1 hour') >= 300 then return 'busy'; end if;
+  insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change_token_new, email_change)
+  values ('00000000-0000-0000-0000-000000000000', uid, 'authenticated', 'authenticated', em, crypt(p_password, gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '');
+  insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+  values (gen_random_uuid(), uid, uid::text, jsonb_build_object('sub', uid::text, 'email', em, 'email_verified', true), 'email', now(), now(), now());
+  return 'ok';
+end $$;
+revoke all on function public.register_user(text, text) from public;
+grant execute on function public.register_user(text, text) to anon, authenticated;
 
 -- "Delete my account": the published flats go with it (on delete cascade)
 create or replace function public.delete_my_account() returns void

@@ -5,55 +5,31 @@ import { isOnlineFlat, useStore } from '../store'
 import { useUI } from './uiStore'
 import { Icon } from './Icon'
 import { isUserFlat } from '../lib/libraryActions'
-import { canEdit, closeOnline, copyOnline, deleteAccount, discardChanges, explain, initAuth, listMine, listPublic, onlineConfigured, openOnline, publish, publishedAs, refreshOnline, renameOnline, reportFlat, saveToServer, sendReset, setAccess, setPassword, signIn, signOut, signUp, unpublish, useOnline, type Listed } from '../lib/online'
+import { canEdit, closeOnline, copyOnline, deleteAccount, discardChanges, explain, initAuth, listMine, listPublic, onlineConfigured, openOnline, publish, publishedAs, refreshOnline, renameOnline, reportFlat, saveToServer, setAccess, signIn, signOut, signUp, unpublish, useOnline, type Listed } from '../lib/online'
 
 const when = (iso: string) => new Date(iso).toLocaleDateString()
 const useUser = () => { useEffect(() => { initAuth() }, []); return useOnline((s) => s.user) }
 
-type AuthView = 'in' | 'up' | 'forgot'
-/** Sign in, create an account (the address is confirmed by a letter) or ask for a letter to choose a new password. */
+/** Sign in or create an account with an e-mail and a password: no letters to wait for. */
 export function AuthForm() {
   const toast = useUI((u) => u.showToast)
-  const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [view, setView] = useState<AuthView>('in'), [busy, setBusy] = useState(false), [sent, setSent] = useState('')
-  const ok = /.+@.+\..+/.test(email) && (view === 'forgot' || pw.length >= (view === 'up' ? 8 : 6))
-  const show = (v: AuthView) => (e: React.MouseEvent) => { e.preventDefault(); setView(v); setSent('') }
+  const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [create, setCreate] = useState(false), [busy, setBusy] = useState(false)
+  const ok = /.+@.+\..+/.test(email) && pw.length >= (create ? 8 : 6) // accounts made earlier may have 6
   const go = async () => {
-    setBusy(true); setSent('')
-    const at = email.trim()
-    if (view === 'in') { const e = await signIn(at, pw); if (e) toast(e) }
-    else if (view === 'forgot') { const e = await sendReset(at); if (e) toast(e); else setSent('If ' + at + ' has an account, a letter with a link is on its way.') }
-    else {
-      const r = await signUp(at, pw)
-      if (r === 'confirm') setSent('We sent a letter to ' + at + '. Open the link in it to finish. No letter? Look in spam, or sign in if you already have an account.')
-      else if (r) toast(r.error)
-    }
+    setBusy(true)
+    const e = create ? await signUp(email.trim(), pw) : await signIn(email.trim(), pw)
     setBusy(false)
+    if (e) toast(e)
   }
   const enter = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && ok && !busy) go() }
   return (
     <div className="on-form">
-      <small className="muted">{view === 'forgot' ? 'We will send you a link to choose a new password.' : 'To publish a flat you need an account. Looking at public flats needs none.'}</small>
+      <small className="muted">To publish a flat you need an account. Looking at public flats needs none.</small>
       <input type="email" autoComplete="email" placeholder="E-mail" aria-label="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={enter} />
-      {view !== 'forgot' && <input type="password" autoComplete={view === 'up' ? 'new-password' : 'current-password'} placeholder={view === 'up' ? 'Password (8+ characters)' : 'Password'} aria-label="Password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={enter} />}
-      <button className="btn primary wide" disabled={busy || !ok} onClick={go}>{view === 'up' ? 'Create account' : view === 'forgot' ? 'Send the link' : 'Sign in'}</button>
-      {sent && <p className="hint" role="status">{sent}</p>}
-      <small className="muted">
-        {view === 'in' ? <><a href="#" onClick={show('up')}>Create an account</a> · <a href="#" onClick={show('forgot')}>Forgot the password?</a></> : <a href="#" onClick={show('in')}>Back to sign in</a>}
-      </small>
-    </div>
-  )
-}
-
-/** Opened from the "new password" letter. */
-function NewPassword() {
-  const toast = useUI((u) => u.showToast)
-  const [pw, setPw] = useState(''), [busy, setBusy] = useState(false)
-  const go = async () => { setBusy(true); const e = await setPassword(pw); setBusy(false); toast(e ?? 'The new password is saved.') }
-  return (
-    <div className="on-form">
-      <small className="muted">Choose a new password.</small>
-      <input type="password" autoComplete="new-password" placeholder="New password (8+ characters)" aria-label="New password" value={pw} onChange={(e) => setPw(e.target.value)} />
-      <button className="btn primary wide" disabled={busy || pw.length < 8} onClick={go}>Save the password</button>
+      <input type="password" autoComplete={create ? 'new-password' : 'current-password'} placeholder={create ? 'Password (8+ characters)' : 'Password'} aria-label="Password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={enter} />
+      {create && <small className="muted">Keep the password safe: we send no letters, so it cannot be restored.</small>}
+      <button className="btn primary wide" disabled={busy || !ok} onClick={go}>{create ? 'Create account' : 'Sign in'}</button>
+      <small className="muted">{create ? 'Have an account? ' : 'New here? '}<a href="#" onClick={(e) => { e.preventDefault(); setCreate(!create) }}>{create ? 'Sign in' : 'Create an account'}</a></small>
     </div>
   )
 }
@@ -92,7 +68,6 @@ export function Publish({ onDone, flat }: { onDone: () => void; flat?: string })
 export function OnlinePanel() {
   const toast = useUI((u) => u.showToast)
   const user = useUser()
-  const recovering = useOnline((s) => s.recovering)
   const [mine, setMine] = useState<Listed[]>([]), [publishing, setPublishing] = useState(false)
   const refresh = useCallback(async () => { try { setMine(await listMine()) } catch (e) { toast(explain(e)) } }, [toast])
   useEffect(() => { if (onlineConfigured && user) refresh() }, [refresh, user])
@@ -102,7 +77,7 @@ export function OnlinePanel() {
   return (<>
     <div className="sel">
       <b>My published flats</b>
-      {!user ? <AuthForm /> : recovering ? <NewPassword /> : (<>
+      {!user ? <AuthForm /> : (<>
         <small className="muted">{user.email} · <a href="#" onClick={(e) => { e.preventDefault(); signOut() }}>Sign out</a></small>
         <div className="on-list">
           {mine.map((g) => (

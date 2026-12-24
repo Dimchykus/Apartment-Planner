@@ -19,7 +19,7 @@ const COLS = 'id,owner,owner_name,title,rooms,area,is_public,allow_copy,has_pass
 let client: Promise<SupabaseClient> | null = null
 export function db(): Promise<SupabaseClient> {
   client ??= import('@supabase/supabase-js').then(
-    (m) => m.createClient(URL!, KEY!, { auth: { persistSession: true, detectSessionInUrl: true } }), // true: the links in the letters (confirm the e-mail, new password) lead back here
+    (m) => m.createClient(URL!, KEY!, { auth: { persistSession: true, detectSessionInUrl: false } }),
     () => { client = null; throw new Error('Could not load the online part. Check the connection and reload the page.') }, // the next click tries again
   )
   return client
@@ -32,15 +32,14 @@ export function explain(e: unknown): string {
   if (code === 'PGRST202') return 'This does not work on the server yet. Please write to us with "Send feedback".'
   if (/failed to fetch|networkerror|load failed/i.test(message)) return 'No connection to the server. Check the internet and try again.'
   if (message === 'too many flats') return 'You have reached the limit of published flats. Remove one you do not need.'
-  if (code === 'email_not_confirmed') return 'Confirm your e-mail first: open the link in the letter we sent you.'
   if (code === 'invalid_credentials') return 'Wrong e-mail or password.'
-  if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') return 'Too many tries. Wait a few minutes and try again.'
+  if (code === 'over_request_rate_limit') return 'Too many tries. Wait a few minutes and try again.'
   return message || 'Something went wrong. Try again.'
 }
 
 /** What the app knows about flats that are online. `meta` is for flats of other people that are open; `dirty` = changed here since they were opened / saved. */
 export type Meta = { row: string; owner: string; title: string; allowCopy: boolean; base: string; rec: UserFlat }
-export const useOnline = create<{ user: User | null; meta: Record<string, Meta>; dirty: Record<string, boolean>; busy: boolean; letter: boolean /* opened from a letter: show the account, not the public flats */; recovering: boolean /* came from a "new password" letter */ }>(() => ({ user: null, meta: {}, dirty: {}, busy: false, letter: false, recovering: false }))
+export const useOnline = create<{ user: User | null; meta: Record<string, Meta>; dirty: Record<string, boolean>; busy: boolean; }>(() => ({ user: null, meta: {}, dirty: {}, busy: false }))
 const patch = (p: Partial<ReturnType<typeof useOnline.getState>>) => useOnline.setState(p)
 const setDirty = (id: string, v: boolean) => {
   if (!!useOnline.getState().dirty[id] === v) return
@@ -49,7 +48,7 @@ const setDirty = (id: string, v: boolean) => {
   if (link) writeMap({ ...m, [id]: { ...link, dirty: v || undefined } })
 }
 
-// ───────── account (e-mail and password; the address is confirmed by a letter) ─────────
+// ───────── account (e-mail and password; no letters are sent) ─────────
 let authStarted = false
 /** Start following the signed-in user (once). */
 export async function initAuth() {
@@ -70,29 +69,13 @@ export async function signIn(email: string, password: string): Promise<string | 
     return error ? explain(error) : null
   } catch (e) { return explain(e) }
 }
-/** Where the links in the letters lead: the app itself, without the flat or the mode that is open. */
-const home = () => location.origin + location.pathname
-/** Create an account. 'confirm' = a letter with a link was sent; null = signed in at once (e-mail confirmation is off on the server). */
-export async function signUp(email: string, password: string): Promise<'confirm' | { error: string } | null> {
+/** Create an account and sign in. Any address will do and no letter is sent: the server marks it as confirmed (register_user in production.sql). */
+export async function signUp(email: string, password: string): Promise<string | null> {
   try {
-    const { data, error } = await (await db()).auth.signUp({ email, password, options: { emailRedirectTo: home() } })
-    if (error) return { error: explain(error) }
-    return data.session ? null : 'confirm' // the same answer for an address that has an account: it is nobody's business who has one
-  } catch (e) { return { error: explain(e) } }
-}
-/** Send a letter with a link that lets the user choose a new password. */
-export async function sendReset(email: string): Promise<string | null> {
-  try {
-    const { error } = await (await db()).auth.resetPasswordForEmail(email, { redirectTo: home() })
-    return error ? explain(error) : null
-  } catch (e) { return explain(e) }
-}
-export async function setPassword(password: string): Promise<string | null> {
-  try {
-    const { error } = await (await db()).auth.updateUser({ password })
+    const { data, error } = await (await db()).rpc('register_user', { p_email: email, p_password: password })
     if (error) return explain(error)
-    patch({ recovering: false })
-    return null
+    const why: Record<string, string> = { exists: 'This e-mail already has an account: sign in instead.', weak_password: 'The password needs at least 8 characters.', invalid_email: 'This does not look like an e-mail address.', busy: 'Too many new accounts right now. Try again in an hour.' }
+    return data === 'ok' ? signIn(email, password) : why[data as string] ?? String(data)
   } catch (e) { return explain(e) }
 }
 /** Remove the account and everything published with it. The flats in this browser stay. */
@@ -105,23 +88,6 @@ export async function deleteAccount(): Promise<string | null> {
     useUI.getState().bumpFlats()
     return null
   } catch (e) { return explain(e) }
-}
-/** The page was opened from a letter: finish signing in and say what happened. Call it before the address is rewritten. */
-export async function followLetter() {
-  const h = new URLSearchParams(location.hash.slice(1))
-  if (!onlineConfigured || !(h.has('access_token') || h.has('error_code'))) return
-  patch({ letter: true })
-  if (h.has('error_code')) {
-    history.replaceState(null, '', location.pathname + location.search)
-    useUI.getState().showToast('This link is out of date or was used already. Ask for a new one.')
-  } else {
-    const recovering = h.get('type') === 'recovery'
-    await initAuth()
-    if (!useOnline.getState().user) { useUI.getState().showToast('Could not sign you in with this link. Ask for a new one.'); return }
-    if (recovering) patch({ recovering })
-    else useUI.getState().showToast('Your e-mail is confirmed, you are signed in.')
-  }
-  useUI.getState().setPopup('online')
 }
 /** Tell the owner of the site that a public flat should not be there. */
 export async function reportFlat(id: string, reason: string): Promise<string | null> {

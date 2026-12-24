@@ -4,7 +4,7 @@
 import { FLATS } from '../flats'
 import { isOnlineFlat, useStore, type Mode } from '../store'
 import { useUI } from '../ui/uiStore'
-import { followLetter, initAuth, onlineConfigured, openOnline, publishedAs, useOnline } from './online'
+import { initAuth, onlineConfigured, openOnline, publishedAs, useOnline } from './online'
 
 let started = false
 let busy = false // the app is being brought to the address: do not write the address meanwhile
@@ -69,7 +69,6 @@ export async function startLinks() {
   useStore.subscribe((s, prev) => { if (s.flatId !== prev.flatId || s.mode !== prev.mode) write(true) })
   useUI.subscribe((s, prev) => { if (s.on2d !== prev.on2d || s.flatsVersion !== prev.flatsVersion) write(false) }) // flatsVersion: published or taken offline
   addEventListener('popstate', () => { void follow().then(() => write(false)) })
-  await followLetter()
   await follow()
   write(false)
 }

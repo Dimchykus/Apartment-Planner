@@ -116,8 +116,8 @@ end $$;
 grant execute on function public.check_flat_password(uuid, text), public.set_flat_password(uuid, text), public.edit_flat(uuid, text, json, timestamptz) to anon, authenticated;
 
 -- ───────── sign-up without e-mail confirmation ─────────
--- NOT USED ANY MORE: production.sql closes this function, the app signs people up with the normal sign-up of Supabase and a letter.
--- The app created accounts with this function (the e-mail counts as confirmed at once) and then signs in with the password.
+-- (production.sql replaces it with a version that has a limit.)
+-- The app creates accounts with this function (the e-mail counts as confirmed at once) and then signs in with the password.
 -- Nobody gets a letter. (Alternative: switch "Confirm email" off in the dashboard and use the plain sign-up.)
 create or replace function public.register_user(p_email text, p_password text) returns text
 language plpgsql security definer set search_path = public, auth, extensions as $$

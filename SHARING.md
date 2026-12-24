@@ -27,11 +27,10 @@ Everything a user creates is stored in their own browser (localStorage).
 
 ## Before strangers use Online
 
-1. Supabase → Authentication → Sign In / Providers → Email: switch **Confirm email** on, minimum password length 8.
-2. Supabase → Authentication → URL Configuration: **Site URL** and **Redirect URLs** = the public address of the site. The links in the letters lead there.
-3. Supabase → Authentication → Emails → SMTP: add your own mail service. The built-in one sends only a few letters an hour and is not meant for a public site.
-4. Publish this version of the app, then run `app/supabase/production.sql` in the SQL editor (closes the old sign-up, adds account deletion, reports and the limit of 20 flats per account).
-5. Set `VITE_FEEDBACK_URL` on the host (a form, a Telegram chat or `mailto:`); without it "Send feedback" opens the GitHub issues.
-6. Look at the table `reports` from time to time.
+1. Run `app/supabase/production.sql` in the Supabase SQL editor (account deletion, reports, limits of 20 flats per account and 300 new accounts an hour).
+2. Set `VITE_FEEDBACK_URL` on the host (a form, a Telegram chat or `mailto:`); without it "Send feedback" opens the GitHub issues.
+3. Look at the table `reports` from time to time.
+
+Accounts take any e-mail and no letters are sent, so nothing has to be set up for mail. A forgotten password can be changed only by you, in Supabase → Authentication → Users.
 
 The site must be served from the root of its domain. `public/404.html` is picked up by the hosts above by itself.
