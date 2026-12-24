@@ -134,7 +134,8 @@ export const Electrics = memo(function Electrics({ view2d, ceiling2d, ceiling, p
   return (
     <group>
       {lights.map((l) => (pendants || (l.kind !== 'pendant' && l.kind !== 'down')) && <Fixture key={l.id} l={l} on={isOn(l.room, l.group)} ceiling={ceiling} kind={kindOf(l.room)} />)}
-      {sources.slice(0, maxSources).map((l) => <pointLight key={l.id} position={[l.x, 2.3, l.z]} intensity={isOn(l.room, 'main') ? (dusk ? 5.5 : 1.8) : 0} distance={9} decay={2} color={dusk ? WARM : '#ffe8cb'} />)}
+      {/* only lamps that are on: one at intensity 0 costs every pixel as much as a lit one, and past a dozen lights the frame rate drops sharply */}
+      {sources.slice(0, maxSources).filter((l) => isOn(l.room, 'main')).map((l) => <pointLight key={l.id} position={[l.x, 2.3, l.z]} intensity={dusk ? 5.5 : 1.8} distance={9} decay={2} color={dusk ? WARM : '#ffe8cb'} />)}
 
       {q !== 'low' && <KitchenLight lights={lights.filter((l) => (l.group === 'counter' || l.group === 'kitchen') && isOn(l.room, l.group))} dusk={dusk} few={isTouch || q === 'med'} />}
 
